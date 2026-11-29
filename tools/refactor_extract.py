@@ -10,8 +10,10 @@
   intercepts and shared objects stay the same object).
 * In SOURCE the method keeps its ``def`` lines (name, signature, annotations) and gets a one-line body
   ``return <ACCESSOR>(self).<method>(<the same arguments>)``; the docstring moves with the body.
-* Refused (exit 2, nothing written): decorated methods, ``global`` / ``nonlocal``, a name of the source module
-  that is also bound inside the method (ambiguous), ``super()`` / ``__class__``, and a method whose first
+* A name the method binds in its own scope (a parameter, an assignment) is local everywhere in it and is left
+  alone, even when the module has a name of the same spelling (e.g. a parameter ``signal``).
+* Refused (exit 2, nothing written): decorated methods, ``global`` / ``nonlocal``, a module name that is bound
+  only in a nested scope of the method but read in it (ambiguous), ``super()`` / ``__class__``, and a method whose first
   parameter is not ``self``.
 """
 
@@ -21,6 +23,11 @@ import ast
 import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
+
+
+# Put on a ``def`` line in SOURCE when its parameter shadows a module only components still read (F811 is then a
+# false positive there); it does not apply to the moved copy.
+NOQA_F811 = "  # noqa: F811 (the module is read by components as self._g)"
 
 
 def module_names(tree: ast.Module) -> Set[str]:
@@ -74,6 +81,33 @@ def bound_names(func: ast.FunctionDef) -> Set[str]:
     return bound
 
 
+def own_scope_names(func: ast.FunctionDef) -> Set[str]:
+    """Names bound in ``func``'s own scope (its parameters and assignments outside nested scopes): Python makes
+    them local everywhere in the function, so a read of one is never the module's name of the same spelling."""
+
+    args = func.args
+    own: Set[str] = {a.arg for a in args.posonlyargs + args.args + args.kwonlyargs}
+    own.update(a.arg for a in (args.vararg, args.kwarg) if a is not None)
+    stack: List[ast.AST] = list(func.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            own.add(node.name)  # the name is bound here; its body is another scope
+            continue
+        if isinstance(node, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            own.add(node.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            own.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            own.add(node.name)
+        elif isinstance(node, ast.NamedExpr) and isinstance(node.target, ast.Name):
+            own.add(node.target.id)
+        stack.extend(ast.iter_child_nodes(node))
+    return own
+
+
 def char_col(line: str, byte_col: int) -> int:
     return len(line.encode("utf-8")[:byte_col].decode("utf-8"))
 
@@ -120,6 +154,7 @@ def extract(source: Path, cls_name: str, attr: str, comp_module: Path, comp_cls:
         if not params or params[0].arg != "self":
             raise SystemExit(f"refused: {name}: first parameter is not self")
         bound = bound_names(func)
+        own = own_scope_names(func)
         signature = set()  # nodes of defaults and annotations: evaluated at definition time, left as written
         for part in [func.returns, *func.args.defaults, *func.args.kw_defaults,
                      *[a.annotation for a in func.args.posonlyargs + func.args.args + func.args.kwonlyargs],
@@ -143,8 +178,8 @@ def extract(source: Path, cls_name: str, attr: str, comp_module: Path, comp_cls:
                 col = char_col(line, node.col_offset)
                 if node.id == "self":
                     edits.append((node.lineno, col, 4, "self._tab"))
-                elif node.id in globals_:
-                    if node.id in bound:
+                elif node.id in globals_ and node.id not in own:
+                    if node.id in bound:  # bound only in a nested scope, read here: which one is meant is unclear
                         raise SystemExit(f"refused: {name}: {node.id} is a module name and also bound inside")
                     edits.append((node.lineno, col, len(node.id), f"self._g.{node.id}"))
         start = func.lineno - 1
@@ -156,12 +191,14 @@ def extract(source: Path, cls_name: str, attr: str, comp_module: Path, comp_cls:
             old = new_block[i]
             assert old[col:col + length] in ("self", replacement.split(".")[-1]), (name, old, col)
             new_block[i] = old[:col] + replacement + old[col + length:]
-        moved_blocks.append("".join(new_block))
+        moved_blocks.append("".join(new_block).replace(NOQA_F811, ""))
         first_body = func.body[0]
-        header_end = first_body.lineno - 1  # the def lines end before the first statement (docstring or not)
-        while header_end > start and not lines[header_end - 1].rstrip().endswith(":"):
+        header_end = first_body.lineno - 1  # the def lines (and any comment lines) end before the first statement
+        while header_end > start + 1 and not lines[header_end - 1].strip():
             header_end -= 1
         header = lines[start:header_end]
+        if not header or not header[0].lstrip().startswith("def "):
+            raise SystemExit(f"refused: {name}: cannot find its def line")
         body_indent = " " * (func.col_offset + 4)
         replacements.append((start, end, header + [f"{body_indent}{delegator_call(func, attr)}\n"]))
 
