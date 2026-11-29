@@ -1085,61 +1085,19 @@ class TerminalTab(SessionPage):
         return _auth_of(self)._auth_failure_output(term)
 
     def _observe_terminal_input(self, term: Vte.Terminal, text: str) -> None:
-        if not text:
-            return
-        password = self._password_change_tracker.observe_input(
-            self._terminal_tail(term),
-            text,
-        )
-        if password:
-            self._stage_detected_password_change(password, term)
+        return _auth_of(self)._observe_terminal_input(term, text)
 
     def _on_terminal_commit(self, term: Vte.Terminal, text: str, _length: int) -> None:
-        if getattr(self, "_macro_feeding", False):
-            return  # a macro, not the user: never fed to the password-change heuristics
-        if self._last_key_input:
-            last_term, last_text, last_time = self._last_key_input
-            if last_term is term and last_text == text and time.monotonic() - last_time < 0.25:
-                return
-        self._observe_terminal_input(term, text)
+        return _auth_of(self)._on_terminal_commit(term, text, _length)
 
     def _start_password_prompt_poll(self) -> None:
-        self._password_prompt_poll_deadline = time.monotonic() + 120.0
-        if self._password_prompt_poll_source_id:
-            return
-        self._password_prompt_poll_source_id = GLib.timeout_add(
-            250,
-            self._poll_password_change_output,
-        )
+        return _auth_of(self)._start_password_prompt_poll()
 
     def _stop_password_prompt_poll(self) -> None:
-        if self._password_prompt_poll_source_id:
-            GLib.source_remove(self._password_prompt_poll_source_id)
-            self._password_prompt_poll_source_id = 0
-        self._password_prompt_poll_deadline = 0.0
+        return _auth_of(self)._stop_password_prompt_poll()
 
     def _poll_password_change_output(self) -> bool:
-        term = self._password_change_terminal or self._focused_terminal or self._terminal
-        tail = self._terminal_tail(term)
-        if not self._authenticated and auth_failure_output_detected(tail):  # later text is the remote shell's
-            if self._handle_auth_failure_retry():
-                self._password_prompt_poll_source_id = 0
-                return GLib.SOURCE_REMOVE
-
-        password = self._password_change_tracker.observe_output(tail)
-        if password:
-            self._persist_detected_password_change(password)
-            self._password_prompt_poll_source_id = 0
-            return GLib.SOURCE_REMOVE
-
-        if (
-            time.monotonic() >= self._password_prompt_poll_deadline
-            and not self._password_change_tracker.watching_output
-            and not self._pending_detected_password_change
-        ):
-            self._password_prompt_poll_source_id = 0
-            return GLib.SOURCE_REMOVE
-        return True
+        return _auth_of(self)._poll_password_change_output()
 
     _PASSWORD_SOURCES = {"credential", "host", "legacy", "session", "prompt", "retry", "stored"}
 
@@ -1183,10 +1141,7 @@ class TerminalTab(SessionPage):
         self._password_change_terminal = None
 
     def _disconnect_input_commit_handler(self, term: Vte.Terminal) -> None:
-        handler_id = self._input_commit_handlers.pop(term, None)
-        # A destroyed terminal has dropped its handlers already; disconnecting again is a GLib warning.
-        if handler_id is not None and GObject.signal_handler_is_connected(term, handler_id):
-            term.disconnect(handler_id)
+        return _auth_of(self)._disconnect_input_commit_handler(term)
 
     def _save_password_secret(self, password: str) -> bool:
         if not self._secure_store:

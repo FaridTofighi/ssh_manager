@@ -26,16 +26,29 @@ class AuthHost(Protocol):
     _ask_password: Any
     _attempts: Any
     _auth_retry_pending: Any
+    _authenticated: Any
     _close_password_dialog: Any
     _destroyed: Any
     _flow: Any
+    _focused_terminal: Any
+    _handle_auth_failure_retry: Any
     _host: Any
+    _input_commit_handlers: Any
+    _last_key_input: Any
     _log: Any
+    _observe_terminal_input: Any
     _on_password_answer: Any
     _parent_window: Any
+    _password_change_terminal: Any
+    _password_change_tracker: Any
     _password_dialog: Any
+    _password_prompt_poll_deadline: Any
+    _password_prompt_poll_source_id: Any
     _password_service: Any
     _password_source: Any
+    _pending_detected_password_change: Any
+    _persist_detected_password_change: Any
+    _poll_password_change_output: Any
     _prompt_retry_after_failure: Any
     _rejected_phrase: Any
     _resolution: Any
@@ -45,7 +58,9 @@ class AuthHost(Protocol):
     _session_password: Any
     _set_status: Any
     _spawn: Any
+    _stage_detected_password_change: Any
     _stop_auth_sources: Any
+    _terminal: Any
     _terminal_tail: Any
     _terminate_current_child: Any
     get_toplevel: Any
@@ -197,3 +212,66 @@ class TabAuth(Component):
         self._tab._log(self._g._("Authentication failed for {alias}. Enter a new password.").format(alias=self._tab._host.alias), self._g.Level.ERROR)
         self._tab._schedule_retry_prompt()
         return True
+
+    def _observe_terminal_input(self, term: Vte.Terminal, text: str) -> None:
+        if not text:
+            return
+        password = self._tab._password_change_tracker.observe_input(
+            self._tab._terminal_tail(term),
+            text,
+        )
+        if password:
+            self._tab._stage_detected_password_change(password, term)
+
+    def _on_terminal_commit(self, term: Vte.Terminal, text: str, _length: int) -> None:
+        if getattr(self._tab, "_macro_feeding", False):
+            return  # a macro, not the user: never fed to the password-change heuristics
+        if self._tab._last_key_input:
+            last_term, last_text, last_time = self._tab._last_key_input
+            if last_term is term and last_text == text and self._g.time.monotonic() - last_time < 0.25:
+                return
+        self._tab._observe_terminal_input(term, text)
+
+    def _start_password_prompt_poll(self) -> None:
+        self._tab._password_prompt_poll_deadline = self._g.time.monotonic() + 120.0
+        if self._tab._password_prompt_poll_source_id:
+            return
+        self._tab._password_prompt_poll_source_id = self._g.GLib.timeout_add(
+            250,
+            self._tab._poll_password_change_output,
+        )
+
+    def _stop_password_prompt_poll(self) -> None:
+        if self._tab._password_prompt_poll_source_id:
+            self._g.GLib.source_remove(self._tab._password_prompt_poll_source_id)
+            self._tab._password_prompt_poll_source_id = 0
+        self._tab._password_prompt_poll_deadline = 0.0
+
+    def _poll_password_change_output(self) -> bool:
+        term = self._tab._password_change_terminal or self._tab._focused_terminal or self._tab._terminal
+        tail = self._tab._terminal_tail(term)
+        if not self._tab._authenticated and self._g.auth_failure_output_detected(tail):  # later text is the remote shell's
+            if self._tab._handle_auth_failure_retry():
+                self._tab._password_prompt_poll_source_id = 0
+                return self._g.GLib.SOURCE_REMOVE
+
+        password = self._tab._password_change_tracker.observe_output(tail)
+        if password:
+            self._tab._persist_detected_password_change(password)
+            self._tab._password_prompt_poll_source_id = 0
+            return self._g.GLib.SOURCE_REMOVE
+
+        if (
+            self._g.time.monotonic() >= self._tab._password_prompt_poll_deadline
+            and not self._tab._password_change_tracker.watching_output
+            and not self._tab._pending_detected_password_change
+        ):
+            self._tab._password_prompt_poll_source_id = 0
+            return self._g.GLib.SOURCE_REMOVE
+        return True
+
+    def _disconnect_input_commit_handler(self, term: Vte.Terminal) -> None:
+        handler_id = self._tab._input_commit_handlers.pop(term, None)
+        # A destroyed terminal has dropped its handlers already; disconnecting again is a GLib warning.
+        if handler_id is not None and self._g.GObject.signal_handler_is_connected(term, handler_id):
+            term.disconnect(handler_id)
