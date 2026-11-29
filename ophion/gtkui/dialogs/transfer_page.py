@@ -13,7 +13,6 @@ never saves anything — not even a certificate or host key it was shown.
 
 from __future__ import annotations
 
-import threading
 from typing import Callable, Dict, List, Optional, Tuple
 
 import gi
@@ -26,6 +25,7 @@ from ...transfer.backend import (  # noqa: E402
 )
 from ...transfer.settings import ENCODINGS, TransferSettings  # noqa: E402
 from ..i18n import _  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
 from ..widgets.forms import FormRow, FormSection, entry  # noqa: E402
 from .confirm import confirm  # noqa: E402
@@ -295,7 +295,7 @@ class TransferPage:
             self._show_test(False, _("Enter the host name first."))
             return
 
-        def work() -> None:
+        def work() -> tuple:
             try:
                 info = backend.connect()
                 text = "\n".join([_("Connected.")] + info.lines())
@@ -326,9 +326,9 @@ class TransferPage:
                     backend.close()
                 except Exception:
                     pass
-            GLib.idle_add(self._show_test, ok, text)
+            return ok, text
 
-        threading.Thread(target=work, daemon=True, name="sshm-test-connection").start()
+        run_task(work, name="sshm-test-connection", on_result=lambda outcome: self._show_test(*outcome))
 
     def _show_test(self, ok: bool, text: str) -> bool:
         if self._closed:

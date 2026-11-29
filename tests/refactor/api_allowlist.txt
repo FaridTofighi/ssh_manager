@@ -20,3 +20,4 @@ ophion.gtkui.dialogs.ssh_keys.threading  # step 2.2: key generation moved to oph
 ophion.gtkui.dialogs.ssh_keys.GLib  # step 2.2: the worker moved to ophion.gtkui.tasks.run_task; GLib is no longer used here; no test patches it
 ophion.gtkui.dialogs.ssh_agent_section.threading  # step 2.2: ssh-add moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
 ophion.gtkui.dialogs.ssh_agent_section.GLib  # step 2.2: the worker moved to ophion.gtkui.tasks.run_task; GLib is no longer used here; no test patches it
+ophion.gtkui.dialogs.transfer_page.threading  # step 2.2: Test Connection moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
