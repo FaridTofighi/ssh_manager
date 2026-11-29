@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Dict, List, Set
 
 ROOT = Path(__file__).resolve().parents[1]
-WATCHED = ("ophion/gtk_terminal.py", "ophion/gtk_app.py", "ophion/gtkui/controllers/", "ophion/inventory/")
+WATCHED = ("ophion/gtk_terminal.py", "ophion/gtk_app.py", "ophion/gtkui/controllers/", "ophion/inventory/",
+           "ophion/gtkui/terminal/")
 TOOL = getattr(getattr(sys, "monitoring", None), "COVERAGE_ID", 1)
 
 _executed: Dict[str, Set[int]] = {}
