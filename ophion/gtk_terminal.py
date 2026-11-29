@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.input import TabInput
 from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.gtkui.terminal.stats import TabStats
 from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection
@@ -112,6 +113,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_input_of = component_accessor(TabInput, sys.modules[__name__])  # TerminalTab's input (gtkui/terminal/input.py)
 _spawn_of = component_accessor(TabSpawn, sys.modules[__name__])  # TerminalTab's spawn (gtkui/terminal/spawn.py)
 _stats_of = component_accessor(TabStats, sys.modules[__name__])  # TerminalTab's stats (gtkui/terminal/stats.py)
 
@@ -623,13 +625,7 @@ class TerminalTab(SessionPage):
         self._input_settings = settings
 
     def _connect_mouse(self, term: Vte.Terminal) -> None:
-        term.connect("button-press-event", self._on_terminal_button_press)
-        # After VTE's own handler: it runs only when VTE did not take the press, i.e. the program in the
-        # terminal has no mouse reporting on (VTE consumes every press it reports).
-        term.connect_after("button-press-event", self._on_terminal_button_press_after)
-        term.connect("button-release-event", self._on_terminal_button_release)
-        term.connect("selection-changed", self._on_terminal_selection_changed)
-        term.connect("realize", self._remember_text_cursor)
+        return _input_of(self)._connect_mouse(term)
 
     @staticmethod
     def _pointer_window(term: Vte.Terminal) -> Optional[Gdk.Window]:
@@ -640,22 +636,10 @@ class TerminalTab(SessionPage):
         return children[0] if children else window
 
     def _remember_text_cursor(self, term: Vte.Terminal) -> None:
-        window = self._pointer_window(term)
-        self._text_cursors[term] = window.get_cursor() if window is not None else None
+        return _input_of(self)._remember_text_cursor(term)
 
     def _mouse_reporting(self, term: Vte.Terminal) -> bool:
-        """Whether the program reads the mouse: VTE then shows the arrow instead of its text pointer.
-
-        VTE has no getter for this; the pointer it sets is the only public trace. Used only for a
-        non-default middle-click setting (right-click relies on VTE consuming the press instead).
-        """
-
-        window = self._pointer_window(term)
-        text_cursor = self._text_cursors.get(term)
-        if window is None or text_cursor is None:
-            return False
-        current = window.get_cursor()
-        return current is not None and current != text_cursor
+        return _input_of(self)._mouse_reporting(term)
 
     def _on_terminal_button_press(self, term: Vte.Terminal, event: Gdk.EventButton) -> bool:
         if event.type != Gdk.EventType.BUTTON_PRESS:
