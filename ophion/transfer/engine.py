@@ -491,7 +491,7 @@ class TransferQueue:
             try:
                 listener(job)
             except Exception:
-                pass
+                LOGGER.debug("transfer: a job listener failed", exc_info=True)
 
     def _run_job(self, job: TransferJob) -> None:
         if job.cancel.cancelled:

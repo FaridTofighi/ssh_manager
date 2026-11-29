@@ -9,12 +9,15 @@ the partial file unless ``keep_partial`` asks to keep it for a later resume.
 
 from __future__ import annotations
 
+import logging
 import posixpath
 import time
 from dataclasses import dataclass
 from typing import Callable, Optional, Union
 
 from .backend import NEVER_CANCELLED, BackendError, CancelToken, Cancelled, RemoteFileBackend
+
+LOGGER = logging.getLogger(__name__)
 
 DEFAULT_CHUNK = 256 * 1024
 PART_SUFFIX = ".part"
@@ -104,4 +107,4 @@ def _remove(backend: RemoteFileBackend, path: str) -> None:
     try:
         backend.delete_file(path)
     except Exception:
-        pass
+        LOGGER.debug("transfer: a partial file could not be removed", exc_info=True)

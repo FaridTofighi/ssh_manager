@@ -2647,7 +2647,7 @@ class TerminalNotebook(Gtk.Box):
             hostname, port, user = host_connection_params(tab.host)
             lines.append(f"{user}@{hostname}:{port}")
         except Exception:
-            pass
+            LOGGER.debug("tab tooltip: no connection parameters", exc_info=True)
         status = status_text(tab.status)
         columns, rows = tab.terminal_size
         lines.append(f"{status} · {columns}×{rows}" if columns and rows else status)

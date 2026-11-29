@@ -119,7 +119,7 @@ class SessionController:
             tab.connect("session-closed", on_closed)
             tab.connect("destroy", on_destroy)
         except Exception:
-            pass
+            LOGGER.debug("session: the tab's status signals could not be connected", exc_info=True)
 
     def open_hosts(self, hosts: List[HostEntry], source: Optional[str] = None) -> None:
         if not hosts:
@@ -212,7 +212,7 @@ class SessionController:
         try:
             tab.connect("destroy", on_destroy)
         except Exception:
-            pass
+            LOGGER.debug("session tunnels: the tab's destroy signal could not be connected", exc_info=True)
 
     def open_transfer_host(self, host_obj: HostEntry, bind_status: bool = True) -> Optional[str]:
         """The FTP / FTPS / SFTP opener: a file-browser tab; returns the alias.
@@ -338,7 +338,7 @@ class SessionController:
         try:
             self.win.tree.set_host_status(tab.host, "connected")
         except Exception:
-            pass
+            LOGGER.debug("session: the host could not be marked connected", exc_info=True)
 
     def on_paramiko_aborted(self, tab, reason: str) -> None:
         self.cleanup_paramiko_connector(tab)
@@ -346,7 +346,7 @@ class SessionController:
         try:
             self.win.tree.set_host_status(tab.host, "failed")
         except Exception:
-            pass
+            LOGGER.debug("session: the host could not be marked failed", exc_info=True)
         self.win.terminal_tabs.close_tab(tab)
 
     def build_host_config(self, host: HostEntry) -> UIHostConfig:
@@ -397,7 +397,7 @@ class SessionController:
                 with self.audit_lock:
                     append_text(path, line, mode=0o600)
             except Exception:
-                pass
+                LOGGER.debug("audit log: a line could not be written", exc_info=True)
 
         threading.Thread(target=_write_line, daemon=True).start()
 

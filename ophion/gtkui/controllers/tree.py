@@ -293,7 +293,7 @@ class TreeController:
                     self.win.tree_store.set_value(tree_iter, TreeColumn.TOOLTIP,
                                                   host_tooltip(host, user, state, self.win.creds.password_summary(host)))
             except Exception:
-                pass
+                LOGGER.debug("tree: the host status could not be shown", exc_info=True)
         favorites = getattr(self.win, "favorites", None)
         if favorites is not None:
             favorites.on_status(key, state)

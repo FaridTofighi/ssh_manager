@@ -1289,7 +1289,7 @@ class RdpSessionTab(SessionPage):
             try:
                 return self._password_service.describe_password_source(self._resolution)
             except Exception:
-                pass
+                LOGGER.debug("rdp: the password source could not be described", exc_info=True)
         return source_phrase(source) or source_phrase("stored")
 
     def _ask_password(self, rejected: str = "") -> None:

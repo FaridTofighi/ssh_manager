@@ -440,7 +440,7 @@ class HostLink:
                     try:
                         transport.set_keepalive(KEEPALIVE_S)
                     except Exception:
-                        pass
+                        LOGGER.debug("tunnels: the keepalive could not be set", exc_info=True)
                     if attempt:
                         manager._event(self.host_id, "recovered")
                     stable_since = time.monotonic()

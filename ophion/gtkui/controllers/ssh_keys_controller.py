@@ -108,7 +108,7 @@ class SshKeysController:
         try:
             self._store().backend.delete_password(SERVICE, passphrase_key(path))
         except Exception:
-            pass
+            LOGGER.debug("ssh keys: the saved passphrase could not be removed from the keyring", exc_info=True)
 
     def has_saved_passphrase(self, path: Path) -> bool:
         return self.saved_passphrase(path) is not None

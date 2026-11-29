@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import signal
 import subprocess
@@ -32,6 +33,8 @@ from .. import gc_guard
 from ..secret_mask import mask_secrets
 from ..text_utils import strip_ansi
 from .command import LaunchPlan
+
+LOGGER = logging.getLogger(__name__)
 
 MAX_LINES = 400
 MAX_LINE_CHARS = 4096
@@ -204,7 +207,7 @@ class RdpProcess:
                 try:
                     self._on_line(line)
                 except Exception:
-                    pass
+                    LOGGER.debug("rdp process: the output callback failed", exc_info=True)
         except (OSError, ValueError):
             pass
         finally:
@@ -228,7 +231,7 @@ class RdpProcess:
         try:
             self._on_exit(code)
         except Exception:
-            pass
+            LOGGER.debug("rdp process: the exit callback failed", exc_info=True)
 
     @property
     def running(self) -> bool:
