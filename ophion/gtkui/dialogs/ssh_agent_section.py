@@ -7,16 +7,16 @@ put in its arguments or environment.
 
 from __future__ import annotations
 
-import threading
 from typing import Callable, Optional
 
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
+from gi.repository import Gtk  # type: ignore  # noqa: E402
 
 from ... import ssh_keys as K  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
 from ..widgets.forms import FormSection  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
@@ -103,11 +103,10 @@ class AgentSection(FormSection):
         self.add_button.set_sensitive(False)
         self.result_label.set_text(_("Adding {name}…").format(name=info.name))
 
-        def work() -> None:
-            ok, message = K.agent_add(info.path, passphrase)
-            GLib.idle_add(self._added, ok, message)
+        def work() -> tuple:
+            return K.agent_add(info.path, passphrase)
 
-        threading.Thread(target=work, name="ssh-add", daemon=True).start()
+        run_task(work, name="ssh-add", on_result=lambda outcome: self._added(*outcome))
         return True
 
     def _added(self, ok: bool, message: str) -> bool:
