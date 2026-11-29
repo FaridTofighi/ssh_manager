@@ -6,7 +6,7 @@ See the package docstring for how moved code reads its owner (``self._tab``) and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
 
@@ -19,6 +19,7 @@ if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
 class InputHost(Protocol):
     """What ``TabInput`` uses of its owner (``TerminalTab``), read at call time."""
 
+    _active_terminal: Any
     _handled_buttons: Any
     _input_settings: Any
     _mouse_reporting: Any
@@ -114,3 +115,41 @@ class TabInput(Component):
         # VTE itself puts a mouse selection into PRIMARY; the clipboard only when asked, and never empty.
         if self._tab._input_settings.copy_on_select_clipboard and term.get_has_selection():
             self._g._copy_selection(term)
+
+    def select_all_terminal(self, term: Optional[Vte.Terminal] = None) -> None:
+        term = term or self._tab._active_terminal()
+        if term is None:
+            return
+        term.select_all()
+        if self._tab._input_settings.copy_on_select and hasattr(term, "copy_primary"):
+            try:
+                term.copy_primary()
+            except Exception:  # no PRIMARY selection (some Wayland compositors): nothing to do
+                pass
+
+    def paste_primary(self, term: Optional[Vte.Terminal] = None) -> None:
+        term = term or self._tab._active_terminal()
+        if term is not None:
+            term.paste_primary()
+
+    def clear_scrollback(self, term: Optional[Vte.Terminal] = None) -> None:
+        term = term or self._tab._active_terminal()
+        if term is not None:
+            term.feed(b"\x1b[3J")  # "erase saved lines": the scrollback only, the screen stays
+
+    def reset_terminal(self, term: Optional[Vte.Terminal] = None) -> None:
+        term = term or self._tab._active_terminal()
+        if term is not None:
+            term.reset(True, False)
+
+    def copy_clipboard(self, term: Optional[Vte.Terminal] = None) -> None:
+        """Copy (Ctrl+Shift+C): the selection, as VTE copies it."""
+
+        term = term or self._tab._active_terminal()
+        if term:
+            self._g._copy_selection(term)
+
+    def paste_clipboard(self, term: Optional[Vte.Terminal] = None) -> None:
+        term = term or self._tab._active_terminal()
+        if term:
+            term.paste_clipboard()

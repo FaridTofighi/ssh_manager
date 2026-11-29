@@ -658,30 +658,16 @@ class TerminalTab(SessionPage):
         return _input_of(self)._on_terminal_selection_changed(term)
 
     def select_all_terminal(self, term: Optional[Vte.Terminal] = None) -> None:
-        term = term or self._active_terminal()
-        if term is None:
-            return
-        term.select_all()
-        if self._input_settings.copy_on_select and hasattr(term, "copy_primary"):
-            try:
-                term.copy_primary()
-            except Exception:  # no PRIMARY selection (some Wayland compositors): nothing to do
-                pass
+        return _input_of(self).select_all_terminal(term)
 
     def paste_primary(self, term: Optional[Vte.Terminal] = None) -> None:
-        term = term or self._active_terminal()
-        if term is not None:
-            term.paste_primary()
+        return _input_of(self).paste_primary(term)
 
     def clear_scrollback(self, term: Optional[Vte.Terminal] = None) -> None:
-        term = term or self._active_terminal()
-        if term is not None:
-            term.feed(b"\x1b[3J")  # "erase saved lines": the scrollback only, the screen stays
+        return _input_of(self).clear_scrollback(term)
 
     def reset_terminal(self, term: Optional[Vte.Terminal] = None) -> None:
-        term = term or self._active_terminal()
-        if term is not None:
-            term.reset(True, False)
+        return _input_of(self).reset_terminal(term)
 
     def show_terminal_menu(self, term: Optional[Vte.Terminal] = None, event: Optional[Gdk.Event] = None) -> None:
         term = term or self._active_terminal()
@@ -919,11 +905,7 @@ class TerminalTab(SessionPage):
         return False
 
     def copy_clipboard(self, term: Optional[Vte.Terminal] = None) -> None:
-        """Copy (Ctrl+Shift+C): the selection, as VTE copies it."""
-
-        term = term or self._active_terminal()
-        if term:
-            _copy_selection(term)
+        return _input_of(self).copy_clipboard(term)
 
     def copy_as_plain_text(self, term: Optional[Vte.Terminal] = None) -> int:
         """The selection, else everything the session shows (scrollback and screen), as plain text.
@@ -954,9 +936,7 @@ class TerminalTab(SessionPage):
         self._apply_terminal_theme()
 
     def paste_clipboard(self, term: Optional[Vte.Terminal] = None) -> None:
-        term = term or self._active_terminal()
-        if term:
-            term.paste_clipboard()
+        return _input_of(self).paste_clipboard(term)
 
     def set_input_observer(self, observer: Optional[Callable[["TerminalTab", str], None]]) -> None:
         self._input_observer = observer
