@@ -1,0 +1,4 @@
+# Classes the refactor lets grow beyond their size in metrics_baseline.json (the owner's decision in phase 1:
+# an additive step must add lines to a class). One "module.Class <lines>  # step: why" per line. The class must
+# have exactly <lines> lines: an entry that is exceeded, larger than the class, or no longer needed fails
+# (tools/arch_metrics.py --check, tests/test_architecture_boundaries.py).

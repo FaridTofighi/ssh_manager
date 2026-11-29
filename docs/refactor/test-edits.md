@@ -23,3 +23,9 @@ is left as written.
 | Commit | Edit | Kind | Justification |
 |---|---|---|---|
 | `refactor(0.2)` | `tests/rename_allowlist.txt` row 19: `ophion/gtkui/i18n.py` → `ophion/i18n.py` (same literal `ssh-manager`, same reason) | R4 (b) | `DOMAIN = "ssh-manager"` moved with `git mv`; the shim imports it instead of repeating the literal, so the row must name the file that holds it. `tests/test_rename_guard.py` itself is unchanged. |
+
+## Phase 1 (contracts)
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(1.2a.1)` | `tests/test_architecture_boundaries.py`: the class-size ratchet (d) also reads `tests/refactor/class_growth_allowlist.txt` (a class may exceed its baseline size only to exactly its allowlisted size); four new non-vacuity cases | owner's decision | Step 1.2 must add fields to `UiState` and code to `ColorController`, which the ratchet forbade (1.2a failed the gate on it and was reverted, R13). The owner chose a justified per-class allowlist over loosening the rule; every other class keeps the strict ratchet, and an exceeded, oversized or stale entry fails. The same rule is in `tools/arch_metrics.py --check` (gate step 4). |

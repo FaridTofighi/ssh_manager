@@ -35,6 +35,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "ophion"
 LONG_FUNCTION = 100
 BIG_CLASS = 600
+# Classes the refactor lets grow beyond their baseline size (decided by the owner, one reason each).
+CLASS_GROWTH_ALLOWLIST = ROOT / "tests" / "refactor" / "class_growth_allowlist.txt"
 
 
 # ----------------------------------------------------------------- modules
@@ -299,7 +301,48 @@ def measure(root: Path = ROOT) -> dict:
 
 
 # ------------------------------------------------------------------ ratchet
-def check(current: dict, baseline: dict) -> List[str]:
+def load_class_growth(path: Path = CLASS_GROWTH_ALLOWLIST) -> Dict[str, int]:
+    """``{class: allowed lines}`` from ``module.Class <lines>  # why`` lines; no file = nothing allowed."""
+
+    allowed: Dict[str, int] = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            entry = line.split("#", 1)[0].split()
+            if len(entry) == 2 and entry[1].isdigit():
+                allowed[entry[0]] = int(entry[1])
+            elif entry:
+                raise ValueError(f"{path.name}: not 'module.Class <lines>  # why': {line!r}")
+    return allowed
+
+
+def class_growth_problems(classes: Dict[str, dict], baseline: Dict[str, dict], allowed: Dict[str, int]) -> List[str]:
+    """No class grows beyond its baseline size unless allowlisted, and then to exactly the allowlisted size (an
+    entry that is no longer needed, or larger than the class, fails too); new classes stay ≤ ``BIG_CLASS``."""
+
+    problems: List[str] = []
+    for name, now in classes.items():
+        before = baseline.get(name)
+        limit = allowed.get(name)
+        if before is not None and now["lines"] > before["lines"]:
+            if limit is None:
+                problems.append(f"class {name} grew: {now['lines']} > {before['lines']} lines")
+            elif now["lines"] > limit:
+                problems.append(f"class {name} grew: {now['lines']} > {limit} lines (its allowlisted size)")
+        elif before is None and now["lines"] > BIG_CLASS:
+            problems.append(f"new class {name} has {now['lines']} lines (> {BIG_CLASS})")
+    for name, limit in sorted(allowed.items()):
+        now, before = classes.get(name), baseline.get(name)
+        if now is None or before is None:
+            problems.append(f"class-growth allowlist: {name} is not a class of the baseline and the tree")
+        elif now["lines"] <= before["lines"]:
+            problems.append(f"class-growth allowlist: {name} no longer exceeds its baseline "
+                            f"({now['lines']} <= {before['lines']} lines): remove the entry")
+        elif now["lines"] < limit:
+            problems.append(f"class-growth allowlist: {name} has {now['lines']} lines: lower the entry from {limit}")
+    return problems
+
+
+def check(current: dict, baseline: dict, allowed: Optional[Dict[str, int]] = None) -> List[str]:
     """The refactor's ratchets (§2.7 (4)); every returned line is a regression."""
 
     problems: List[str] = []
@@ -316,12 +359,8 @@ def check(current: dict, baseline: dict) -> List[str]:
     if current["counts"]["except_exception_pass"] > baseline["counts"]["except_exception_pass"]:
         problems.append(f"'except Exception: pass': {current['counts']['except_exception_pass']} > "
                         f"{baseline['counts']['except_exception_pass']}")
-    for name, now in current["classes"].items():
-        before = baseline["classes"].get(name)
-        if before is not None and now["lines"] > before["lines"]:
-            problems.append(f"class {name} grew: {now['lines']} > {before['lines']} lines")
-        elif before is None and now["lines"] > BIG_CLASS:
-            problems.append(f"new class {name} has {now['lines']} lines (> {BIG_CLASS})")
+    problems += class_growth_problems(current["classes"], baseline["classes"],
+                                      load_class_growth() if allowed is None else allowed)
     for attr, now in current["counts"]["win_private"].items():
         before = baseline["counts"]["win_private"].get(attr, 0)
         if now > before:

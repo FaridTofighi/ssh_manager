@@ -2,7 +2,8 @@
 
 (a) Modules outside ``ophion/gtkui`` import ``gi`` / ``ophion.gtkui`` at module level only when
 ``tests/architecture_allowlist.txt`` lists them; (b) an entry whose violation is gone fails too, until it is
-removed; (c) runtime import cycles stay within the baseline's; (d) no class grows beyond its baseline size.
+removed; (c) runtime import cycles stay within the baseline's; (d) no class grows beyond its baseline size,
+except to exactly the size ``tests/refactor/class_growth_allowlist.txt`` gives it (one reason per entry).
 """
 
 import json
@@ -42,15 +43,8 @@ def cycle_problems(current, baseline) -> list:
             for cycle in current if not any(set(cycle) <= old for old in known)]
 
 
-def class_problems(current, baseline) -> list:
-    problems = []
-    for name, now in sorted(current.items()):
-        before = baseline.get(name)
-        if before is not None and now["lines"] > before["lines"]:
-            problems.append(f"class {name} grew: {now['lines']} > {before['lines']} lines")
-        elif before is None and now["lines"] > arch_metrics.BIG_CLASS:
-            problems.append(f"new class {name} has {now['lines']} lines (> {arch_metrics.BIG_CLASS})")
-    return problems
+def class_problems(current, baseline, allowed=None) -> list:
+    return arch_metrics.class_growth_problems(dict(sorted(current.items())), baseline, allowed or {})
 
 
 class ArchitectureBoundaryTests(unittest.TestCase):
@@ -68,7 +62,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_classes_do_not_grow(self) -> None:
-        problems = class_problems(self.current["classes"], self.baseline["classes"])
+        problems = class_problems(self.current["classes"], self.baseline["classes"], arch_metrics.load_class_growth())
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_ratchets_see_violations(self) -> None:
@@ -80,6 +74,12 @@ class ArchitectureBoundaryTests(unittest.TestCase):
         self.assertEqual(cycle_problems([["ophion.a"]], [["ophion.a", "ophion.c"]]), [])
         self.assertEqual(len(class_problems({"m.C": {"lines": 11}, "m.New": {"lines": arch_metrics.BIG_CLASS + 1}},
                                             {"m.C": {"lines": 10}})), 2)
+        before = {"m.A": {"lines": 10}, "m.B": {"lines": 10}}
+        self.assertEqual(class_problems({"m.A": {"lines": 12}, "m.B": {"lines": 10}}, before, {"m.A": 12}), [])
+        self.assertEqual(len(class_problems({"m.A": {"lines": 13}, "m.B": {"lines": 10}}, before, {"m.A": 12})), 1)
+        self.assertEqual(len(class_problems({"m.A": {"lines": 11}, "m.B": {"lines": 10}}, before, {"m.A": 12})), 1)
+        self.assertEqual(len(class_problems({"m.A": {"lines": 10}, "m.B": {"lines": 10}}, before, {"m.A": 12})), 1)
+        self.assertEqual(len(class_problems({"m.A": {"lines": 10}}, before, {"m.Gone": 12})), 1)
         self.assertTrue(load_allowlist() <= set(self.baseline["core_gtk"]))
 
 
