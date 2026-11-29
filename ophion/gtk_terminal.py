@@ -5,7 +5,7 @@ import logging
 import math
 import os
 import signal  # noqa: F401 (components read it as self._g)
-import shutil
+import shutil  # noqa: F401 (components read it as self._g)
 import sys
 import subprocess  # noqa: F401 (components read it as self._g)
 import threading
@@ -35,7 +35,7 @@ from ophion.auth_flow import (
     PasswordResolution,
     SaveContext,
     SaveOffer,
-    PassphraseFill,
+    PassphraseFill,  # noqa: F401 (components read it as self._g)
     passphrase_prompt,  # noqa: F401 (components read it as self._g)
     classify_exit,
     new_marker_path,  # noqa: F401 (components read it as self._g)
@@ -45,9 +45,9 @@ from ophion.auth_flow import (
     with_sentinel,  # noqa: F401 (components read it as self._g)
 )
 from ophion.config import HostEntry
-from ophion.host_utils import host_connection_params, host_option
+from ophion.host_utils import host_connection_params, host_option  # noqa: F401 (components read it as self._g)
 from ophion.ssh_command import build_ssh_command  # noqa: F401 (components read it as self._g)
-from ophion.secure_store import SecureStore, SecureStoreError
+from ophion.secure_store import SecureStore, SecureStoreError  # noqa: F401 (components read it as self._g)
 from ophion.text_utils import strip_ansi
 from ophion import host_key_preflight  # noqa: E402, F401 (components read it as self._g)
 from ophion.host_key_output import HostKeyOutputDetector, UnknownHostKeyPrompt, split_host  # noqa: E402, F401 (components read it as self._g)
@@ -1145,78 +1145,13 @@ class TerminalTab(SessionPage):
         return _auth_of(self)._on_preflight(generation, result, argv, envv)
 
     def _resolve_password(self) -> PasswordResolution:
-        if self._password_provider is not None:
-            try:
-                return self._password_provider()
-            except Exception as exc:  # storage problems never block a connect
-                LOGGER.warning("password resolution failed: %s", type(exc).__name__)
-                return NO_PASSWORD
-        credentials = self._credential_components()
-        if not self._secure_store or not credentials:
-            return NO_PASSWORD
-        try:
-            stored = self._secure_store.get(*credentials)
-        except SecureStoreError as exc:
-            LOGGER.warning("stored password unavailable: %s", type(exc).__name__)
-            return NO_PASSWORD
-        return PasswordResolution(stored, "legacy", None) if stored else NO_PASSWORD
+        return _auth_of(self)._resolve_password()
 
     def _reset_attempt_state(self) -> None:
-        self._stop_auth_sources(keep_retry=True)
-        self._passphrase_fill = PassphraseFill(host_option(self._host, "identityfile") or "")
-        if hasattr(self, "_host_key_bar"):
-            self._hide_host_key_bar()
-        self._ever_connected = False
-        self._authenticated = False
-        self._auth_method = "none"
-        self._password_source = "none"
-        self._attempt_password = None
-        self._password_change_tracker.reset()
-        self._pending_detected_password_change = None
-        self._password_change_terminal = None
-        self._last_key_input = None
-        self._auth_retry_pending = False
-        self._child_pid = None
-        self._stop_password_prompt_poll()
+        return _auth_of(self)._reset_attempt_state()
 
     def _password_for_attempt(self, override_password: Optional[str], password_origin: str) -> Tuple[bool, Optional[str]]:
-        """Decide which password (if any) sshpass should send. Returns ``(proceed, password)``.
-
-        Order: an explicit override (the retry prompt) → a typed password that already
-        worked in this tab → the resolution (credential → legacy). Nothing is saved.
-        """
-
-        helper_available = shutil.which("sshpass") is not None
-        alias = self._host.alias
-        if override_password is not None:
-            if not helper_available:
-                self._log(_("Cannot perform automatic password entry because sshpass is not installed."), Level.WARNING)
-                self._password_source = "manual"
-                return False, None
-            self._password_source = password_origin
-            return True, override_password
-        if self._session_password and helper_available:
-            self._password_source = "session"
-            return True, self._session_password
-        resolution = self._resolve_password()
-        self._resolution = resolution
-        self._flow.stored = resolution.password  # a typed password equal to it is never offered again
-        stored_password = resolution.password
-        if stored_password:
-            if helper_available:
-                self._password_source = resolution.source
-                return True, stored_password
-            self._log(_("Stored password available for {alias} but sshpass is missing. Falling back to manual entry.").format(alias=alias), Level.WARNING)
-            self._password_source = "manual"
-            return True, None
-        if not helper_available:
-            self._log(_("Automatic password entry unavailable for {alias} (sshpass not installed).").format(alias=alias), Level.WARNING)
-            self._password_source = "manual"
-            return True, None
-        if not self._flow.can_prompt():
-            return False, None
-        self._ask_password()  # non-blocking: its answer spawns with password_origin="prompt"
-        return False, None
+        return _auth_of(self)._password_for_attempt(override_password, password_origin)
 
     def _spawn_command(self, password: Optional[str]) -> Tuple[List[str], List[str]]:
         return _spawn_of(self)._spawn_command(password)

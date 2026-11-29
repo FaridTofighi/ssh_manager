@@ -17,6 +17,7 @@ from . import Component
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
     from gi.repository import Vte  # type: ignore
+    from ophion.auth_flow import PasswordResolution
 
 
 class AuthHost(Protocol):
@@ -24,17 +25,22 @@ class AuthHost(Protocol):
 
     _PASSWORD_SOURCES: Any
     _ask_password: Any
+    _attempt_password: Any
     _attempts: Any
+    _auth_method: Any
     _auth_retry_pending: Any
     _authenticated: Any
+    _child_pid: Any
     _clear_detected_password_change: Any
     _close_password_dialog: Any
     _credential_components: Any
     _destroyed: Any
+    _ever_connected: Any
     _finalize_detected_password_change: Any
     _flow: Any
     _focused_terminal: Any
     _handle_auth_failure_retry: Any
+    _hide_host_key_bar: Any
     _host: Any
     _input_commit_handlers: Any
     _last_key_input: Any
@@ -43,12 +49,14 @@ class AuthHost(Protocol):
     _on_password_answer: Any
     _on_preflight: Any
     _parent_window: Any
+    _passphrase_fill: Any
     _password_change_source_id: Any
     _password_change_terminal: Any
     _password_change_tracker: Any
     _password_dialog: Any
     _password_prompt_poll_deadline: Any
     _password_prompt_poll_source_id: Any
+    _password_provider: Any
     _password_service: Any
     _password_source: Any
     _password_update_handler: Any
@@ -59,6 +67,7 @@ class AuthHost(Protocol):
     _prompt_retry_after_failure: Any
     _rejected_phrase: Any
     _resolution: Any
+    _resolve_password: Any
     _retry_timeout_id: Any
     _save_dialog: Any
     _save_password_secret: Any
@@ -71,6 +80,7 @@ class AuthHost(Protocol):
     _stage_detected_password_change: Any
     _start_child: Any
     _stop_auth_sources: Any
+    _stop_password_prompt_poll: Any
     _terminal: Any
     _terminal_tail: Any
     _terminate_current_child: Any
@@ -420,3 +430,77 @@ class TabAuth(Component):
                 type=result.key_type, alias=alias, file=path), self._g.Level.SUCCESS)
         self._tab._start_child(argv, envv)
         return self._g.GLib.SOURCE_REMOVE
+
+    def _resolve_password(self) -> PasswordResolution:
+        if self._tab._password_provider is not None:
+            try:
+                return self._tab._password_provider()
+            except Exception as exc:  # storage problems never block a connect
+                self._g.LOGGER.warning("password resolution failed: %s", type(exc).__name__)
+                return self._g.NO_PASSWORD
+        credentials = self._tab._credential_components()
+        if not self._tab._secure_store or not credentials:
+            return self._g.NO_PASSWORD
+        try:
+            stored = self._tab._secure_store.get(*credentials)
+        except self._g.SecureStoreError as exc:
+            self._g.LOGGER.warning("stored password unavailable: %s", type(exc).__name__)
+            return self._g.NO_PASSWORD
+        return self._g.PasswordResolution(stored, "legacy", None) if stored else self._g.NO_PASSWORD
+
+    def _reset_attempt_state(self) -> None:
+        self._tab._stop_auth_sources(keep_retry=True)
+        self._tab._passphrase_fill = self._g.PassphraseFill(self._g.host_option(self._tab._host, "identityfile") or "")
+        if hasattr(self._tab, "_host_key_bar"):
+            self._tab._hide_host_key_bar()
+        self._tab._ever_connected = False
+        self._tab._authenticated = False
+        self._tab._auth_method = "none"
+        self._tab._password_source = "none"
+        self._tab._attempt_password = None
+        self._tab._password_change_tracker.reset()
+        self._tab._pending_detected_password_change = None
+        self._tab._password_change_terminal = None
+        self._tab._last_key_input = None
+        self._tab._auth_retry_pending = False
+        self._tab._child_pid = None
+        self._tab._stop_password_prompt_poll()
+
+    def _password_for_attempt(self, override_password: Optional[str], password_origin: str) -> Tuple[bool, Optional[str]]:
+        """Decide which password (if any) sshpass should send. Returns ``(proceed, password)``.
+
+        Order: an explicit override (the retry prompt) → a typed password that already
+        worked in this tab → the resolution (credential → legacy). Nothing is saved.
+        """
+
+        helper_available = self._g.shutil.which("sshpass") is not None
+        alias = self._tab._host.alias
+        if override_password is not None:
+            if not helper_available:
+                self._tab._log(self._g._("Cannot perform automatic password entry because sshpass is not installed."), self._g.Level.WARNING)
+                self._tab._password_source = "manual"
+                return False, None
+            self._tab._password_source = password_origin
+            return True, override_password
+        if self._tab._session_password and helper_available:
+            self._tab._password_source = "session"
+            return True, self._tab._session_password
+        resolution = self._tab._resolve_password()
+        self._tab._resolution = resolution
+        self._tab._flow.stored = resolution.password  # a typed password equal to it is never offered again
+        stored_password = resolution.password
+        if stored_password:
+            if helper_available:
+                self._tab._password_source = resolution.source
+                return True, stored_password
+            self._tab._log(self._g._("Stored password available for {alias} but sshpass is missing. Falling back to manual entry.").format(alias=alias), self._g.Level.WARNING)
+            self._tab._password_source = "manual"
+            return True, None
+        if not helper_available:
+            self._tab._log(self._g._("Automatic password entry unavailable for {alias} (sshpass not installed).").format(alias=alias), self._g.Level.WARNING)
+            self._tab._password_source = "manual"
+            return True, None
+        if not self._tab._flow.can_prompt():
+            return False, None
+        self._tab._ask_password()  # non-blocking: its answer spawns with password_origin="prompt"
+        return False, None
