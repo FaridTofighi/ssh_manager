@@ -6,6 +6,7 @@ import math
 import os
 import signal
 import shutil
+import sys
 import subprocess
 import threading
 import time
@@ -69,6 +70,8 @@ from ophion.gtkui.dialogs.files import choose_save_file
 from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDialog
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext
+from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.stats import TabStats
 from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection
 from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402
 from ophion.gtkui.view_models import status_text
@@ -108,6 +111,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_stats_of = component_accessor(TabStats, sys.modules[__name__])  # TerminalTab's stats (gtkui/terminal/stats.py)
 
 
 def session_tile_position(index: int, count: int) -> Tuple[int, int]:
@@ -500,13 +504,7 @@ class TerminalTab(SessionPage):
 
     # ------------------------------------------------------------------ helpers
     def _reset_stats_labels(self) -> None:
-        for label, text in ((self._cpu_label, "CPU: —"), (self._mem_label, "Mem: —"), (self._disk_label, "Disk: —")):
-            label.set_text(text)
-            label.set_tooltip_text(None)
-            apply_stat_level(label, None)
-        set_spinner_busy(self._info_spinner, False)
-        if hasattr(self, "_statusbar"):
-            self._statusbar.set_stats_visible(False)
+        return _stats_of(self)._reset_stats_labels()
 
     def _colors_from_appearance(self) -> Tuple[Gdk.RGBA, Gdk.RGBA, Gdk.RGBA, Gdk.RGBA, list[Gdk.RGBA]]:
         profile_theme = self._profile.theme if self._profile and self._profile.theme else ""
@@ -823,11 +821,7 @@ class TerminalTab(SessionPage):
         return getattr(self, "_stats_enabled", True)
 
     def set_stats_visible(self, visible: bool) -> None:
-        self._stats_enabled = bool(visible)
-        if visible:
-            self._show_stats_once()
-        else:
-            self._stop_stats_updates()
+        return _stats_of(self).set_stats_visible(visible)
 
     @property
     def status(self) -> ConnectionStatus:
@@ -2124,18 +2118,10 @@ class TerminalTab(SessionPage):
         super().destroy()
 
     def _start_stats_updates(self) -> None:
-        if self._stats_source_id or not self._stats_enabled:
-            return
-        self._statusbar.set_stats_visible(True)
-        self._update_stats()
-        self._stats_source_id = GLib.timeout_add_seconds(10, self._update_stats)
+        return _stats_of(self)._start_stats_updates()
 
     def _stop_stats_updates(self) -> None:
-        if self._stats_source_id:
-            GLib.source_remove(self._stats_source_id)
-            self._stats_source_id = 0
-        self._stats_updating = False
-        self._reset_stats_labels()
+        return _stats_of(self)._stop_stats_updates()
 
     def _duplicate_pane_once(self) -> None:
         if self._secondary_terminal is not None:
@@ -2328,10 +2314,7 @@ class TerminalTab(SessionPage):
             return None
 
     def _show_stats_once(self) -> None:
-        if not self._session_active:
-            self._log(_("Remote stats require an active session."), Level.INFO)
-            return
-        self._start_stats_updates()
+        return _stats_of(self)._show_stats_once()
 
     def _stats_host_key_changed(self) -> None:
         """A background probe never opens a dialog: the stats say so, and the log once per host and session."""
