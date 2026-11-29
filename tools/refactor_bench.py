@@ -31,7 +31,8 @@ from typing import Dict, List
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tests" / "refactor" / "bench_baseline.json"
 REPEAT = 5
-ROUNDS = 3
+ROUNDS = 7  # 3 at first; phase 1's end gate showed run-to-run swings of 10-20 % on unchanged code (see
+            # docs/refactor/phase-1-report.md), so the medians need more rounds. The rule itself is unchanged.
 LIMIT = 1.10
 FLOOR_MS = 5.0
 
