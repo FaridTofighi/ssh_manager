@@ -17,7 +17,6 @@ never kept after the keybox is open.
 
 from __future__ import annotations
 
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +28,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gtk  # type: ignore  # noqa: E402
 
 from ..keybox import Keybox, KeyboxError, default_keybox_path  # noqa: E402
+from ..tasks import TaskRunner, inline_dispatcher  # noqa: E402
 from ..unlock import (  # noqa: E402
     Startup,
     decide,
@@ -51,15 +51,10 @@ def run_off_thread(func: Callable[[], Any]) -> Any:
     """``func()`` in a worker thread; the GTK main loop keeps running meanwhile. Re-raises its exception."""
 
     box: dict = {}
-
-    def work() -> None:
-        try:
-            box["value"] = func()
-        except BaseException as exc:  # handed back to the caller
-            box["error"] = exc
-
-    thread = threading.Thread(target=work, name="key-derivation", daemon=True)
-    thread.start()
+    # The outcome is stored on the worker itself (inline dispatcher); an error (any BaseException) is handed back.
+    thread = TaskRunner(inline_dispatcher).submit(func, name="key-derivation",
+                                                  on_result=lambda value: box.__setitem__("value", value),
+                                                  on_error=lambda error: box.__setitem__("error", error)).thread
     while thread.is_alive():
         while Gtk.events_pending():
             Gtk.main_iteration_do(False)

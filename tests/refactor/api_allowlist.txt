@@ -22,3 +22,4 @@ ophion.gtkui.dialogs.ssh_agent_section.threading  # step 2.2: ssh-add moved to o
 ophion.gtkui.dialogs.ssh_agent_section.GLib  # step 2.2: the worker moved to ophion.gtkui.tasks.run_task; GLib is no longer used here; no test patches it
 ophion.gtkui.dialogs.transfer_page.threading  # step 2.2: Test Connection moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
 ophion.gtkui.dialogs.rdp_page.threading  # step 2.2: Test Connection moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
+ophion.gtkui.unlock_flow.threading  # step 2.2: run_off_thread's thread moved to ophion.tasks.TaskRunner; threading is no longer used here; no test patches it
