@@ -14,9 +14,12 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Dict, Optional, Set, Tuple
 
+from ..tasks import TaskRunner, inline_dispatcher
+
 Key = Tuple[str, int]
 Callback = Callable[["LatencyResult"], None]
 
+_RUNNER = TaskRunner(inline_dispatcher)  # a probe reports through its own ``dispatch``: nothing is delivered here
 DEFAULT_TTL = 30.0
 DEFAULT_TIMEOUT = 3.0
 REFRESH_SECONDS = 60
@@ -36,7 +39,7 @@ def _tcp_connect(host: str, port: int, timeout: float) -> None:
 
 
 def _thread_runner(target: Callable[[], None]) -> None:
-    threading.Thread(target=target, name="sshm-latency", daemon=True).start()
+    _RUNNER.submit(target, name="sshm-latency")
 
 
 class LatencyProbe:
