@@ -38,15 +38,15 @@ from ophion.auth_flow import (
     PassphraseFill,
     passphrase_prompt,
     classify_exit,
-    new_marker_path,
+    new_marker_path,  # noqa: F401 (components read it as self._g)
     probably_authenticated,
-    sentinel_options,
+    sentinel_options,  # noqa: F401 (components read it as self._g)
     source_phrase,
-    with_sentinel,
+    with_sentinel,  # noqa: F401 (components read it as self._g)
 )
 from ophion.config import HostEntry
 from ophion.host_utils import host_connection_params, host_option
-from ophion.ssh_command import build_ssh_command
+from ophion.ssh_command import build_ssh_command  # noqa: F401 (components read it as self._g)
 from ophion.secure_store import SecureStore, SecureStoreError
 from ophion.text_utils import strip_ansi
 from ophion import host_key_preflight  # noqa: E402
@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.gtkui.terminal.stats import TabStats
 from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection
 from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402
@@ -111,6 +112,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_spawn_of = component_accessor(TabSpawn, sys.modules[__name__])  # TerminalTab's spawn (gtkui/terminal/spawn.py)
 _stats_of = component_accessor(TabStats, sys.modules[__name__])  # TerminalTab's stats (gtkui/terminal/stats.py)
 
 
@@ -1306,7 +1308,7 @@ class TerminalTab(SessionPage):
             self._stop_password_prompt_poll()
 
     def _ssh_arguments(self) -> list[str]:
-        return build_ssh_command(self._host)
+        return _spawn_of(self)._ssh_arguments()
 
     def _credential_components(self) -> Optional[Tuple[str, int, str]]:
         hostname, port, username = host_connection_params(self._host)
@@ -1610,19 +1612,7 @@ class TerminalTab(SessionPage):
         self._spawn()
 
     def _spawn(self, override_password: Optional[str] = None, *, password_origin: str = "prompt") -> None:
-        """Start (or restart) the SSH child process for this session."""
-
-        self._reset_attempt_state()
-        proceed, password = self._password_for_attempt(override_password, password_origin)
-        if not proceed:
-            return
-        self._attempt_password = password
-        self._flow.attempt(self._password_source, password)
-        argv, envv = self._spawn_command(password)
-        if password:
-            self._preflight_then_start(argv, envv)
-        else:
-            self._start_child(argv, envv)  # plain ssh asks about an unknown key itself (the host-key bar)
+        return _spawn_of(self)._spawn(override_password, password_origin=password_origin)
 
     # ------------------------------------------------- host-key pre-flight (password sessions)
     _preflight_generation = 0
@@ -1761,25 +1751,7 @@ class TerminalTab(SessionPage):
         return False, None
 
     def _spawn_command(self, password: Optional[str]) -> Tuple[List[str], List[str]]:
-        argv = self._ssh_arguments()
-        envv = [f"{key}={value}" for key, value in terminal_env(os.environ).items()]
-        if self._profile and self._profile.env_vars:
-            envv.extend(f"{k}={v}" for k, v in self._profile.env_vars.items())
-        self._marker = None
-        try:
-            marker = new_marker_path()
-            extra, method = sentinel_options(self._host.options, marker)
-        except OSError as exc:
-            LOGGER.warning("no private marker directory (%s); using the fallback heuristic", type(exc).__name__)
-            extra, method = [], "heuristic"
-        if extra:
-            self._marker = marker
-            argv = with_sentinel(argv, extra)
-        self._auth_method = method
-        if password:
-            envv.append(f"SSHPASS={password}")  # the password never goes into argv
-            argv = ["sshpass", "-e", *argv]
-        return argv, envv
+        return _spawn_of(self)._spawn_command(password)
 
     def _start_child(self, argv: List[str], envv: List[str]) -> None:
         term = self._terminal
