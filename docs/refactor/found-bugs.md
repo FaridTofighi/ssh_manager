@@ -35,3 +35,18 @@ Each entry: file and line, what, how to reproduce. Nothing here is fixed by the 
    `ConfigManager(Path("cfg")).add_host(parent, "cfg", HostEntry(alias="z", options={"hostname": "q"}))` on a
    file `cfg` containing `Host h1` returns `(True, "Added host 'z'.")` and the file gains `Host z`
    (`docs/refactor/backend-differences.md` #5).
+
+4. **The store was not thread-safe** — `ophion/inventory/store.py`, `InventoryStore` (one connection with
+   `check_same_thread=False`, `isolation_level=None`, no lock). Reproduced by `tests/test_store_threading.py`
+   before step 1.3: within the first of 500 iterations a reader thread saw a writer's uncommitted transaction
+   ("torn read: batch-0-0 has 1 of 5 hosts"), and two writer threads got `sqlite3.InterfaceError: bad parameter or
+   other API misuse`. In the app the import commits (`commit_native`, MobaXterm `commit`) write in a worker
+   thread while the main thread polls `data_version()` every 2 s and may read. **Fixed in step 1.3**, as the
+   phase directs (the one bug the refactor fixes): see `phase-1-report.md`.
+
+5. **The import worker refreshes the manager off the main thread** — `ophion/importers/native.py`
+   `commit_native` (≈ L1005, L1008, L1019) calls `manager.refresh()` in the `ophion-import` worker thread, which
+   replaces `manager.tree` while GTK code on the main thread may be reading it (the store lock of step 1.3 makes
+   the database reads consistent, not `manager.tree`). Reproduce by inspection: `_run_worker(lambda:
+   commit_native(job, manager, store, …))` in `gtkui/dialogs/native_import.py` (≈ L958); the MobaXterm
+   `commit` (`ophion/importers/mobaxterm.py` ≈ L1122–1127) does the same from the `mobaxterm-import` worker. Not fixed (R3); a candidate for phase 2's background-task work.

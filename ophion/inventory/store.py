@@ -25,8 +25,11 @@ from __future__ import annotations
 
 import json
 import os
+import functools
 import sqlite3
+import threading
 import time
+import types
 import unicodedata
 import uuid
 from contextlib import contextmanager
@@ -231,8 +234,30 @@ def _host(row: sqlite3.Row) -> HostRow:
                    row["protocol"] or DEFAULT_PROTOCOL)
 
 
+def _serialized(cls):
+    """Every public method (and ``schema_version``) of ``cls`` runs holding the store's ``RLock``, so a call from
+    another thread waits while one thread is inside an operation or a :meth:`InventoryStore.transaction`
+    (re-entrant: the same thread may nest). Static and class methods do not use the connection."""
+
+    def locked(function):
+        @functools.wraps(function)
+        def wrapper(self, *args, **kwargs):
+            with self._lock:
+                return function(self, *args, **kwargs)
+
+        return wrapper
+
+    for name, member in list(vars(cls).items()):
+        if name.startswith("_") or name == "transaction" or not isinstance(member, types.FunctionType):
+            continue  # static and class methods, properties
+        setattr(cls, name, locked(member))
+    cls.schema_version = property(locked(cls.schema_version.fget))
+    return cls
+
+
+@_serialized
 class InventoryStore:
-    """The inventory database. Not thread-safe: use it from one thread at a time."""
+    """The inventory database. Thread-safe: one shared connection, one ``RLock`` per store (see :func:`_serialized`)."""
 
     def __init__(self, path: Optional[Path] = None, *, read_only: bool = False) -> None:
         self.path = Path(path) if path is not None else default_inventory_path()
@@ -241,6 +266,7 @@ class InventoryStore:
         self.created = False  # True when this open created the database (first run)
         self._conn: Optional[sqlite3.Connection] = None
         self._depth = 0
+        self._lock = threading.RLock()  # held by public methods and for a whole transaction()
         self.open()
 
     # ------------------------------------------------------------- lifecycle
@@ -336,8 +362,14 @@ class InventoryStore:
     # ----------------------------------------------------------- transactions
     @contextmanager
     def transaction(self) -> Iterator["InventoryStore"]:
-        """``BEGIN IMMEDIATE`` … ``COMMIT`` (nested calls join the outer one); rollback on any error."""
+        """``BEGIN IMMEDIATE`` … ``COMMIT`` (nested calls join the outer one); rollback on any error. Other threads
+        wait until it is committed or rolled back (the store's lock is held throughout)."""
 
+        with self._lock, self._transaction() as store:
+            yield store
+
+    @contextmanager
+    def _transaction(self) -> Iterator["InventoryStore"]:
         if self.read_only:
             raise InventoryUnavailable("The inventory is open read-only.")
         if self._depth:
