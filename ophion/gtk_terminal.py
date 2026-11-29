@@ -24,10 +24,10 @@ from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Vte, Pango  # type: igno
 from ophion.auth_flow import (
     AUTH_FAILURE_RE,
     HEURISTIC_DELAY_S,
-    MAX_ATTEMPTS,
+    MAX_ATTEMPTS,  # noqa: F401 (components read it as self._g)
     NO_PASSWORD,
     NO_PASSWORD_METHOD_MESSAGE,
-    RETRY_DELAY_S,
+    RETRY_DELAY_S,  # noqa: F401 (components read it as self._g)
     SOURCE_PROMPTED,
     AuthOutcome,
     Decision,
@@ -1073,73 +1073,16 @@ class TerminalTab(SessionPage):
         return _auth_of(self)._on_tab_destroyed()
 
     def _schedule_retry_prompt(self) -> None:
-        """Ask again after ≥ 1 s (no lock-out bursts), unless the attempts are used up."""
-
-        if self._retry_timeout_id:
-            GLib.source_remove(self._retry_timeout_id)
-            self._retry_timeout_id = 0
-        if self._attempts >= MAX_ATTEMPTS:
-            self._log(_("Authentication failed for {alias} after {n} attempts. Use Reconnect to try again.").format(
-                alias=self._host.alias, n=MAX_ATTEMPTS), Level.ERROR)
-            return
-        self._retry_timeout_id = GLib.timeout_add_seconds(RETRY_DELAY_S, self._prompt_retry_after_failure)
+        return _auth_of(self)._schedule_retry_prompt()
 
     def _prompt_retry_after_failure(self) -> bool:
-        self._retry_timeout_id = 0
-        if shutil.which("sshpass") is None:
-            self._log(_("Automatic password retry unavailable because sshpass is not installed."), Level.WARNING)
-            return GLib.SOURCE_REMOVE
-        self._ask_password(self._rejected_phrase())
-        return GLib.SOURCE_REMOVE
+        return _auth_of(self)._prompt_retry_after_failure()
 
     def _terminal_tail(self, term: Vte.Terminal, limit: int = 4096) -> str:
-        try:
-            column, row = term.get_cursor_position()
-            columns = max(80, int(term.get_column_count() or 80))
-            rows = max(4, min(80, (limit // columns) + 2))
-            start_row = max(0, int(row) - rows)
-            end_col = max(columns, int(column) + 1)
-            result = term.get_text_range_format(
-                Vte.Format.TEXT,
-                start_row,
-                0,
-                int(row),
-                end_col,
-            )
-            return _terminal_text_result(result)[-limit:]
-        except AttributeError:
-            contents = _terminal_contents(term)  # VTE < 0.72: no warnings, unlike get_text_range
-            if contents is not None:
-                return contents.rstrip("\n")[-limit:]
-            try:
-                column, row = term.get_cursor_position()
-                columns = max(80, int(term.get_column_count() or 80))
-                rows = max(4, min(80, (limit // columns) + 2))
-                start_row = max(0, int(row) - rows)
-                end_col = max(columns, int(column) + 1)
-                result = term.get_text_range(
-                    start_row,
-                    0,
-                    int(row),
-                    end_col,
-                    _select_all_terminal_text,
-                    None,
-                )
-                return _terminal_text_result(result)[-limit:]
-            except Exception:
-                return ""
-        except Exception:
-            return ""
+        return _auth_of(self)._terminal_tail(term, limit)
 
     def _auth_failure_output(self, term: Vte.Terminal) -> str:
-        tail = self._terminal_tail(term)
-        if auth_failure_output_detected(tail):
-            return tail
-        try:
-            text = terminal_text(term)
-        except Exception:
-            return tail
-        return text or tail
+        return _auth_of(self)._auth_failure_output(term)
 
     def _observe_terminal_input(self, term: Vte.Terminal, text: str) -> None:
         if not text:
@@ -1201,20 +1144,7 @@ class TerminalTab(SessionPage):
     _PASSWORD_SOURCES = {"credential", "host", "legacy", "session", "prompt", "retry", "stored"}
 
     def _handle_auth_failure_retry(self) -> bool:
-        """The password was rejected: stop the child and ask again. Stored secrets are never touched."""
-
-        if self._auth_retry_pending:
-            return True
-        if self._password_source not in self._PASSWORD_SOURCES:
-            return False
-        self._auth_retry_pending = True
-        if self._password_source == "session":
-            self._session_password = None  # it no longer works
-        self._terminate_current_child()
-        self._set_status("Authentication failed", False)
-        self._log(_("Authentication failed for {alias}. Enter a new password.").format(alias=self._host.alias), Level.ERROR)
-        self._schedule_retry_prompt()
-        return True
+        return _auth_of(self)._handle_auth_failure_retry()
 
     def _terminate_current_child(self) -> None:
         return _spawn_of(self)._terminate_current_child()

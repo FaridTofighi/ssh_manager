@@ -16,11 +16,16 @@ from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
+    from gi.repository import Vte  # type: ignore
 
 
 class AuthHost(Protocol):
     """What ``TabAuth`` uses of its owner (``TerminalTab``), read at call time."""
 
+    _PASSWORD_SOURCES: Any
+    _ask_password: Any
+    _attempts: Any
+    _auth_retry_pending: Any
     _close_password_dialog: Any
     _destroyed: Any
     _flow: Any
@@ -31,11 +36,18 @@ class AuthHost(Protocol):
     _password_dialog: Any
     _password_service: Any
     _password_source: Any
+    _prompt_retry_after_failure: Any
+    _rejected_phrase: Any
     _resolution: Any
+    _retry_timeout_id: Any
     _save_dialog: Any
+    _schedule_retry_prompt: Any
+    _session_password: Any
     _set_status: Any
     _spawn: Any
     _stop_auth_sources: Any
+    _terminal_tail: Any
+    _terminate_current_child: Any
     get_toplevel: Any
 
 
@@ -100,3 +112,88 @@ class TabAuth(Component):
         if dialog is not None:
             dialog.dismiss()
         self._tab._stop_auth_sources()
+
+    def _schedule_retry_prompt(self) -> None:
+        """Ask again after ≥ 1 s (no lock-out bursts), unless the attempts are used up."""
+
+        if self._tab._retry_timeout_id:
+            self._g.GLib.source_remove(self._tab._retry_timeout_id)
+            self._tab._retry_timeout_id = 0
+        if self._tab._attempts >= self._g.MAX_ATTEMPTS:
+            self._tab._log(self._g._("Authentication failed for {alias} after {n} attempts. Use Reconnect to try again.").format(
+                alias=self._tab._host.alias, n=self._g.MAX_ATTEMPTS), self._g.Level.ERROR)
+            return
+        self._tab._retry_timeout_id = self._g.GLib.timeout_add_seconds(self._g.RETRY_DELAY_S, self._tab._prompt_retry_after_failure)
+
+    def _prompt_retry_after_failure(self) -> bool:
+        self._tab._retry_timeout_id = 0
+        if self._g.shutil.which("sshpass") is None:
+            self._tab._log(self._g._("Automatic password retry unavailable because sshpass is not installed."), self._g.Level.WARNING)
+            return self._g.GLib.SOURCE_REMOVE
+        self._tab._ask_password(self._tab._rejected_phrase())
+        return self._g.GLib.SOURCE_REMOVE
+
+    def _terminal_tail(self, term: Vte.Terminal, limit: int = 4096) -> str:
+        try:
+            column, row = term.get_cursor_position()
+            columns = max(80, int(term.get_column_count() or 80))
+            rows = max(4, min(80, (limit // columns) + 2))
+            start_row = max(0, int(row) - rows)
+            end_col = max(columns, int(column) + 1)
+            result = term.get_text_range_format(
+                self._g.Vte.Format.TEXT,
+                start_row,
+                0,
+                int(row),
+                end_col,
+            )
+            return self._g._terminal_text_result(result)[-limit:]
+        except AttributeError:
+            contents = self._g._terminal_contents(term)  # VTE < 0.72: no warnings, unlike get_text_range
+            if contents is not None:
+                return contents.rstrip("\n")[-limit:]
+            try:
+                column, row = term.get_cursor_position()
+                columns = max(80, int(term.get_column_count() or 80))
+                rows = max(4, min(80, (limit // columns) + 2))
+                start_row = max(0, int(row) - rows)
+                end_col = max(columns, int(column) + 1)
+                result = term.get_text_range(
+                    start_row,
+                    0,
+                    int(row),
+                    end_col,
+                    self._g._select_all_terminal_text,
+                    None,
+                )
+                return self._g._terminal_text_result(result)[-limit:]
+            except Exception:
+                return ""
+        except Exception:
+            return ""
+
+    def _auth_failure_output(self, term: Vte.Terminal) -> str:
+        tail = self._tab._terminal_tail(term)
+        if self._g.auth_failure_output_detected(tail):
+            return tail
+        try:
+            text = self._g.terminal_text(term)
+        except Exception:
+            return tail
+        return text or tail
+
+    def _handle_auth_failure_retry(self) -> bool:
+        """The password was rejected: stop the child and ask again. Stored secrets are never touched."""
+
+        if self._tab._auth_retry_pending:
+            return True
+        if self._tab._password_source not in self._tab._PASSWORD_SOURCES:
+            return False
+        self._tab._auth_retry_pending = True
+        if self._tab._password_source == "session":
+            self._tab._session_password = None  # it no longer works
+        self._tab._terminate_current_child()
+        self._tab._set_status("Authentication failed", False)
+        self._tab._log(self._g._("Authentication failed for {alias}. Enter a new password.").format(alias=self._tab._host.alias), self._g.Level.ERROR)
+        self._tab._schedule_retry_prompt()
+        return True
