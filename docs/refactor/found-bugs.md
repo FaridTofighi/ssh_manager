@@ -23,3 +23,15 @@ Each entry: file and line, what, how to reproduce. Nothing here is fixed by the 
    (`SSHPASS=outer-sshpass-value`, then `SSHPASS=<SECRET>`), and
    `GLib.spawn_sync(None, ["/usr/bin/printenv", "SSHPASS"], ["SSHPASS=a", "SSHPASS=b"], …)` prints `a`
    first. (The local shell is not affected: `local_shell_env()` drops `SSHPASS`.)
+
+## Phase 1 (contracts)
+
+3. **A read-only single-file inventory still accepts host changes** — `ophion/config.py`,
+   `ConfigManager.add_host` (≈ L750) and `delete_host` (≈ L806). `read_only` is True when `--base-dir` names a
+   single OpenSSH config file ("it can be shown, not edited"), and the group mutators refuse, but `add_host`
+   and `delete_host` do not check `read_only` and rewrite the file. In the app, the UI's own read-only check
+   (`gtkui/controllers/guards.py` `requires_editable_inventory`) stops these actions first, so this is the manager
+   accepting them, not a visible bug. Reproduce:
+   `ConfigManager(Path("cfg")).add_host(parent, "cfg", HostEntry(alias="z", options={"hostname": "q"}))` on a
+   file `cfg` containing `Host h1` returns `(True, "Added host 'z'.")` and the file gains `Host z`
+   (`docs/refactor/backend-differences.md` #5).
