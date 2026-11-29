@@ -10,7 +10,6 @@ versions can still read the file.
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -34,9 +33,6 @@ def _color(value: object) -> str:
 DEFAULT_SIDEBAR_WIDTH = COMFORTABLE.size.SIDEBAR - 1
 
 UI_STATE_FILE = ".ui_state.json"
-# The file as it was before the first save with the id-keyed colour maps (made once, never overwritten).
-ID_COLORS_BACKUP_SUFFIX = ".pre-id-colors.bak"
-ID_COLOR_KEYS = ("group_colors_by_id", "host_colors_by_id")
 
 
 def ui_state_path_for_base(base_dir: Path) -> Path:
@@ -55,28 +51,9 @@ def load_ui_state(path: Path) -> Dict[str, object]:
     return state if isinstance(state, dict) else {}
 
 
-def backup_before_id_colors(path: Path, state: Dict[str, object]) -> None:
-    """Once, before the first save that writes the id-keyed colour maps: copy the file as it is to
-    ``<name>.pre-id-colors.bak`` (0600). Never overwritten; nothing when there is no file yet."""
-
-    if not any(key in state for key in ID_COLOR_KEYS):
-        return
-    backup = path.with_name(path.name + ID_COLORS_BACKUP_SUFFIX)
-    if backup.exists() or not path.is_file() or any(key in load_ui_state(path) for key in ID_COLOR_KEYS):
-        return
-    try:
-        data = path.read_bytes()
-        fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except OSError:
-        return
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(data)
-
-
 def save_ui_state(path: Path, state: Dict[str, object]) -> bool:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        backup_before_id_colors(path, state)
         write_json_atomic(path, state, mode=0o600)
     except OSError:
         return False
@@ -126,14 +103,6 @@ def _inventory_colors(value: object) -> Dict[str, Dict[str, Dict[str, str]]]:
     return {scope: _color_maps(maps) for scope, maps in value.items() if isinstance(scope, str)}
 
 
-def _id_colors(value: object) -> Dict[str, Dict[str, str]]:
-    """``{inventory: {id: colour}}``; anything else is dropped."""
-
-    if not isinstance(value, dict):
-        return {}
-    return {scope: _str_map(colors) for scope, colors in value.items() if isinstance(scope, str)}
-
-
 def _favorites(value: object) -> Dict[str, List[str]]:
     """``{inventory: [key, …]}``; anything else, and empty lists, are dropped."""
 
@@ -172,10 +141,6 @@ class UiState:
     unscoped_colors: Optional[Dict[str, Dict[str, str]]] = None
     group_colors: Dict[str, str] = field(default_factory=dict)
     host_colors: Dict[str, str] = field(default_factory=dict)
-    # The same colours by stable id where the inventory has ids (the app store), per inventory as above:
-    # {scope: {id: colour}}. Written next to the path-keyed maps (which older versions read), only when not empty.
-    group_colors_by_id: Dict[str, Dict[str, str]] = field(default_factory=dict)
-    host_colors_by_id: Dict[str, Dict[str, str]] = field(default_factory=dict)
     recent_inventories: List[str] = field(default_factory=list)
     latency_probe: bool = True
     density: str = DEFAULT_DENSITY.value  # "compact" | "comfortable"
@@ -219,8 +184,6 @@ class UiState:
             unscoped_colors=_color_maps(data.get("unscoped_colors")) if "inventory_colors" in data else None,
             group_colors=_str_map(data.get("group_colors")),
             host_colors=_str_map(data.get("host_colors")),
-            group_colors_by_id=_id_colors(data.get("group_colors_by_id")),
-            host_colors_by_id=_id_colors(data.get("host_colors_by_id")),
             recent_inventories=_str_list(data.get("recent_inventories")),
             latency_probe=_bool(data.get("latency_probe"), True),
             density=Density.coerce(data.get("density")).value,
@@ -231,7 +194,7 @@ class UiState:
 
     def to_dict(self) -> Dict[str, object]:
         prefer_dark = self.theme_mode == "dark" if self.theme_mode else bool(self.prefer_dark)
-        state: Dict[str, object] = {
+        return {
             "window_size": list(self.window_size) if self.window_size else None,
             "is_maximized": self.is_maximized,
             "sidebar_width": self.sidebar_width,
@@ -259,8 +222,3 @@ class UiState:
             "favorites": {scope: list(keys) for scope, keys in self.favorites.items() if keys},
             "favorites_expanded": self.favorites_expanded,
         }
-        for key, maps in (("group_colors_by_id", self.group_colors_by_id), ("host_colors_by_id", self.host_colors_by_id)):
-            written = {scope: dict(colors) for scope, colors in maps.items() if colors}
-            if written:
-                state[key] = written
-        return state

@@ -58,7 +58,7 @@ def create(folder: Path) -> None:
         web = store.add_host(NewHost(prod.id, "web-01", "web.internal", 2222, "deploy",
                                      options={"proxyjump": "jump@bastion", "serveraliveinterval": "30"},
                                      metadata={"tags": ["web"], "notes": "front"}))
-        db = store.add_host(NewHost(dbs.id, "db-01", "db.internal", 5432, "postgres"))
+        store.add_host(NewHost(dbs.id, "db-01", "db.internal", 5432, "postgres"))
         store.add_host(NewHost(prod.id, "files", "files.internal", 22, "u", protocol="sftp"))
         group_colors, host_colors = {"Prod": "#aa0000"}, {"Prod::Databases::db-01": "#123456"}
         doc, _report = build_export(store, group_colors=group_colors, host_colors=host_colors,
@@ -81,9 +81,6 @@ def create(folder: Path) -> None:
     ui.recent_inventories = [str(paths["db"])]
     if hasattr(ui, "favorites"):
         ui.favorites = {str(paths["db"].resolve()): [favorite]}
-    if hasattr(ui, "group_colors_by_id"):  # the id-keyed copies (step 1.2): an older build must ignore them
-        ui.group_colors_by_id = {str(paths["db"].resolve()): {prod.id: "#aa0000"}}
-        ui.host_colors_by_id = {str(paths["db"].resolve()): {db.id: "#123456"}}
     save_ui_state(paths["config"] / ".ui_state.json", ui.to_dict())
     save_smart_groups([SmartGroup("Production", "tag:prod")], paths["config"] / "smart_groups.json")
 
@@ -134,8 +131,6 @@ def read(folder: Path) -> dict:
     ui["favorites"] = {"<db>" if key == str(paths["db"].resolve()) else key:
                        [ids.get(item.partition(":")[2], item) for item in items] for key, items in favorites.items()}
     ui["recent_inventories"] = ["<db>" if item == str(paths["db"]) else item for item in ui["recent_inventories"]]
-    for key in ("group_colors_by_id", "host_colors_by_id"):  # random ids per run, and unknown to older builds:
-        ui.pop(key, None)  # what must agree is everything else, the path-keyed colours above all
     for key in ("inventory_colors",):
         if key in ui:
             ui[key] = {"<db>" if scope == str(paths["db"].resolve()) else scope: value for scope, value in ui[key].items()}
