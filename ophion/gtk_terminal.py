@@ -2001,73 +2001,10 @@ class TerminalTab(SessionPage):
         return _stats_of(self)._stop_stats_updates()
 
     def _duplicate_pane_once(self) -> None:
-        if self._secondary_terminal is not None:
-            return
-        self._secondary_terminal = self._create_terminal()
-        self._apply_terminal_theme()
-        self._secondary_terminal.connect("key-press-event", self._on_terminal_key_press)
-        self._secondary_terminal.connect("focus-in-event", self._on_terminal_focus)
-        self._secondary_terminal.connect("child-exited", self._on_secondary_child_exited)
-        self._panes.add(self._secondary_terminal, activate=False)  # activated once it is shown
-        self._watch_activity(self._secondary_terminal)
-        self._spawn_secondary(self._secondary_terminal)
-
-        self._paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
-        self._paned.get_style_context().add_class("pane-split")
-        self._paned.set_wide_handle(True)
-        self._paned.set_hexpand(True)
-        self._paned.set_vexpand(True)
-        self._paned.connect("button-press-event", self._on_paned_press)
-        self._pane_holder.remove(self._pane_container)
-        first = self._frame_for(self._terminal, self._pane_container, closable=False)
-        second_container = TerminalPaneContainer(self._secondary_terminal)
-        second = self._frame_for(self._secondary_terminal, second_container, closable=True)
-        # shrink=False: the frames' minimum size (Size.PANE_MIN) keeps both panes visible.
-        self._paned.pack1(first, resize=True, shrink=False)
-        self._paned.pack2(second, resize=True, shrink=False)
-        self._pane_holder.get_style_context().add_class("split")
-        self._pane_holder.pack_start(self._paned, True, True, 0)
-        self._pane_holder.show_all()
-        self._sync_pane_frames()
-        self.activate_pane(self._secondary_terminal)  # the new pane is the active one
-        GLib.idle_add(self._center_divider)
+        return _spawn_of(self)._duplicate_pane_once()
 
     def _close_duplicate_pane(self) -> None:
-        if self._secondary_terminal is None:
-            return
-        self._panes.remove(self._secondary_terminal)  # its neighbor becomes active
-        try:
-            self._secondary_terminal.disconnect_by_func(self._on_secondary_child_exited)
-        except Exception:
-            pass
-        try:
-            self._secondary_terminal.disconnect_by_func(self._on_terminal_key_press)
-        except Exception:
-            pass
-        self._disconnect_input_commit_handler(self._secondary_terminal)
-        try:
-            self._secondary_terminal.disconnect_by_func(self._on_terminal_focus)
-        except Exception:
-            pass
-        try:
-            self._secondary_terminal.destroy()
-        except Exception:
-            pass
-        self._secondary_terminal = None
-        if self._paned:
-            first = self._pane_frames.get(self._terminal)
-            if first is not None:
-                first.release_body()  # the main terminal's container goes back to the holder
-            self._pane_holder.remove(self._paned)
-            self._paned.destroy()
-            self._paned = None
-        self._pane_frames.clear()
-        self._pane_footers.clear()
-        self._zoomed_pane = None
-        self._pane_holder.get_style_context().remove_class("split")
-        self._pane_holder.pack_start(self._pane_container, True, True, 0)
-        self._pane_holder.show_all()
-        self.activate_pane(self._terminal)  # the remaining pane gets the space and the focus
+        return _spawn_of(self)._close_duplicate_pane()
 
     def _on_terminal_focus(self, term: Vte.Terminal, _event=None) -> bool:
         # Keyboard / programmatic focus: same path as a click, without re-grabbing.
@@ -2075,15 +2012,10 @@ class TerminalTab(SessionPage):
         return False
 
     def _center_divider(self) -> bool:
-        if self._paned is not None:
-            alloc = self._paned.get_allocation()
-            if alloc.width > 1:
-                self._paned.set_position(alloc.width // 2)
-        return GLib.SOURCE_REMOVE
+        return _spawn_of(self)._center_divider()
 
     def _on_secondary_child_exited(self, term: Vte.Terminal, _status: int) -> None:
-        self._log(_("{alias}: Secondary session ended.").format(alias=self._host.alias), Level.INFO)
-        GLib.idle_add(self._close_duplicate_pane)
+        return _spawn_of(self)._on_secondary_child_exited(term, _status)
 
     def save_transcript(self) -> None:
         term = self._active_terminal()
