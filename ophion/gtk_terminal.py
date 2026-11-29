@@ -41,7 +41,7 @@ from ophion.auth_flow import (
     new_marker_path,  # noqa: F401 (components read it as self._g)
     probably_authenticated,
     sentinel_options,  # noqa: F401 (components read it as self._g)
-    source_phrase,
+    source_phrase,  # noqa: F401 (components read it as self._g)
     with_sentinel,  # noqa: F401 (components read it as self._g)
 )
 from ophion.config import HostEntry
@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.auth import TabAuth
 from ophion.gtkui.terminal.hostkeys import TabHostKeys
 from ophion.gtkui.terminal.broadcast import TabBroadcast
 from ophion.gtkui.terminal.input import TabInput
@@ -115,6 +116,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_auth_of = component_accessor(TabAuth, sys.modules[__name__])  # TerminalTab's auth (gtkui/terminal/auth.py)
 _hostkeys_of = component_accessor(TabHostKeys, sys.modules[__name__])  # TerminalTab's hostkeys (gtkui/terminal/hostkeys.py)
 _broadcast_of = component_accessor(TabBroadcast, sys.modules[__name__])  # TerminalTab's broadcast (gtkui/terminal/broadcast.py)
 _input_of = component_accessor(TabInput, sys.modules[__name__])  # TerminalTab's input (gtkui/terminal/input.py)
@@ -1040,10 +1042,7 @@ class TerminalTab(SessionPage):
         return _spawn_of(self)._ssh_arguments()
 
     def _credential_components(self) -> Optional[Tuple[str, int, str]]:
-        hostname, port, username = host_connection_params(self._host)
-        if not hostname:
-            return None
-        return hostname, port, username
+        return _auth_of(self)._credential_components()
 
     @property
     def _attempts(self) -> int:
@@ -1056,57 +1055,22 @@ class TerminalTab(SessionPage):
         self._flow.attempts = value
 
     def _parent_window(self) -> Optional[Gtk.Window]:
-        parent = self.get_toplevel()
-        return parent if isinstance(parent, Gtk.Window) else None
+        return _auth_of(self)._parent_window()
 
     def _ask_password(self, rejected: str = "") -> None:
-        """Open the (non-blocking) password dialog; its answer starts the next attempt.
-
-        ``rejected`` names the password the server refused ("" = first prompt).
-        """
-
-        hostname, port, username = host_connection_params(self._host)
-        request = self._flow.next_request(f"{username}@{hostname}:{port}", rejected)
-        self._close_password_dialog()
-        self._password_dialog = PasswordRequestDialog(
-            self._parent_window(), request, functools.partial(self._on_password_answer, retry=bool(rejected)))
+        return _auth_of(self)._ask_password(rejected)
 
     def _on_password_answer(self, password: Optional[str], *, retry: bool) -> None:
-        self._password_dialog = None
-        alias = self._host.alias
-        if not password:  # Cancel, Escape or nothing typed: stop (the banner keeps Reconnect)
-            self._log(_("Password entry cancelled for {alias}.").format(alias=alias), Level.INFO)
-            self._set_status("Authentication failed" if retry else "Connection cancelled", False)
-            return
-        if retry:
-            self._log(_("Retrying {alias} with the entered password…").format(alias=alias), Level.INFO)
-        self._spawn(password, password_origin="retry" if retry else "prompt")  # not saved yet
+        return _auth_of(self)._on_password_answer(password, retry=retry)
 
     def _rejected_phrase(self) -> str:
-        """How the retry dialog names the password that was just refused."""
-
-        source = self._password_source
-        if source == self._resolution.source and self._password_service is not None:
-            try:
-                return self._password_service.describe_password_source(self._resolution)
-            except Exception as exc:  # naming is cosmetic; never block the retry
-                LOGGER.warning("password source description failed: %s", type(exc).__name__)
-        return source_phrase(source) or source_phrase("stored")
+        return _auth_of(self)._rejected_phrase()
 
     def _close_password_dialog(self) -> None:
-        dialog, self._password_dialog = self._password_dialog, None
-        if dialog is not None:
-            dialog.dismiss()
+        return _auth_of(self)._close_password_dialog()
 
     def _on_tab_destroyed(self) -> None:
-        """Tab closed: dismiss open password dialogs (doing nothing) and remove every GLib source."""
-
-        self._destroyed = True  # a pre-flight still running starts nothing
-        self._close_password_dialog()
-        dialog, self._save_dialog = self._save_dialog, None
-        if dialog is not None:
-            dialog.dismiss()
-        self._stop_auth_sources()
+        return _auth_of(self)._on_tab_destroyed()
 
     def _schedule_retry_prompt(self) -> None:
         """Ask again after ≥ 1 s (no lock-out bursts), unless the attempts are used up."""
