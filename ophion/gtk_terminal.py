@@ -7,7 +7,7 @@ import os
 import signal
 import shutil
 import sys
-import subprocess
+import subprocess  # noqa: F401 (components read it as self._g)
 import threading
 import time
 from pathlib import Path
@@ -2228,90 +2228,19 @@ class TerminalTab(SessionPage):
             self._log(_("Transcript save failed: {error}").format(error=exc), Level.ERROR)
 
     def _update_stats(self) -> bool:
-        if not self._session_active:
-            return True
-        with self._stats_lock:
-            if self._stats_updating:
-                return True
-            self._stats_updating = True
-        set_spinner_busy(self._info_spinner, True)
-        threading.Thread(target=self._fetch_stats_thread, daemon=True).start()
-        return True
+        return _stats_of(self)._update_stats()
 
     def _fetch_stats_thread(self) -> None:
-        data = None
-        # OPHION_REMOTE_STATS=off: no remote statistics at all (no ssh, no live connection); the tests set it.
-        if os.environ.get("OPHION_REMOTE_STATS", "").strip().lower() != "off":
-            data = self._fetch_stats_via_paramiko()
-            if data is None:
-                data = self._fetch_stats_via_ssh_command()
-        GLib.idle_add(self._apply_stats_result, data)
+        return _stats_of(self)._fetch_stats_thread()
 
     def _fetch_stats_via_paramiko(self) -> Optional[Dict[str, object]]:
-        client = self._session_client
-        if client is None:
-            return None
-        try:
-            stdin, stdout, _stderr = client.exec_command("python3 -", timeout=9)
-            stdin.write(_REMOTE_STATS_SCRIPT)
-            stdin.flush()
-            try:
-                stdin.channel.shutdown_write()
-            except Exception:
-                stdin.close()
-            raw = stdout.read()
-            try:
-                status = stdout.channel.recv_exit_status()
-            except Exception:
-                status = 0
-            if status != 0:
-                return None
-            text = raw.decode("utf-8", errors="ignore") if isinstance(raw, bytes) else str(raw)
-            return parse_remote_stats_output(text)
-        except Exception as exc:
-            LOGGER.debug("Paramiko stats fetch failed for %s: %s", self._host.alias, exc)
-            return None
+        return _stats_of(self)._fetch_stats_via_paramiko()
 
     def _stored_stats_password(self) -> Optional[str]:
-        """The password of this session's authenticated attempt, else the same resolution as connecting."""
-
-        if self._authenticated and self._attempt_password:
-            return self._attempt_password
-        return self._resolve_password().password
+        return _stats_of(self)._stored_stats_password()
 
     def _fetch_stats_via_ssh_command(self) -> Optional[Dict[str, object]]:
-        try:
-            password = self._stored_stats_password()
-            command, env = build_remote_stats_command(
-                self._ssh_arguments(),
-                password=password,
-                sshpass_path=shutil.which("sshpass") if password else None,
-            )
-            if not command:
-                return None
-            proc = subprocess.run(  # nosec B603
-                command,
-                input=_REMOTE_STATS_SCRIPT,
-                capture_output=True,
-                text=True,
-                timeout=9,
-                env=env,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                return parse_remote_stats_output(proc.stdout)
-            failure = stats_failure(proc.returncode, proc.stderr)
-            if failure:
-                return {"error": failure}
-            LOGGER.debug(
-                "Remote stats command failed for %s: rc=%s stderr=%s",
-                self._host.alias,
-                proc.returncode,
-                proc.stderr.strip(),
-            )
-            return None
-        except Exception as exc:
-            LOGGER.debug("Remote stats command failed for %s: %s", self._host.alias, exc)
-            return None
+        return _stats_of(self)._fetch_stats_via_ssh_command()
 
     def _show_stats_once(self) -> None:
         return _stats_of(self)._show_stats_once()
