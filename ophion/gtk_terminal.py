@@ -63,7 +63,7 @@ from ophion.password_change import PasswordChangeTracker
 from ophion.vte_bridge import VTEBridge
 # --- END: PARAMIKO_VTE_IMPORTS ---
 from ophion.settings import LocalShellSettings, TerminalAppearanceSettings, TerminalInputSettings
-from ophion.terminal_input import MouseAction, decide_mouse_action  # noqa: E402
+from ophion.terminal_input import MouseAction, decide_mouse_action  # noqa: E402, F401 (components read it as self._g)
 from ophion.gtkui.theme.terminal_schemes import resolve_terminal_colors
 from ophion.gtkui.constants import Icons
 from ophion.gtkui.dialogs.files import choose_save_file
@@ -642,56 +642,20 @@ class TerminalTab(SessionPage):
         return _input_of(self)._mouse_reporting(term)
 
     def _on_terminal_button_press(self, term: Vte.Terminal, event: Gdk.EventButton) -> bool:
-        if event.type != Gdk.EventType.BUTTON_PRESS:
-            return False
-        state = event.state & Gtk.accelerator_get_default_mod_mask()
-        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
-        ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
-        settings = self._input_settings
-        if event.button == 3 and shift:  # the menu, even while a program reads the mouse
-            return self._perform_mouse_action(term, MouseAction.SHOW_MENU, event)
-        if event.button == 2:
-            if not shift and settings.middle_click == "paste_primary":
-                return False  # VTE pastes PRIMARY itself (or reports the click to the program)
-            tracking = not shift and self._mouse_reporting(term)
-            action = decide_mouse_action(2, shift, ctrl, tracking, settings)
-            if action is not MouseAction.PASS_TO_TERMINAL:
-                return self._perform_mouse_action(term, action, event)
-        return False
+        return _input_of(self)._on_terminal_button_press(term, event)
 
     def _on_terminal_button_press_after(self, term: Vte.Terminal, event: Gdk.EventButton) -> bool:
-        if event.type != Gdk.EventType.BUTTON_PRESS or event.button != 3:
-            return False
-        state = event.state & Gtk.accelerator_get_default_mod_mask()
-        if state & Gdk.ModifierType.SHIFT_MASK:
-            return False
-        action = decide_mouse_action(3, False, bool(state & Gdk.ModifierType.CONTROL_MASK), False, self._input_settings)
-        if action is MouseAction.PASS_TO_TERMINAL:
-            return False
-        return self._perform_mouse_action(term, action, event)
+        return _input_of(self)._on_terminal_button_press_after(term, event)
 
     def _on_terminal_button_release(self, term: Vte.Terminal, event: Gdk.EventButton) -> bool:
-        key = (term, event.button)
-        if key in self._handled_buttons:
-            self._handled_buttons.discard(key)
-            return True  # no stray selection change from a press VTE never saw
-        return False
+        return _input_of(self)._on_terminal_button_release(term, event)
 
     def _perform_mouse_action(self, term: Vte.Terminal, action: MouseAction, event: Gdk.EventButton) -> bool:
-        term.grab_focus()
-        if action is MouseAction.SHOW_MENU:
-            self.show_terminal_menu(term, event)
-        elif action is MouseAction.PASTE_CLIPBOARD:
-            term.paste_clipboard()
-        elif action is MouseAction.PASTE_PRIMARY:
-            term.paste_primary()
-        self._handled_buttons.add((term, event.button))
-        return True
+        return _input_of(self)._perform_mouse_action(term, action, event)
 
     def _on_terminal_selection_changed(self, term: Vte.Terminal) -> None:
         # VTE itself puts a mouse selection into PRIMARY; the clipboard only when asked, and never empty.
-        if self._input_settings.copy_on_select_clipboard and term.get_has_selection():
-            _copy_selection(term)
+        return _input_of(self)._on_terminal_selection_changed(term)
 
     def select_all_terminal(self, term: Optional[Vte.Terminal] = None) -> None:
         term = term or self._active_terminal()
