@@ -40,6 +40,8 @@ class StatsHost(Protocol):
     _ssh_arguments: Any
     _start_stats_updates: Any
     _stats_enabled: Any
+    _stats_host_key_changed: Any
+    _stats_host_key_untrusted: Any
     _stats_lock: Any
     _stats_source_id: Any
     _stats_updating: Any
@@ -173,3 +175,92 @@ class TabStats(Component):
         except Exception as exc:
             self._g.LOGGER.debug("Remote stats command failed for %s: %s", self._tab._host.alias, exc)
             return None
+
+    def _stats_host_key_changed(self) -> None:
+        """A background probe never opens a dialog: the stats say so, and the log once per host and session."""
+
+        self._tab._cpu_label.set_text(self._g._("Host key changed"))
+        self._g._set_stat_tooltip(self._tab._cpu_label, self._g._("The server's host key has changed; remote stats are stopped. See "
+                                             "Known Hosts."))
+        self._tab._mem_label.set_text("Mem: —")
+        self._tab._disk_label.set_text("Disk: —")
+        alias = self._tab._host.alias
+        if alias not in self._g._HOST_KEY_WARNED:
+            self._g._HOST_KEY_WARNED.add(alias)
+            self._tab._log(self._g._("{alias}: the server's host key has changed; remote stats could not be read.").format(
+                alias=alias), self._g.Level.WARNING)
+
+    def _stats_host_key_untrusted(self) -> None:
+        """The stats command never asks about (or accepts) a key: the stats say so, the log once per host."""
+
+        self._tab._cpu_label.set_text(self._g._("Host key not trusted"))
+        self._g._set_stat_tooltip(self._tab._cpu_label, self._g.host_key_preflight.untrusted_text())
+        self._tab._mem_label.set_text("Mem: —")
+        self._tab._disk_label.set_text("Disk: —")
+        alias = self._tab._host.alias
+        if alias not in self._g._HOST_KEY_UNTRUSTED_WARNED:
+            self._g._HOST_KEY_UNTRUSTED_WARNED.add(alias)
+            self._tab._log(self._g._("{alias}: remote stats: {reason}").format(
+                alias=alias, reason=self._g.host_key_preflight.untrusted_text()), self._g.Level.WARNING)
+
+    def _apply_stats_result(self, data: Optional[Dict[str, float]]) -> bool:
+        self._g.set_spinner_busy(self._tab._info_spinner, False)
+        with self._tab._stats_lock:
+            self._tab._stats_updating = False
+        if isinstance(data, dict) and data.get("error") == self._g.STATS_HOST_KEY_CHANGED:
+            self._tab._stats_host_key_changed()
+            return False
+        if isinstance(data, dict) and data.get("error") == self._g.STATS_HOST_KEY_UNKNOWN:
+            self._tab._stats_host_key_untrusted()
+            return False
+        if not isinstance(data, dict):
+            self._tab._cpu_label.set_text("CPU: N/A")
+            self._tab._mem_label.set_text("Mem: N/A")
+            self._tab._disk_label.set_text("Disk: N/A")
+            return False
+
+        def numeric(value) -> self._g.Optional[float]:
+            if isinstance(value, bool):
+                return None
+            if isinstance(value, (int, float)):
+                return float(value)
+            return None
+
+        cpu = numeric(data.get("cpu"))
+        if cpu is not None:
+            self._tab._cpu_label.set_text(f"CPU: {cpu:.1f}%")
+            self._g._set_stat_tooltip(self._tab._cpu_label, self._g._("CPU usage: {pct:.1f}%").format(pct=cpu))
+        else:
+            self._tab._cpu_label.set_text("CPU: N/A")
+        self._g.apply_stat_level(self._tab._cpu_label, cpu)
+        mem_used = numeric(data.get("mem_used"))
+        mem_total = numeric(data.get("mem_total"))
+        mem_pct = None
+        if mem_used is not None and mem_total is not None and mem_total > 0:
+            mem_pct = mem_used / mem_total * 100.0
+            self._tab._mem_label.set_text(
+                f"Mem: {mem_used / 1024:.1f}/{mem_total / 1024:.1f} GB"
+            )
+            self._g._set_stat_tooltip(
+                self._tab._mem_label,
+                self._g._("Memory: {used:.0f} MiB of {total:.0f} MiB ({pct:.0f}%)").format(used=mem_used, total=mem_total, pct=mem_pct),
+            )
+        else:
+            self._tab._mem_label.set_text("Mem: N/A")
+        self._g.apply_stat_level(self._tab._mem_label, mem_pct)
+        disk_used = numeric(data.get("disk_used"))
+        disk_total = numeric(data.get("disk_total"))
+        disk_pct = None
+        if disk_used is not None and disk_total is not None and disk_total > 0:
+            disk_pct = disk_used / disk_total * 100.0
+            self._tab._disk_label.set_text(
+                f"Disk: {disk_used:.1f}/{disk_total:.1f} GB"
+            )
+            self._g._set_stat_tooltip(
+                self._tab._disk_label,
+                self._g._("Disk (/): {used:.2f} GB of {total:.2f} GB ({pct:.0f}%)").format(used=disk_used, total=disk_total, pct=disk_pct),
+            )
+        else:
+            self._tab._disk_label.set_text("Disk: N/A")
+        self._g.apply_stat_level(self._tab._disk_label, disk_pct)
+        return False

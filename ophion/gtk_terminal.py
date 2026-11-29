@@ -77,7 +77,7 @@ from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402
 from ophion.gtkui.view_models import status_text
 from ophion.gtkui.theme.loader import get_theme_manager
 from ophion.gtkui.theme.tokens import ConnectionStatus, Level, Motion, Size, Space
-from ophion.gtkui.views.statusbar import SessionStatusBar, apply_stat_level, set_spinner_busy
+from ophion.gtkui.views.statusbar import SessionStatusBar, apply_stat_level, set_spinner_busy  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.views.workspace import (
     BroadcastStrip,
     SessionStrip,
@@ -2246,93 +2246,13 @@ class TerminalTab(SessionPage):
         return _stats_of(self)._show_stats_once()
 
     def _stats_host_key_changed(self) -> None:
-        """A background probe never opens a dialog: the stats say so, and the log once per host and session."""
-
-        self._cpu_label.set_text(_("Host key changed"))
-        _set_stat_tooltip(self._cpu_label, _("The server's host key has changed; remote stats are stopped. See "
-                                             "Known Hosts."))
-        self._mem_label.set_text("Mem: —")
-        self._disk_label.set_text("Disk: —")
-        alias = self._host.alias
-        if alias not in _HOST_KEY_WARNED:
-            _HOST_KEY_WARNED.add(alias)
-            self._log(_("{alias}: the server's host key has changed; remote stats could not be read.").format(
-                alias=alias), Level.WARNING)
+        return _stats_of(self)._stats_host_key_changed()
 
     def _stats_host_key_untrusted(self) -> None:
-        """The stats command never asks about (or accepts) a key: the stats say so, the log once per host."""
-
-        self._cpu_label.set_text(_("Host key not trusted"))
-        _set_stat_tooltip(self._cpu_label, host_key_preflight.untrusted_text())
-        self._mem_label.set_text("Mem: —")
-        self._disk_label.set_text("Disk: —")
-        alias = self._host.alias
-        if alias not in _HOST_KEY_UNTRUSTED_WARNED:
-            _HOST_KEY_UNTRUSTED_WARNED.add(alias)
-            self._log(_("{alias}: remote stats: {reason}").format(
-                alias=alias, reason=host_key_preflight.untrusted_text()), Level.WARNING)
+        return _stats_of(self)._stats_host_key_untrusted()
 
     def _apply_stats_result(self, data: Optional[Dict[str, float]]) -> bool:
-        set_spinner_busy(self._info_spinner, False)
-        with self._stats_lock:
-            self._stats_updating = False
-        if isinstance(data, dict) and data.get("error") == STATS_HOST_KEY_CHANGED:
-            self._stats_host_key_changed()
-            return False
-        if isinstance(data, dict) and data.get("error") == STATS_HOST_KEY_UNKNOWN:
-            self._stats_host_key_untrusted()
-            return False
-        if not isinstance(data, dict):
-            self._cpu_label.set_text("CPU: N/A")
-            self._mem_label.set_text("Mem: N/A")
-            self._disk_label.set_text("Disk: N/A")
-            return False
-
-        def numeric(value) -> Optional[float]:
-            if isinstance(value, bool):
-                return None
-            if isinstance(value, (int, float)):
-                return float(value)
-            return None
-
-        cpu = numeric(data.get("cpu"))
-        if cpu is not None:
-            self._cpu_label.set_text(f"CPU: {cpu:.1f}%")
-            _set_stat_tooltip(self._cpu_label, _("CPU usage: {pct:.1f}%").format(pct=cpu))
-        else:
-            self._cpu_label.set_text("CPU: N/A")
-        apply_stat_level(self._cpu_label, cpu)
-        mem_used = numeric(data.get("mem_used"))
-        mem_total = numeric(data.get("mem_total"))
-        mem_pct = None
-        if mem_used is not None and mem_total is not None and mem_total > 0:
-            mem_pct = mem_used / mem_total * 100.0
-            self._mem_label.set_text(
-                f"Mem: {mem_used / 1024:.1f}/{mem_total / 1024:.1f} GB"
-            )
-            _set_stat_tooltip(
-                self._mem_label,
-                _("Memory: {used:.0f} MiB of {total:.0f} MiB ({pct:.0f}%)").format(used=mem_used, total=mem_total, pct=mem_pct),
-            )
-        else:
-            self._mem_label.set_text("Mem: N/A")
-        apply_stat_level(self._mem_label, mem_pct)
-        disk_used = numeric(data.get("disk_used"))
-        disk_total = numeric(data.get("disk_total"))
-        disk_pct = None
-        if disk_used is not None and disk_total is not None and disk_total > 0:
-            disk_pct = disk_used / disk_total * 100.0
-            self._disk_label.set_text(
-                f"Disk: {disk_used:.1f}/{disk_total:.1f} GB"
-            )
-            _set_stat_tooltip(
-                self._disk_label,
-                _("Disk (/): {used:.2f} GB of {total:.2f} GB ({pct:.0f}%)").format(used=disk_used, total=disk_total, pct=disk_pct),
-            )
-        else:
-            self._disk_label.set_text("Disk: N/A")
-        apply_stat_level(self._disk_label, disk_pct)
-        return False
+        return _stats_of(self)._apply_stats_result(data)
 
 
 class TerminalNotebook(Gtk.Box):
