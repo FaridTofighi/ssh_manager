@@ -15,3 +15,4 @@ ophion.gtkui.validation.validate_port  # step 0.3: re-exported from ophion.valid
 ophion.gtkui.validation.validate_required  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
 ophion.gtkui.validation.validators_for  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
 ophion.gtkui.controllers.native_transfer.GLib  # step 2.2: the export's thread moved to ophion.gtkui.tasks.run_task; GLib is no longer used here (no test patches it)
+ophion.gtkui.dialogs.known_hosts.threading  # step 2.2: the dialog's threads moved to ophion.gtkui.tasks.run_task; threading is no longer used here (no test patches it)

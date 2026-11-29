@@ -10,7 +10,6 @@ worker thread; rows are added in batches so the dialog never freezes.
 
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -22,6 +21,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore  # noqa: E402
 
 from ... import known_hosts as KH  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Level, Space  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from .base import BaseDialog, DialogSize  # noqa: E402
@@ -170,7 +170,7 @@ class KnownHostsDialog(BaseDialog):
         def progress(done: int, total: int) -> None:
             GLib.idle_add(self._progress, generation, done, total)
 
-        def work() -> None:
+        def work() -> object:
             try:
                 items = self.file.load()
                 entries = [i for i in items if isinstance(i, KH.Entry)]
@@ -178,9 +178,9 @@ class KnownHostsDialog(BaseDialog):
                 result: object = (items, entries, mapping)
             except OSError as exc:
                 result = exc
-            GLib.idle_add(self._loaded, generation, result)
+            return result
 
-        threading.Thread(target=work, daemon=True, name="sshm-known-hosts").start()
+        run_task(work, name="sshm-known-hosts", on_result=lambda result: self._loaded(generation, result))
 
     def _progress(self, generation: int, done: int, total: int) -> bool:
         if not self._closed and generation == self._generation and self.loading and total > 1:
@@ -421,15 +421,15 @@ class KnownHostsDialog(BaseDialog):
         self.status.set_text(_("Asking {host} for its key…").format(host=alias))
         self.verify_button.set_sensitive(False)
 
-        def work() -> None:
+        def work() -> object:
             try:
                 presented = self.probe(hostname, port, prefer=[e.key_type for e in stored])
                 result: object = presented
             except Exception as exc:  # network errors are explained, never a traceback
                 result = exc
-            GLib.idle_add(self._verified, alias, stored, result)
+            return result
 
-        threading.Thread(target=work, daemon=True, name="sshm-verify-host-key").start()
+        run_task(work, name="sshm-verify-host-key", on_result=lambda result: self._verified(alias, stored, result))
 
     def _verified(self, alias: str, stored: List[KH.Entry], result: object) -> bool:
         if self._closed:
