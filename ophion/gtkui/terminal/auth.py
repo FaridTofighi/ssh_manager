@@ -27,8 +27,11 @@ class AuthHost(Protocol):
     _attempts: Any
     _auth_retry_pending: Any
     _authenticated: Any
+    _clear_detected_password_change: Any
     _close_password_dialog: Any
+    _credential_components: Any
     _destroyed: Any
+    _finalize_detected_password_change: Any
     _flow: Any
     _focused_terminal: Any
     _handle_auth_failure_retry: Any
@@ -39,6 +42,7 @@ class AuthHost(Protocol):
     _observe_terminal_input: Any
     _on_password_answer: Any
     _parent_window: Any
+    _password_change_source_id: Any
     _password_change_terminal: Any
     _password_change_tracker: Any
     _password_dialog: Any
@@ -46,6 +50,7 @@ class AuthHost(Protocol):
     _password_prompt_poll_source_id: Any
     _password_service: Any
     _password_source: Any
+    _password_update_handler: Any
     _pending_detected_password_change: Any
     _persist_detected_password_change: Any
     _poll_password_change_output: Any
@@ -54,7 +59,9 @@ class AuthHost(Protocol):
     _resolution: Any
     _retry_timeout_id: Any
     _save_dialog: Any
+    _save_password_secret: Any
     _schedule_retry_prompt: Any
+    _secure_store: Any
     _session_password: Any
     _set_status: Any
     _spawn: Any
@@ -275,3 +282,67 @@ class TabAuth(Component):
         # A destroyed terminal has dropped its handlers already; disconnecting again is a GLib warning.
         if handler_id is not None and self._g.GObject.signal_handler_is_connected(term, handler_id):
             term.disconnect(handler_id)
+
+    def _stage_detected_password_change(self, password: str, term: Vte.Terminal) -> None:
+        self._tab._pending_detected_password_change = password
+        self._tab._password_change_terminal = term
+        if self._tab._password_change_source_id:
+            self._g.GLib.source_remove(self._tab._password_change_source_id)
+        self._tab._password_change_source_id = self._g.GLib.timeout_add_seconds(
+            3,
+            self._tab._finalize_detected_password_change,
+        )
+
+    def _finalize_detected_password_change(self) -> bool:
+        self._tab._password_change_source_id = 0
+        term = self._tab._password_change_terminal or self._tab._terminal
+        password = self._tab._password_change_tracker.observe_output(self._tab._terminal_tail(term))
+        if password:
+            self._tab._persist_detected_password_change(password)
+            return self._g.GLib.SOURCE_REMOVE
+
+        password = self._tab._password_change_tracker.pending_candidate
+        if password:
+            self._tab._persist_detected_password_change(password)
+            return self._g.GLib.SOURCE_REMOVE
+
+        self._tab._clear_detected_password_change()
+        return self._g.GLib.SOURCE_REMOVE
+
+    def _clear_detected_password_change(self) -> None:
+        if self._tab._password_change_source_id:
+            self._g.GLib.source_remove(self._tab._password_change_source_id)
+            self._tab._password_change_source_id = 0
+        self._tab._pending_detected_password_change = None
+        self._tab._password_change_terminal = None
+
+    def _save_password_secret(self, password: str) -> bool:
+        if not self._tab._secure_store:
+            return False
+        key = self._tab._credential_components()
+        if not key:
+            return False
+        host, port, username = key
+        self._tab._secure_store.set(host, port, username, password)
+        return True
+
+    def _persist_detected_password_change(self, password: str) -> None:
+        saved = False
+        try:
+            if self._tab._password_update_handler:
+                saved = bool(self._tab._password_update_handler(self._tab._host, password))
+            else:
+                saved = self._tab._save_password_secret(password)
+        except self._g.SecureStoreError as exc:
+            self._g.LOGGER.warning("password change save failed: %s", exc)
+            saved = False
+        except Exception as exc:
+            self._g.LOGGER.warning("password change save failed: %s", exc)
+            saved = False
+
+        self._tab._password_change_tracker.reset()
+        self._tab._clear_detected_password_change()
+        if saved:
+            self._tab._log(self._g._("Saved updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.SUCCESS)
+        else:
+            self._tab._log(self._g._("Could not save updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.WARNING)

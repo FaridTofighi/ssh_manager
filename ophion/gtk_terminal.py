@@ -1108,71 +1108,22 @@ class TerminalTab(SessionPage):
         return _spawn_of(self)._terminate_current_child()
 
     def _stage_detected_password_change(self, password: str, term: Vte.Terminal) -> None:
-        self._pending_detected_password_change = password
-        self._password_change_terminal = term
-        if self._password_change_source_id:
-            GLib.source_remove(self._password_change_source_id)
-        self._password_change_source_id = GLib.timeout_add_seconds(
-            3,
-            self._finalize_detected_password_change,
-        )
+        return _auth_of(self)._stage_detected_password_change(password, term)
 
     def _finalize_detected_password_change(self) -> bool:
-        self._password_change_source_id = 0
-        term = self._password_change_terminal or self._terminal
-        password = self._password_change_tracker.observe_output(self._terminal_tail(term))
-        if password:
-            self._persist_detected_password_change(password)
-            return GLib.SOURCE_REMOVE
-
-        password = self._password_change_tracker.pending_candidate
-        if password:
-            self._persist_detected_password_change(password)
-            return GLib.SOURCE_REMOVE
-
-        self._clear_detected_password_change()
-        return GLib.SOURCE_REMOVE
+        return _auth_of(self)._finalize_detected_password_change()
 
     def _clear_detected_password_change(self) -> None:
-        if self._password_change_source_id:
-            GLib.source_remove(self._password_change_source_id)
-            self._password_change_source_id = 0
-        self._pending_detected_password_change = None
-        self._password_change_terminal = None
+        return _auth_of(self)._clear_detected_password_change()
 
     def _disconnect_input_commit_handler(self, term: Vte.Terminal) -> None:
         return _auth_of(self)._disconnect_input_commit_handler(term)
 
     def _save_password_secret(self, password: str) -> bool:
-        if not self._secure_store:
-            return False
-        key = self._credential_components()
-        if not key:
-            return False
-        host, port, username = key
-        self._secure_store.set(host, port, username, password)
-        return True
+        return _auth_of(self)._save_password_secret(password)
 
     def _persist_detected_password_change(self, password: str) -> None:
-        saved = False
-        try:
-            if self._password_update_handler:
-                saved = bool(self._password_update_handler(self._host, password))
-            else:
-                saved = self._save_password_secret(password)
-        except SecureStoreError as exc:
-            LOGGER.warning("password change save failed: %s", exc)
-            saved = False
-        except Exception as exc:
-            LOGGER.warning("password change save failed: %s", exc)
-            saved = False
-
-        self._password_change_tracker.reset()
-        self._clear_detected_password_change()
-        if saved:
-            self._log(_("Saved updated password for {alias}.").format(alias=self._host.alias), Level.SUCCESS)
-        else:
-            self._log(_("Could not save updated password for {alias}.").format(alias=self._host.alias), Level.WARNING)
+        return _auth_of(self)._persist_detected_password_change(password)
 
     def _begin_connect(self) -> None:
         """A user-initiated connect / reconnect: fresh attempt budget."""
