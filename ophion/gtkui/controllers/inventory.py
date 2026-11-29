@@ -18,6 +18,7 @@ from ...config import ConfigManager  # noqa: E402
 from ..dialogs.confirm import show_message  # noqa: E402
 from ..dialogs.files import choose_folder, choose_open_file  # noqa: E402
 from ..i18n import _  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..workspaces import Workspace, remember_workspace  # noqa: E402
 
@@ -120,9 +121,8 @@ class InventoryController:
 
         def worker() -> None:
             self.check_git_repo_for_updates()
-            GLib.idle_add(self.report_git_check)
 
-        threading.Thread(target=worker, daemon=True).start()
+        run_task(worker, on_result=lambda _value: self.report_git_check())
         self.win._notify_info(_("Checking {path} for updates…").format(path=self.git_watch_path))
 
     def report_git_check(self) -> bool:
