@@ -50,3 +50,12 @@ Each entry: file and line, what, how to reproduce. Nothing here is fixed by the 
    the database reads consistent, not `manager.tree`). Reproduce by inspection: `_run_worker(lambda:
    commit_native(job, manager, store, …))` in `gtkui/dialogs/native_import.py` (≈ L958); the MobaXterm
    `commit` (`ophion/importers/mobaxterm.py` ≈ L1122–1127) does the same from the `mobaxterm-import` worker. Not fixed (R3); a candidate for phase 2's background-task work.
+
+## Phase 2 (background tasks)
+
+6. **A key-generation error is never shown** — `ophion/gtkui/dialogs/ssh_keys.py`, `GenerateKeyDialog._generated`
+   (≈ L185–187): on a `KeyError_` it sets `self.warning` to `"✖ <reason>"` and then calls `self._update()`, which
+   rewrites the same label from the form's own checks (e.g. "⚠ No passphrase: …"), so the reason disappears at
+   once; the dialog just stays open with the button enabled again. Reproduce: make `ssh_keys.make_private_key`
+   raise `KeyError_("no such key type")` and click Generate — the label shows only the passphrase notice
+   (`tests/refactor/test_task_sites.py`, `GenerateKeyTaskTests.test_error`). Not fixed (R3).
