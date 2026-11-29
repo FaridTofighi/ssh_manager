@@ -7,20 +7,24 @@ See the package docstring for how moved code reads its owner (``self._tab``) and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
     from gi.repository import Vte  # type: ignore
+    from ophion.gtkui.dialogs.host_key import ChangedKey
 
 
 class HostKeyHost(Protocol):
     """What ``TabHostKeys`` uses of its owner (``TerminalTab``), read at call time."""
 
     _authenticated: Any
+    _banner: Any
+    _banner_alive: Any
     _check_host_key_prompt: Any
+    _check_passphrase_prompt: Any
     _child_pid: Any
     _hide_host_key_bar: Any
     _host: Any
@@ -34,6 +38,7 @@ class HostKeyHost(Protocol):
     _host_key_prompt: Any
     _log: Any
     _on_host_key_response: Any
+    _passphrase_check_id: Any
     _request_close_ended: Any
     _request_reconnect: Any
     _show_host_key_bar: Any
@@ -41,6 +46,7 @@ class HostKeyHost(Protocol):
     _terminal_tail: Any
     get_toplevel: Any
     pack_start: Any
+    passphrase_provider: Any
     reconnect: Any
     remove_host_key: Any
 
@@ -180,3 +186,42 @@ class TabHostKeys(Component):
             if self._tab.remove_host_key(window, change):
                 self._tab._hide_host_key_bar()
                 self._tab.reconnect()  # ssh asks again in the terminal; that answer is the user's
+
+    def _on_passphrase_output(self, *_args) -> None:
+        if (self._tab.passphrase_provider is None or self._tab._authenticated or self._tab._child_pid is None
+                or self._tab._passphrase_check_id):
+            return
+        self._tab._passphrase_check_id = self._g.GLib.timeout_add(120, self._tab._check_passphrase_prompt)
+
+    def _check_passphrase_prompt(self) -> bool:
+        """ssh waits at "Enter passphrase for key '…':" for the host's own key: type the saved one, once."""
+
+        self._tab._passphrase_check_id = 0
+        fill = getattr(self._tab, "_passphrase_fill", None)
+        if fill is None or self._tab._authenticated or self._tab._child_pid is None or self._tab.passphrase_provider is None:
+            return self._g.GLib.SOURCE_REMOVE
+        path = self._g.passphrase_prompt(self._tab._terminal_tail(self._tab._terminal))
+        if path is None or not fill.should_fill(path):
+            return self._g.GLib.SOURCE_REMOVE
+        secret = self._tab.passphrase_provider(path)
+        if secret:
+            fill.filled(path)  # never twice: a wrong saved passphrase leaves ssh's next prompt to the user
+            self._tab._terminal.feed_child((secret + "\n").encode("utf-8"))
+            self._g.LOGGER.info("%s: the saved key passphrase was entered", self._tab._host.alias)
+        return self._g.GLib.SOURCE_REMOVE
+
+    def remove_host_key(self, window: Optional[Gtk.Window], change: ChangedKey) -> bool:
+        return self._g.remove_old_key(window, change, action=self._g._("_Remove and Reconnect"))
+
+    def _on_banner_destroy(self, _banner) -> None:
+        self._tab._banner_alive = False
+
+    def _reveal_banner(self, reveal: bool) -> None:
+        # A destroyed GtkInfoBar has a NULL revealer: set_revealed() would log
+        # "gtk_revealer_get_reveal_child: assertion 'GTK_IS_REVEALER' failed"
+        # (the ssh child exits after its tab was closed).
+        if not self._tab._banner_alive:
+            return
+        if reveal:
+            self._tab._banner.show()
+        self._tab._banner.set_revealed(reveal)

@@ -36,7 +36,7 @@ from ophion.auth_flow import (
     SaveContext,
     SaveOffer,
     PassphraseFill,
-    passphrase_prompt,
+    passphrase_prompt,  # noqa: F401 (components read it as self._g)
     classify_exit,
     new_marker_path,  # noqa: F401 (components read it as self._g)
     probably_authenticated,
@@ -995,43 +995,22 @@ class TerminalTab(SessionPage):
     _passphrase_check_id = 0
 
     def _on_passphrase_output(self, *_args) -> None:
-        if (self.passphrase_provider is None or self._authenticated or self._child_pid is None
-                or self._passphrase_check_id):
-            return
-        self._passphrase_check_id = GLib.timeout_add(120, self._check_passphrase_prompt)
+        return _hostkeys_of(self)._on_passphrase_output(*_args)
 
     def _check_passphrase_prompt(self) -> bool:
-        """ssh waits at "Enter passphrase for key '…':" for the host's own key: type the saved one, once."""
-
-        self._passphrase_check_id = 0
-        fill = getattr(self, "_passphrase_fill", None)
-        if fill is None or self._authenticated or self._child_pid is None or self.passphrase_provider is None:
-            return GLib.SOURCE_REMOVE
-        path = passphrase_prompt(self._terminal_tail(self._terminal))
-        if path is None or not fill.should_fill(path):
-            return GLib.SOURCE_REMOVE
-        secret = self.passphrase_provider(path)
-        if secret:
-            fill.filled(path)  # never twice: a wrong saved passphrase leaves ssh's next prompt to the user
-            self._terminal.feed_child((secret + "\n").encode("utf-8"))
-            LOGGER.info("%s: the saved key passphrase was entered", self._host.alias)
-        return GLib.SOURCE_REMOVE
+        return _hostkeys_of(self)._check_passphrase_prompt()
 
     def remove_host_key(self, window: Optional[Gtk.Window], change: ChangedKey) -> bool:
-        return remove_old_key(window, change, action=_("_Remove and Reconnect"))
+        return _hostkeys_of(self).remove_host_key(window, change)
 
     def _on_banner_destroy(self, _banner) -> None:
-        self._banner_alive = False
+        return _hostkeys_of(self)._on_banner_destroy(_banner)
 
     def _reveal_banner(self, reveal: bool) -> None:
         # A destroyed GtkInfoBar has a NULL revealer: set_revealed() would log
         # "gtk_revealer_get_reveal_child: assertion 'GTK_IS_REVEALER' failed"
         # (the ssh child exits after its tab was closed).
-        if not self._banner_alive:
-            return
-        if reveal:
-            self._banner.show()
-        self._banner.set_revealed(reveal)
+        return _hostkeys_of(self)._reveal_banner(reveal)
 
     def _on_terminal_size_allocate(self, term: Vte.Terminal, _allocation) -> None:
         self._statusbar.set_size(int(term.get_column_count() or 0), int(term.get_row_count() or 0))
