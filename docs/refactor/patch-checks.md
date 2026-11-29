@@ -28,3 +28,10 @@ intercepts nothing at the baseline (`found-bugs.md` #1).
   top-level package from `ophion/validation.py` (2 failures in `tests/test_gtkui_inventory_store.py`). The retry
   changes that import line to `.inventory.store` (R2: import lines only) and adds
   `test_moved_modules_function_level_imports_resolve`. Mutation check: with the old line restored, that test fails.
+
+## Phase 2
+
+No patched target lies in moved code: phase 2 moved no symbol, it rewired how 12 threads start
+(`ophion.tasks` / `ophion.gtkui.tasks`). `tests/refactor/test_task_sites.py` patches the slow call inside each
+worker and the callbacks at class level; it passed on the unchanged code (three runs) and after every migration
+commit, so it intercepts the real code in both versions.
