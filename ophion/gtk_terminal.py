@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.broadcast import TabBroadcast
 from ophion.gtkui.terminal.input import TabInput
 from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.gtkui.terminal.stats import TabStats
@@ -113,6 +114,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_broadcast_of = component_accessor(TabBroadcast, sys.modules[__name__])  # TerminalTab's broadcast (gtkui/terminal/broadcast.py)
 _input_of = component_accessor(TabInput, sys.modules[__name__])  # TerminalTab's input (gtkui/terminal/input.py)
 _spawn_of = component_accessor(TabSpawn, sys.modules[__name__])  # TerminalTab's spawn (gtkui/terminal/spawn.py)
 _stats_of = component_accessor(TabStats, sys.modules[__name__])  # TerminalTab's stats (gtkui/terminal/stats.py)
@@ -738,10 +740,7 @@ class TerminalTab(SessionPage):
         term.connect("contents-changed", lambda *_: self._activity_callback and self._activity_callback(self))
 
     def set_broadcast_highlight(self, active: bool) -> None:
-        ctx = self._pane_holder.get_style_context()
-        (ctx.add_class if active else ctx.remove_class)("broadcast-active")
-        for frame in self._pane_frames.values():
-            frame.set_broadcast(active)
+        return _broadcast_of(self).set_broadcast_highlight(active)
 
     # ------------------------------------------------------------ panes
     @property
@@ -876,12 +875,10 @@ class TerminalTab(SessionPage):
         return _input_of(self).paste_clipboard(term)
 
     def set_input_observer(self, observer: Optional[Callable[["TerminalTab", str], None]]) -> None:
-        self._input_observer = observer
+        return _broadcast_of(self).set_input_observer(observer)
 
     def feed_input(self, data: str) -> None:
-        term = self._active_terminal()
-        if term and data:
-            term.feed_child(data.encode("utf-8"))
+        return _broadcast_of(self).feed_input(data)
 
     @property
     def session_ended(self) -> bool:
@@ -1787,57 +1784,22 @@ class TerminalTab(SessionPage):
         return self._authenticated
 
     def _on_terminal_key_press(self, _term: Vte.Terminal, event: Gdk.EventKey) -> bool:
-        keyval = event.keyval
-        default_mask = Gtk.accelerator_get_default_mod_mask()
-        modifiers = event.state & default_mask
-        lower = Gdk.keyval_to_lower(keyval)
-
-        direction = _PANE_KEYS.get(keyval) if modifiers == Gdk.ModifierType.MOD1_MASK else None
-        if direction is not None and self.focus_neighbor(direction):
-            return True  # Alt+arrow moved focus to another pane (otherwise the terminal gets it)
-
-        if lower == Gdk.KEY_r and modifiers == 0:
-            if not self._session_active:
-                self._request_reconnect()
-                return True
-            return False
-
-        if lower == Gdk.KEY_q and modifiers == 0:
-            if not self._session_active:
-                self._request_close_ended()
-                return True
-        payload = terminal_key_event_payload(event)
-        if payload:
-            self._last_key_input = (_term, payload, time.monotonic())
-            self._observe_terminal_input(_term, payload)
-            if self._input_observer:
-                self._input_observer(self, payload)
-        return False
+        return _broadcast_of(self)._on_terminal_key_press(_term, event)
 
     def do_key_press_event(self, event):  # type: ignore[override]
         return Gtk.Box.do_key_press_event(self, event)
 
     def _request_close(self) -> None:
-        self.emit("close-requested")
+        return _broadcast_of(self)._request_close()
 
     def _has_handler(self, signal: str) -> bool:  # noqa: F811 (the module is read by components as self._g)
-        return GObject.signal_has_handler_pending(self, GObject.signal_lookup(signal, TerminalTab), 0, False)
+        return _broadcast_of(self)._has_handler(signal)
 
     def _request_close_ended(self) -> None:
-        """The user closes this ended session (``q``, the banner): in broadcast, its ended peers go too."""
-
-        if self._has_handler("close-ended-requested"):
-            self.emit("close-ended-requested")
-        else:  # not in a notebook (tests)
-            self._request_close()
+        return _broadcast_of(self)._request_close_ended()
 
     def _request_reconnect(self) -> None:
-        """The user reconnects this ended session (``r``, the banner): in broadcast, its ended peers too."""
-
-        if self._has_handler("reconnect-requested"):
-            self.emit("reconnect-requested")
-        else:  # not in a notebook (tests)
-            self.reconnect()
+        return _broadcast_of(self)._request_reconnect()
 
     def destroy(self) -> None:
         self._stop_stats_updates()

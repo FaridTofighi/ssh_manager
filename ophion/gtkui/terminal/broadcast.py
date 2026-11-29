@@ -1,0 +1,103 @@
+"""Broadcast input and the ended-session keys of a terminal tab (moved from ``TerminalTab``), and the
+notebook side of broadcast (``NotebookBroadcast``, moved from ``TerminalNotebook``).
+
+See the package docstring for how moved code reads its owner (``self._tab``) and ``gtk_terminal``'s names
+(``self._g``).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Callable, Optional, Protocol
+
+from . import Component
+
+if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
+    from gi.repository import Gdk, Vte  # type: ignore
+    from ophion.gtk_terminal import TerminalTab  # defined there; for annotations only
+
+
+class BroadcastHost(Protocol):
+    """What ``TabBroadcast`` uses of its owner (``TerminalTab``), read at call time."""
+
+    _active_terminal: Any
+    _has_handler: Any
+    _input_observer: Any
+    _last_key_input: Any
+    _observe_terminal_input: Any
+    _pane_frames: Any
+    _pane_holder: Any
+    _request_close: Any
+    _request_close_ended: Any
+    _request_reconnect: Any
+    _session_active: Any
+    emit: Any
+    focus_neighbor: Any
+    reconnect: Any
+
+
+class TabBroadcast(Component):
+    """The broadcast part of ``TerminalTab``."""
+
+    def set_broadcast_highlight(self, active: bool) -> None:
+        ctx = self._tab._pane_holder.get_style_context()
+        (ctx.add_class if active else ctx.remove_class)("broadcast-active")
+        for frame in self._tab._pane_frames.values():
+            frame.set_broadcast(active)
+
+    def set_input_observer(self, observer: Optional[Callable[["TerminalTab", str], None]]) -> None:
+        self._tab._input_observer = observer
+
+    def feed_input(self, data: str) -> None:
+        term = self._tab._active_terminal()
+        if term and data:
+            term.feed_child(data.encode("utf-8"))
+
+    def _on_terminal_key_press(self, _term: Vte.Terminal, event: Gdk.EventKey) -> bool:
+        keyval = event.keyval
+        default_mask = self._g.Gtk.accelerator_get_default_mod_mask()
+        modifiers = event.state & default_mask
+        lower = self._g.Gdk.keyval_to_lower(keyval)
+
+        direction = self._g._PANE_KEYS.get(keyval) if modifiers == self._g.Gdk.ModifierType.MOD1_MASK else None
+        if direction is not None and self._tab.focus_neighbor(direction):
+            return True  # Alt+arrow moved focus to another pane (otherwise the terminal gets it)
+
+        if lower == self._g.Gdk.KEY_r and modifiers == 0:
+            if not self._tab._session_active:
+                self._tab._request_reconnect()
+                return True
+            return False
+
+        if lower == self._g.Gdk.KEY_q and modifiers == 0:
+            if not self._tab._session_active:
+                self._tab._request_close_ended()
+                return True
+        payload = self._g.terminal_key_event_payload(event)
+        if payload:
+            self._tab._last_key_input = (_term, payload, self._g.time.monotonic())
+            self._tab._observe_terminal_input(_term, payload)
+            if self._tab._input_observer:
+                self._tab._input_observer(self._tab, payload)
+        return False
+
+    def _request_close(self) -> None:
+        self._tab.emit("close-requested")
+
+    def _has_handler(self, signal: str) -> bool:
+        return self._g.GObject.signal_has_handler_pending(self._tab, self._g.GObject.signal_lookup(signal, self._g.TerminalTab), 0, False)
+
+    def _request_close_ended(self) -> None:
+        """The user closes this ended session (``q``, the banner): in broadcast, its ended peers go too."""
+
+        if self._tab._has_handler("close-ended-requested"):
+            self._tab.emit("close-ended-requested")
+        else:  # not in a notebook (tests)
+            self._tab._request_close()
+
+    def _request_reconnect(self) -> None:
+        """The user reconnects this ended session (``r``, the banner): in broadcast, its ended peers too."""
+
+        if self._tab._has_handler("reconnect-requested"):
+            self._tab.emit("reconnect-requested")
+        else:  # not in a notebook (tests)
+            self._tab.reconnect()
