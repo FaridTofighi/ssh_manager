@@ -3,3 +3,4 @@
 # have exactly <lines> lines: an entry that is exceeded, larger than the class, or no longer needed fails
 # (tools/arch_metrics.py --check, tests/test_architecture_boundaries.py).
 ophion.gtkui.controllers.ui_state.UiState 120  # 1.2: the two id-keyed colour maps (fields, from_dict, to_dict writes them only when not empty)
+ophion.gtkui.controllers.colors.ColorController 232  # 1.2: id-keyed colours (dual-write, id-first lookup, prune on delete, backfill, apply_imported); the id logic itself is in _IdColors

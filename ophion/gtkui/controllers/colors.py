@@ -18,6 +18,13 @@ Per-item colours are keyed by path (groups ``parent`` / ``parent/child``, hosts 
 so they are moved with their item (:func:`remap_color_keys`, after a rename or move) and removed with it
 (:func:`forget_color_keys`, after a delete); otherwise a renamed item lost its colour and a later item of
 the old name inherited it.
+
+Where the inventory has stable ids (the app store), each colour is also kept by id (:class:`_IdColors`,
+``UiState.group_colors_by_id`` / ``host_colors_by_id``, per inventory): setting writes both keys, an item's
+colour is looked up by id first and then by path, ids need no remapping, and a delete drops the id keys of
+items that are gone. Path-keyed colours of items found by id get their id key when an inventory is activated
+(idempotent). Older versions read only the path keys, so they keep every colour. Folder inventories have no
+ids and are unchanged.
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gtk  # type: ignore  # noqa: E402
 
 
+from ...inventory.backend import has_store  # noqa: E402
 from ..constants import RowKind  # noqa: E402
 from ..i18n import _  # noqa: E402
 
@@ -94,6 +102,89 @@ def forget_color_keys(group_colors: Dict[str, str], host_colors: Dict[str, str],
         del host_colors[key]
 
 
+class _ItemIds:
+    """Colour key → stable id for every group and host of a store inventory's ``tree``."""
+
+    def __init__(self, manager) -> None:
+        self.groups: Dict[str, str] = {}  # "parent" / "parent/child" → group id
+        self.hosts: Dict[str, str] = {}  # "parent::child::alias" → host id
+        for parent, children in manager.tree.items():
+            top = manager.group_id(parent)
+            if isinstance(top, str) and top:
+                self.groups[parent] = top
+            for child, group in children.items():
+                if child and isinstance(group.id, str) and group.id:
+                    self.groups[f"{parent}/{child}"] = group.id
+                for host in group.hosts:
+                    if isinstance(host.id, str) and host.id:
+                        self.hosts[f"{parent}::{child}::{host.alias}"] = host.id
+
+
+class _IdColors:
+    """The id-keyed copies of the active inventory's colours: ``groups`` / ``hosts`` are ``{id: colour}``, the
+    UI state's own dicts (edited in place); ``kind`` below is ``"groups"`` or ``"hosts"``."""
+
+    def __init__(self, win: "SSHManagerWindow", groups: Dict[str, str], hosts: Dict[str, str]) -> None:
+        self.win = win
+        self.maps = {"groups": groups, "hosts": hosts}
+        self._ids: Optional[_ItemIds] = None
+        self._tree: object = None
+
+    @staticmethod
+    def available(win: "SSHManagerWindow") -> bool:
+        """The active inventory has stable ids (a store with a parsed tree)."""
+
+        manager = getattr(win, "manager", None)
+        return has_store(manager) and isinstance(getattr(manager, "tree", None), dict)
+
+    def index(self) -> Optional[_ItemIds]:
+        """The id index of the current tree (rebuilt after ``manager.refresh()``); None without ids."""
+
+        if not self.available(self.win):
+            return None
+        tree = self.win.manager.tree
+        if self._ids is None or self._tree is not tree:
+            self._ids, self._tree = _ItemIds(self.win.manager), tree
+        return self._ids
+
+    def _id(self, kind: str, key: str) -> Optional[str]:
+        ids = self.index()
+        return getattr(ids, kind).get(key) if ids is not None else None
+
+    def color(self, kind: str, key: str) -> str:
+        ident = self._id(kind, key) if self.maps[kind] else None
+        return self.maps[kind].get(ident, "") if ident else ""
+
+    def set(self, kind: str, key: str, color: Optional[str]) -> None:
+        ident = self._id(kind, key)
+        if ident and color:
+            self.maps[kind][ident] = color
+        elif ident:
+            self.maps[kind].pop(ident, None)
+
+    def backfill(self, path_maps: Dict[str, Dict[str, str]]) -> None:
+        """Path-keyed colours of items found by id get their id key (an existing id key is kept)."""
+
+        ids = self.index() if any(path_maps.values()) else None
+        for kind, colors in path_maps.items():
+            for key, color in colors.items() if ids is not None else ():
+                ident = getattr(ids, kind).get(key)
+                if ident and ident not in self.maps[kind]:
+                    self.maps[kind][ident] = color
+
+    def prune(self) -> bool:
+        """Drop id keys of items no longer in the inventory (after a delete); True when some were dropped."""
+
+        ids = self.index() if any(self.maps.values()) else None
+        if ids is None:
+            return False
+        valid = {kind: set(getattr(ids, kind).values()) for kind in self.maps}
+        gone = [(kind, ident) for kind, by_id in self.maps.items() for ident in by_id if ident not in valid[kind]]
+        for kind, ident in gone:
+            del self.maps[kind][ident]
+        return bool(gone)
+
+
 class ColorController:
     """User-chosen tree colors for groups and hosts (stored in UI state)."""
 
@@ -102,6 +193,7 @@ class ColorController:
         self.scope = ""
         self.group_colors: Dict[str, str] = {}
         self.host_colors: Dict[str, str] = {}
+        self.by_id = _IdColors(win, {}, {})
         ui = win._ui
         if getattr(ui, "unscoped_colors", None) is None:  # a file from before per-inventory colours: one set
             ui.unscoped_colors = {"groups": dict(ui.group_colors), "hosts": dict(ui.host_colors)}
@@ -117,6 +209,7 @@ class ColorController:
 
         ui = self.win._ui
         manager = getattr(self.win, "manager", None)
+        self.by_id = _IdColors(self.win, {}, {})
         if manager is None or getattr(ui, "inventory_colors", None) is None:  # no inventory to scope by
             self.group_colors, self.host_colors = dict(ui.group_colors), dict(ui.host_colors)
             return
@@ -127,6 +220,10 @@ class ColorController:
             if manager.tree or not getattr(manager, "read_only", False):  # not a store that failed to open
                 ui.inventory_colors[self.scope] = maps
         self.group_colors, self.host_colors = maps["groups"], maps["hosts"]  # edited in place, saved with the state
+        by_group, by_host = getattr(ui, "group_colors_by_id", None), getattr(ui, "host_colors_by_id", None)
+        if isinstance(by_group, dict) and isinstance(by_host, dict) and _IdColors.available(self.win):
+            self.by_id = _IdColors(self.win, by_group.setdefault(self.scope, {}), by_host.setdefault(self.scope, {}))
+            self.by_id.backfill(maps)
 
     def _first_colors(self) -> Dict[str, Dict[str, str]]:
         """An inventory seen for the first time: the old shared colours of its own items (what it showed)."""
@@ -156,7 +253,7 @@ class ColorController:
 
     def group_color_for(self, parent: str, child: str) -> str:
         key = parent if not child else f"{parent}/{child}"
-        return self.group_colors.get(key, "")
+        return self.by_id.color("groups", key) or self.group_colors.get(key, "")
 
     def resolved_group_color_for(self, parent: str, child: str) -> str:
         """The nearest group colour: ``child``'s path, each shorter path, then the top-level group."""
@@ -206,10 +303,12 @@ class ColorController:
             self.group_colors[key] = color
         else:
             self.group_colors.pop(key, None)
+        self.by_id.set("groups", key, color)
         self.win._save_ui_state()
 
     def host_color_for(self, parent: str, child: str, alias: str) -> str:
-        return self.host_colors.get(self.win.tree.make_host_key(parent, child, alias), "")
+        key = self.win.tree.make_host_key(parent, child, alias)
+        return self.by_id.color("hosts", key) or self.host_colors.get(key, "")
 
     def set_host_color(self, parent: str, child: str, alias: str, color: Optional[str]) -> None:
         key = self.win.tree.make_host_key(parent, child, alias)
@@ -217,6 +316,7 @@ class ColorController:
             self.host_colors[key] = color
         else:
             self.host_colors.pop(key, None)
+        self.by_id.set("hosts", key, color)
         self.win._save_ui_state()
 
     def move_host(self, old: Tuple[str, str, str], new: Tuple[str, str, str]) -> None:
@@ -232,7 +332,8 @@ class ColorController:
         self.win._save_ui_state()
 
     def forget_host(self, parent: str, child: str, alias: str) -> None:
-        if self.host_colors.pop(self.win.tree.make_host_key(parent, child, alias), None) is not None:
+        forgotten = self.host_colors.pop(self.win.tree.make_host_key(parent, child, alias), None) is not None
+        if self.by_id.prune() or forgotten:
             self.win._save_ui_state()
 
     def move_group(self, old_parent: str, old_child: str, new_parent: str, new_child: str) -> None:
@@ -246,8 +347,17 @@ class ColorController:
     def forget_group(self, parent: str, child: str = "") -> None:
         before = (dict(self.group_colors), dict(self.host_colors))
         forget_color_keys(self.group_colors, self.host_colors, parent, child)
-        if (self.group_colors, self.host_colors) != before:
+        if self.by_id.prune() or (self.group_colors, self.host_colors) != before:
             self.win._save_ui_state()
+
+    def apply_imported(self, group_colors: Dict[str, str], host_colors: Dict[str, str]) -> None:
+        """Path-keyed colours an import sets: they replace the item's colour by path and by id."""
+
+        for kind, colors, path_map in (("groups", group_colors, self.group_colors),
+                                       ("hosts", host_colors, self.host_colors)):
+            path_map.update(colors)
+            for key, color in colors.items():
+                self.by_id.set(kind, key, color)
 
     def item_color_for(self, parent: str, child: str, alias: str = "") -> str:
         """The colour to draw a group (``alias == ""``) or host icon in (see the module docstring)."""

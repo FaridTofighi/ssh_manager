@@ -268,8 +268,7 @@ class NativeTransferController:
 
         warnings: List[str] = []
         if report.group_colors or report.host_colors:
-            self.win.colors.group_colors.update(report.group_colors)
-            self.win.colors.host_colors.update(report.host_colors)
+            self.win.colors.apply_imported(report.group_colors, report.host_colors)
             try:
                 self.win._save_ui_state()
             except Exception as exc:  # the inventory import itself stays committed
