@@ -50,7 +50,7 @@ from ophion.ssh_command import build_ssh_command  # noqa: F401 (components read 
 from ophion.secure_store import SecureStore, SecureStoreError
 from ophion.text_utils import strip_ansi
 from ophion import host_key_preflight  # noqa: E402
-from ophion.host_key_output import HostKeyOutputDetector, UnknownHostKeyPrompt, split_host  # noqa: E402
+from ophion.host_key_output import HostKeyOutputDetector, UnknownHostKeyPrompt, split_host  # noqa: E402, F401 (components read it as self._g)
 from ophion.gtkui.dialogs.host_key import ChangedKey, changed_key_names, remove_old_key, risk_text, show_details  # noqa: E402
 from ophion.remote_stats import (  # noqa: E402,F401  (moved; kept importable from here)
     _REMOTE_STATS_SCRIPT, build_remote_stats_command, parse_remote_stats_output,
@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.hostkeys import TabHostKeys
 from ophion.gtkui.terminal.broadcast import TabBroadcast
 from ophion.gtkui.terminal.input import TabInput
 from ophion.gtkui.terminal.spawn import TabSpawn
@@ -94,7 +95,7 @@ from ophion.gtkui.session_page import SessionPage
 from ophion.gtkui.tab_labels import SessionLabelInfo, TabLabelMode, is_duplicate, pane_labels, session_tab_labels
 from ophion.gtkui.widgets.pane_frame import PaneFooter, PaneFrame
 from ophion.gtkui.widgets.empty_state import EmptyState
-from ophion.gtkui.widgets.icon_button import IconMenuButton, set_accessible_name
+from ophion.gtkui.widgets.icon_button import IconMenuButton, set_accessible_name  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.widgets.menus import build_context_menu, build_menu, popup_menu
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -114,6 +115,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_hostkeys_of = component_accessor(TabHostKeys, sys.modules[__name__])  # TerminalTab's hostkeys (gtkui/terminal/hostkeys.py)
 _broadcast_of = component_accessor(TabBroadcast, sys.modules[__name__])  # TerminalTab's broadcast (gtkui/terminal/broadcast.py)
 _input_of = component_accessor(TabInput, sys.modules[__name__])  # TerminalTab's input (gtkui/terminal/input.py)
 _spawn_of = component_accessor(TabSpawn, sys.modules[__name__])  # TerminalTab's spawn (gtkui/terminal/spawn.py)
@@ -950,49 +952,14 @@ class TerminalTab(SessionPage):
 
     # ------------------------------------------------------------------ internal
     def _on_reconnect_clicked(self, _button: Gtk.Button) -> None:
-        self.reconnect()
+        return _hostkeys_of(self)._on_reconnect_clicked(_button)
 
     def _on_banner_response(self, _bar: Gtk.InfoBar, response: int) -> None:
-        if response == _RESPONSE_RECONNECT:
-            self._request_reconnect()
-        elif response == _RESPONSE_CLOSE:
-            self._request_close_ended()
+        return _hostkeys_of(self)._on_banner_response(_bar, response)
 
     # --------------------------------------------------------- host key banner
     def _build_host_key_bar(self) -> None:
-        """ssh's host-key messages, made visible: a changed key (warning) or an unknown one (information).
-
-        It acts on this tab only (never mirrored to broadcast sessions); ssh's own question stays in
-        the terminal: nothing is answered for the user.
-        """
-
-        self._host_key_change: Optional[ChangedKey] = None
-        self._host_key_prompt: Optional[UnknownHostKeyPrompt] = None
-        self._host_key_check_id = 0
-        bar = Gtk.InfoBar()
-        bar.set_show_close_button(False)
-        set_accessible_name(bar, _("SSH host key"))
-        self._host_key_icon = Gtk.Image()
-        self._host_key_label = Gtk.Label()
-        self._host_key_label.set_xalign(0.0)
-        self._host_key_label.set_line_wrap(True)
-        self._host_key_label.set_selectable(True)
-        area = bar.get_content_area()
-        area.pack_start(self._host_key_icon, False, False, 0)
-        area.pack_start(self._host_key_label, True, True, 0)
-        self._host_key_icon.show()
-        self._host_key_label.show()
-        self._host_key_buttons = {
-            "details": bar.add_button(_("_Details…"), _RESPONSE_HOST_KEY_DETAILS),
-            "remove": bar.add_button(_("_Remove Old Key and Reconnect…"), _RESPONSE_HOST_KEY_REMOVE),
-            "copy": bar.add_button(_("_Copy Fingerprint"), _RESPONSE_HOST_KEY_COPY),
-            "review": bar.add_button(_("_Review Host Key…"), _RESPONSE_HOST_KEY_REVIEW),
-            "dismiss": bar.add_button(_("D_ismiss"), _RESPONSE_HOST_KEY_DISMISS),
-        }
-        bar.connect("response", self._on_host_key_response)
-        bar.set_no_show_all(True)
-        self._host_key_bar = bar
-        self.pack_start(bar, False, False, 0)
+        return _hostkeys_of(self)._build_host_key_bar()
 
     @property
     def host_key_banner(self) -> str:
@@ -1003,26 +970,10 @@ class TerminalTab(SessionPage):
         return "changed" if self._host_key_change is not None else "unknown"
 
     def _show_host_key_bar(self, kind: str, text: str) -> None:
-        bar = self._host_key_bar
-        changed = kind == "changed"
-        bar.set_message_type(Gtk.MessageType.WARNING if changed else Gtk.MessageType.INFO)
-        self._host_key_icon.set_from_icon_name("dialog-warning-symbolic" if changed else "dialog-information-symbolic",
-                                               Gtk.IconSize.BUTTON)  # never colour only
-        self._host_key_label.set_markup(text)
-        for name, button in self._host_key_buttons.items():
-            button.set_visible(name in {"changed": ("details", "remove", "dismiss"),
-                                        "untrusted": ("review", "dismiss")}.get(kind, ("copy", "dismiss")))
-        set_accessible_name(bar, _("SSH host key"))  # after set_message_type, which names it "Warning"
-        bar.get_accessible().set_description(self._host_key_label.get_text())
-        bar.show()
+        return _hostkeys_of(self)._show_host_key_bar(kind, text)
 
     def _hide_host_key_bar(self) -> None:
-        self._host_key_change = None
-        self._host_key_prompt = None
-        if self._host_key_check_id:
-            GLib.source_remove(self._host_key_check_id)
-            self._host_key_check_id = 0
-        self._host_key_bar.hide()
+        return _hostkeys_of(self)._hide_host_key_bar()
 
     def _host_key_names(self, ssh_host: str = "") -> list:
         hostname, port, _user = host_connection_params(self._host)

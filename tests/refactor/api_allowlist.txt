@@ -23,3 +23,7 @@ ophion.gtkui.dialogs.ssh_agent_section.GLib  # step 2.2: the worker moved to oph
 ophion.gtkui.dialogs.transfer_page.threading  # step 2.2: Test Connection moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
 ophion.gtkui.dialogs.rdp_page.threading  # step 2.2: Test Connection moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
 ophion.gtkui.unlock_flow.threading  # step 2.2: run_off_thread's thread moved to ophion.tasks.TaskRunner; threading is no longer used here; no test patches it
+ophion.gtk_terminal:TerminalTab._host_key_bar  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_bar in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_buttons  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_buttons in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_icon  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_icon in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_label  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_label in gtkui/terminal/): the same attribute of the same object
