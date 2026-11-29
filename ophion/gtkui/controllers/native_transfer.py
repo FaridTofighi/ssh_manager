@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Callable, List, Optional
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
+from gi.repository import Gtk  # type: ignore  # noqa: E402
 
 from ...exporters.native import ExportReport, build_export, render_export_report  # noqa: E402
 from ...native_format import EXTENSION, default_file_name, dump_document, encrypt_document  # noqa: E402
@@ -28,6 +28,7 @@ from ..constants import RowKind  # noqa: E402
 from ..dialogs.files import choose_save_file  # noqa: E402
 from ..dialogs.native_export import NativeExportDialog  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -179,16 +180,8 @@ class NativeTransferController:
         return self.worker is not None and self.worker.is_alive()
 
     def _run(self, work: Callable[[], None], done: Callable[[Optional[BaseException]], None]) -> None:
-        def target() -> None:
-            try:
-                work()
-                error = None
-            except BaseException as exc:  # reported on the main thread
-                error = exc
-            GLib.idle_add(lambda: (done(error), False)[1])
-
-        self.worker = threading.Thread(target=target, name="ophion-export", daemon=True)
-        self.worker.start()
+        # An error (any BaseException) is reported on the main thread, like success.
+        self.worker = run_task(work, name="ophion-export", on_result=lambda _value: done(None), on_error=done).thread
 
     def wait(self, timeout: float = 30.0) -> None:
         """Run the main loop until the worker is done (tests)."""
