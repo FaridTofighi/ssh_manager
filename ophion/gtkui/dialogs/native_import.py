@@ -63,6 +63,7 @@ from ...importers.native import (  # noqa: E402
 from ...native_format import ACCEPTED_EXTENSIONS  # noqa: E402
 from ...secure_store import SecureStoreError  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
 from ..widgets.forms import FormSection  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
@@ -449,15 +450,9 @@ class NativeImportDialog(BaseDialog):
         return False
 
     def _run_worker(self, work: Callable[[], object], done: Callable[[object, Optional[BaseException]], None]) -> None:
-        def target() -> None:
-            try:
-                value, error = work(), None
-            except BaseException as exc:
-                value, error = None, exc
-            GLib.idle_add(self._finish_worker, done, value, error)
-
-        self._worker = threading.Thread(target=target, name="ophion-import", daemon=True)
-        self._worker.start()
+        # Its value or error (any BaseException) is handed to _finish_worker on the main thread.
+        self._worker = run_task(work, name="ophion-import", on_result=lambda value: self._finish_worker(done, value, None),
+                                on_error=lambda error: self._finish_worker(done, None, error)).thread
         self._sync_buttons()
 
     def _finish_worker(self, done, value, error) -> bool:
