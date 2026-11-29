@@ -9,7 +9,6 @@ actions that need one (Derive Public Key, Change Passphrase).
 
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 from typing import Callable, List, Optional
 
@@ -17,10 +16,11 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore  # noqa: E402
+from gi.repository import Gdk, Gtk, Pango  # type: ignore  # noqa: E402
 
 from ... import ssh_keys as K  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Level, Space  # noqa: E402
 from ..widgets.forms import FormSection  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
@@ -169,15 +169,15 @@ class GenerateKeyDialog(BaseDialog):
         self.spinner.start()
         self.primary_button.set_sensitive(False)
 
-        def work() -> None:
+        def work() -> object:
             try:
                 private = K.make_private_key(kind, bits)  # the slow part (RSA 4096)
                 result: object = private
             except K.KeyError_ as exc:
                 result = exc
-            GLib.idle_add(self._generated, worker, result)
+            return result
 
-        threading.Thread(target=work, daemon=True, name="sshm-keys-generate").start()
+        run_task(work, name="sshm-keys-generate", on_result=lambda result: self._generated(worker, result))
 
     def _generated(self, worker: int, result: object) -> bool:
         if worker != self._worker_id:  # cancelled: the key is dropped, nothing was written
