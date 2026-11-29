@@ -13,23 +13,36 @@ from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
+    from gi.repository import Vte  # type: ignore
 
 
 class HostKeyHost(Protocol):
     """What ``TabHostKeys`` uses of its owner (``TerminalTab``), read at call time."""
 
+    _authenticated: Any
+    _check_host_key_prompt: Any
+    _child_pid: Any
+    _hide_host_key_bar: Any
+    _host: Any
     _host_key_bar: Any
     _host_key_buttons: Any
     _host_key_change: Any
     _host_key_check_id: Any
     _host_key_icon: Any
     _host_key_label: Any
+    _host_key_names: Any
     _host_key_prompt: Any
+    _log: Any
     _on_host_key_response: Any
     _request_close_ended: Any
     _request_reconnect: Any
+    _show_host_key_bar: Any
+    _terminal: Any
+    _terminal_tail: Any
+    get_toplevel: Any
     pack_start: Any
     reconnect: Any
+    remove_host_key: Any
 
 
 class TabHostKeys(Component):
@@ -100,3 +113,70 @@ class TabHostKeys(Component):
             self._g.GLib.source_remove(self._tab._host_key_check_id)
             self._tab._host_key_check_id = 0
         self._tab._host_key_bar.hide()
+
+    def _host_key_names(self, ssh_host: str = "") -> list:
+        hostname, port, _user = self._g.host_connection_params(self._tab._host)
+        extra = [self._g.split_host(ssh_host)] if ssh_host else []
+        return self._g.changed_key_names(hostname, port, extra)
+
+    def _check_host_key_changed(self, term: Vte.Terminal) -> bool:
+        """At exit, before authentication: ssh's "REMOTE HOST IDENTIFICATION HAS CHANGED" block."""
+
+        detector = self._g.HostKeyOutputDetector()
+        detector.feed(self._tab._terminal_tail(term, self._g.HostKeyOutputDetector.LIMIT))
+        found = detector.changed(exited=True)
+        if found is None:
+            return False
+        self._tab._host_key_prompt = None
+        self._tab._host_key_change = self._g.ChangedKey(
+            host_label=self._tab._host.alias, names=self._tab._host_key_names(found.host), new_fingerprint=found.new_fingerprint,
+            key_type=found.key_type, known_hosts_path=found.known_hosts_path, line_no=found.line_no)
+        self._tab._show_host_key_bar("changed", "<b>{}</b>".format(self._g.GLib.markup_escape_text(self._g.risk_text())))
+        self._tab._log(self._g._("{alias}: the server's host key has changed; the connection was refused.").format(
+            alias=self._tab._host.alias), self._g.Level.ERROR)
+        return True
+
+    def _on_host_key_output(self, *_args) -> None:
+        if self._tab._authenticated or self._tab._child_pid is None or self._tab._host_key_check_id:
+            return
+        self._tab._host_key_check_id = self._g.GLib.timeout_add(150, self._tab._check_host_key_prompt)
+
+    def _check_host_key_prompt(self) -> bool:
+        """While ssh waits at "Are you sure you want to continue connecting": show the fingerprint."""
+
+        self._tab._host_key_check_id = 0
+        if self._tab._authenticated or self._tab._child_pid is None:
+            return self._g.GLib.SOURCE_REMOVE
+        detector = self._g.HostKeyOutputDetector()
+        detector.feed(self._tab._terminal_tail(self._tab._terminal, self._g.HostKeyOutputDetector.LIMIT))
+        prompt = detector.unknown()
+        if prompt is None:
+            if self._tab._host_key_prompt is not None:  # answered: the question is gone
+                self._tab._hide_host_key_bar()
+            return self._g.GLib.SOURCE_REMOVE
+        if prompt != self._tab._host_key_prompt:
+            self._tab._host_key_prompt = prompt
+            text = self._g._("{host} is not known yet. Compare its {type} fingerprint with the one you expect, then answer "
+                     "ssh in the terminal:").format(host=self._g.GLib.markup_escape_text(self._tab._host.alias),
+                                                    type=self._g.GLib.markup_escape_text(prompt.key_type))
+            self._tab._show_host_key_bar("unknown", f"{text}\n<tt>{self._g.GLib.markup_escape_text(prompt.fingerprint)}</tt>")
+        return self._g.GLib.SOURCE_REMOVE
+
+    def _on_host_key_response(self, _bar: Gtk.InfoBar, response: int) -> None:
+        change = self._tab._host_key_change
+        window = self._tab.get_toplevel() if isinstance(self._tab.get_toplevel(), self._g.Gtk.Window) else None
+        if response == self._g._RESPONSE_HOST_KEY_DISMISS:
+            self._tab._hide_host_key_bar()
+        elif response == self._g._RESPONSE_HOST_KEY_REVIEW:
+            self._tab._hide_host_key_bar()
+            self._tab.reconnect()  # the pre-flight reads the key again and asks
+        elif response == self._g._RESPONSE_HOST_KEY_COPY and self._tab._host_key_prompt is not None:
+            self._g.Gtk.Clipboard.get(self._g.Gdk.SELECTION_CLIPBOARD).set_text(self._tab._host_key_prompt.fingerprint, -1)
+        elif response == self._g._RESPONSE_HOST_KEY_DETAILS and change is not None:
+            dialogs = getattr(window, "app_dialogs", None)
+            self._g.show_details(window, change, open_manager=(lambda: dialogs.open_known_hosts(self._tab._host))
+                         if dialogs is not None else None)
+        elif response == self._g._RESPONSE_HOST_KEY_REMOVE and change is not None:
+            if self._tab.remove_host_key(window, change):
+                self._tab._hide_host_key_bar()
+                self._tab.reconnect()  # ssh asks again in the terminal; that answer is the user's

@@ -51,7 +51,7 @@ from ophion.secure_store import SecureStore, SecureStoreError
 from ophion.text_utils import strip_ansi
 from ophion import host_key_preflight  # noqa: E402
 from ophion.host_key_output import HostKeyOutputDetector, UnknownHostKeyPrompt, split_host  # noqa: E402, F401 (components read it as self._g)
-from ophion.gtkui.dialogs.host_key import ChangedKey, changed_key_names, remove_old_key, risk_text, show_details  # noqa: E402
+from ophion.gtkui.dialogs.host_key import ChangedKey, changed_key_names, remove_old_key, risk_text, show_details  # noqa: E402, F401 (components read it as self._g)
 from ophion.remote_stats import (  # noqa: E402,F401  (moved; kept importable from here)
     _REMOTE_STATS_SCRIPT, build_remote_stats_command, parse_remote_stats_output,
     HOST_KEY_CHANGED_TEXT, STATS_HOST_KEY_CHANGED, STATS_HOST_KEY_UNKNOWN, stats_failure,
@@ -976,71 +976,19 @@ class TerminalTab(SessionPage):
         return _hostkeys_of(self)._hide_host_key_bar()
 
     def _host_key_names(self, ssh_host: str = "") -> list:
-        hostname, port, _user = host_connection_params(self._host)
-        extra = [split_host(ssh_host)] if ssh_host else []
-        return changed_key_names(hostname, port, extra)
+        return _hostkeys_of(self)._host_key_names(ssh_host)
 
     def _check_host_key_changed(self, term: Vte.Terminal) -> bool:
-        """At exit, before authentication: ssh's "REMOTE HOST IDENTIFICATION HAS CHANGED" block."""
-
-        detector = HostKeyOutputDetector()
-        detector.feed(self._terminal_tail(term, HostKeyOutputDetector.LIMIT))
-        found = detector.changed(exited=True)
-        if found is None:
-            return False
-        self._host_key_prompt = None
-        self._host_key_change = ChangedKey(
-            host_label=self._host.alias, names=self._host_key_names(found.host), new_fingerprint=found.new_fingerprint,
-            key_type=found.key_type, known_hosts_path=found.known_hosts_path, line_no=found.line_no)
-        self._show_host_key_bar("changed", "<b>{}</b>".format(GLib.markup_escape_text(risk_text())))
-        self._log(_("{alias}: the server's host key has changed; the connection was refused.").format(
-            alias=self._host.alias), Level.ERROR)
-        return True
+        return _hostkeys_of(self)._check_host_key_changed(term)
 
     def _on_host_key_output(self, *_args) -> None:
-        if self._authenticated or self._child_pid is None or self._host_key_check_id:
-            return
-        self._host_key_check_id = GLib.timeout_add(150, self._check_host_key_prompt)
+        return _hostkeys_of(self)._on_host_key_output(*_args)
 
     def _check_host_key_prompt(self) -> bool:
-        """While ssh waits at "Are you sure you want to continue connecting": show the fingerprint."""
-
-        self._host_key_check_id = 0
-        if self._authenticated or self._child_pid is None:
-            return GLib.SOURCE_REMOVE
-        detector = HostKeyOutputDetector()
-        detector.feed(self._terminal_tail(self._terminal, HostKeyOutputDetector.LIMIT))
-        prompt = detector.unknown()
-        if prompt is None:
-            if self._host_key_prompt is not None:  # answered: the question is gone
-                self._hide_host_key_bar()
-            return GLib.SOURCE_REMOVE
-        if prompt != self._host_key_prompt:
-            self._host_key_prompt = prompt
-            text = _("{host} is not known yet. Compare its {type} fingerprint with the one you expect, then answer "
-                     "ssh in the terminal:").format(host=GLib.markup_escape_text(self._host.alias),
-                                                    type=GLib.markup_escape_text(prompt.key_type))
-            self._show_host_key_bar("unknown", f"{text}\n<tt>{GLib.markup_escape_text(prompt.fingerprint)}</tt>")
-        return GLib.SOURCE_REMOVE
+        return _hostkeys_of(self)._check_host_key_prompt()
 
     def _on_host_key_response(self, _bar: Gtk.InfoBar, response: int) -> None:
-        change = self._host_key_change
-        window = self.get_toplevel() if isinstance(self.get_toplevel(), Gtk.Window) else None
-        if response == _RESPONSE_HOST_KEY_DISMISS:
-            self._hide_host_key_bar()
-        elif response == _RESPONSE_HOST_KEY_REVIEW:
-            self._hide_host_key_bar()
-            self.reconnect()  # the pre-flight reads the key again and asks
-        elif response == _RESPONSE_HOST_KEY_COPY and self._host_key_prompt is not None:
-            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(self._host_key_prompt.fingerprint, -1)
-        elif response == _RESPONSE_HOST_KEY_DETAILS and change is not None:
-            dialogs = getattr(window, "app_dialogs", None)
-            show_details(window, change, open_manager=(lambda: dialogs.open_known_hosts(self._host))
-                         if dialogs is not None else None)
-        elif response == _RESPONSE_HOST_KEY_REMOVE and change is not None:
-            if self.remove_host_key(window, change):
-                self._hide_host_key_bar()
-                self.reconnect()  # ssh asks again in the terminal; that answer is the user's
+        return _hostkeys_of(self)._on_host_key_response(_bar, response)
 
     # ------------------------------------------------- key passphrase prompt
     passphrase_provider: Optional[Callable[[str], Optional[str]]] = None  # key path -> the saved passphrase

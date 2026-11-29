@@ -27,3 +27,6 @@ ophion.gtk_terminal:TerminalTab._host_key_bar  # phase 3 (3.5a): assigned only i
 ophion.gtk_terminal:TerminalTab._host_key_buttons  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_buttons in gtkui/terminal/): the same attribute of the same object
 ophion.gtk_terminal:TerminalTab._host_key_icon  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_icon in gtkui/terminal/): the same attribute of the same object
 ophion.gtk_terminal:TerminalTab._host_key_label  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_label in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_change  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_change in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_check_id  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_check_id in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_prompt  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_prompt in gtkui/terminal/): the same attribute of the same object
