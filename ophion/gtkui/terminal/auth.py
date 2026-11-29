@@ -10,7 +10,7 @@ See the package docstring for how moved code reads its owner (``self._tab``) and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional, Protocol, Tuple
+from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
 
 from . import Component
 
@@ -41,6 +41,7 @@ class AuthHost(Protocol):
     _log: Any
     _observe_terminal_input: Any
     _on_password_answer: Any
+    _on_preflight: Any
     _parent_window: Any
     _password_change_source_id: Any
     _password_change_terminal: Any
@@ -54,6 +55,7 @@ class AuthHost(Protocol):
     _pending_detected_password_change: Any
     _persist_detected_password_change: Any
     _poll_password_change_output: Any
+    _preflight_generation: Any
     _prompt_retry_after_failure: Any
     _rejected_phrase: Any
     _resolution: Any
@@ -65,11 +67,15 @@ class AuthHost(Protocol):
     _session_password: Any
     _set_status: Any
     _spawn: Any
+    _ssh_arguments: Any
     _stage_detected_password_change: Any
+    _start_child: Any
     _stop_auth_sources: Any
     _terminal: Any
     _terminal_tail: Any
     _terminate_current_child: Any
+    confirm_host_key: Any
+    emit: Any
     get_toplevel: Any
 
 
@@ -346,3 +352,71 @@ class TabAuth(Component):
             self._tab._log(self._g._("Saved updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.SUCCESS)
         else:
             self._tab._log(self._g._("Could not save updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.WARNING)
+
+    def _begin_connect(self) -> None:
+        """A user-initiated connect / reconnect: fresh attempt budget."""
+
+        self._tab._flow.begin_connect()
+        self._tab._close_password_dialog()  # a reconnect replaces an open retry prompt
+        if self._tab._retry_timeout_id:
+            self._g.GLib.source_remove(self._tab._retry_timeout_id)
+            self._tab._retry_timeout_id = 0
+        self._tab._spawn()
+
+    def confirm_host_key(self, alias: str, key_type: str, fingerprint: str) -> bool:
+        """The first-connection trust dialog; ``True`` = trust the key and connect."""
+
+        from ophion.gtkui.dialogs.trust import trust_host_key
+
+        return trust_host_key(self._tab._parent_window(), alias, key_type, fingerprint)
+
+    def _preflight_then_start(self, argv: List[str], envv: List[str]) -> None:
+        """sshpass cannot answer ssh's "Are you sure…" (it exits 6): check the key first, off the main thread."""
+
+        self._tab._preflight_generation += 1
+        generation = self._tab._preflight_generation
+        self._tab._terminal.reset(True, True)
+        self._tab._set_status("Connecting…", False)
+        ssh_argv = self._tab._ssh_arguments()
+
+        def work() -> None:
+            try:
+                result = self._g.host_key_preflight.check(ssh_argv)
+            except Exception as exc:  # never block a connect on the check itself: ssh still verifies the key
+                self._g.LOGGER.warning("host-key pre-flight failed: %s", type(exc).__name__)
+                result = self._g.host_key_preflight.Preflight(self._g.host_key_preflight.SKIP)
+            self._g.GLib.idle_add(self._tab._on_preflight, generation, result, argv, envv)
+
+        self._g.threading.Thread(target=work, name="host-key-preflight", daemon=True).start()
+
+    def _on_preflight(self, generation: int, result, argv: List[str], envv: List[str]) -> bool:
+        if generation != self._tab._preflight_generation or self._tab._destroyed:
+            return self._g.GLib.SOURCE_REMOVE  # reconnected or closed meanwhile
+        alias = self._tab._host.alias
+        if result.state == self._g.host_key_preflight.UNREADABLE:
+            self._tab._log(self._g._("Could not read the server's key for {alias} ({error}); nothing was sent.").format(
+                alias=alias, error=result.error), self._g.Level.ERROR)
+            self._tab._set_status("Connection failed", False)
+            self._tab.emit("session-closed", alias, False)
+            return self._g.GLib.SOURCE_REMOVE
+        if result.state == self._g.host_key_preflight.UNKNOWN:
+            if not self._tab.confirm_host_key(alias, result.key_type, result.fingerprint):
+                self._tab._log(self._g._("Connection to {alias} cancelled; its host key was not trusted.").format(alias=alias),
+                          self._g.Level.INFO)
+                self._tab._set_status("Connection cancelled", False)
+                self._tab.emit("session-closed", alias, False)
+                return self._g.GLib.SOURCE_REMOVE
+            if generation != self._tab._preflight_generation or self._tab._destroyed:
+                return self._g.GLib.SOURCE_REMOVE
+            try:
+                path = self._g.host_key_preflight.trust(result)
+            except Exception as exc:  # the key file could not be written: do not connect as if it were
+                self._tab._log(self._g._("Could not save the host key for {alias}: {error}").format(alias=alias, error=exc),
+                          self._g.Level.ERROR)
+                self._tab._set_status("Connection failed", False)
+                self._tab.emit("session-closed", alias, False)
+                return self._g.GLib.SOURCE_REMOVE
+            self._tab._log(self._g._("Trusted the {type} host key of {alias} ({file}).").format(
+                type=result.key_type, alias=alias, file=path), self._g.Level.SUCCESS)
+        self._tab._start_child(argv, envv)
+        return self._g.GLib.SOURCE_REMOVE

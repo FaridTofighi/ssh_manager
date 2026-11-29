@@ -49,7 +49,7 @@ from ophion.host_utils import host_connection_params, host_option
 from ophion.ssh_command import build_ssh_command  # noqa: F401 (components read it as self._g)
 from ophion.secure_store import SecureStore, SecureStoreError
 from ophion.text_utils import strip_ansi
-from ophion import host_key_preflight  # noqa: E402
+from ophion import host_key_preflight  # noqa: E402, F401 (components read it as self._g)
 from ophion.host_key_output import HostKeyOutputDetector, UnknownHostKeyPrompt, split_host  # noqa: E402, F401 (components read it as self._g)
 from ophion.gtkui.dialogs.host_key import ChangedKey, changed_key_names, remove_old_key, risk_text, show_details  # noqa: E402, F401 (components read it as self._g)
 from ophion.remote_stats import (  # noqa: E402,F401  (moved; kept importable from here)
@@ -1126,14 +1126,7 @@ class TerminalTab(SessionPage):
         return _auth_of(self)._persist_detected_password_change(password)
 
     def _begin_connect(self) -> None:
-        """A user-initiated connect / reconnect: fresh attempt budget."""
-
-        self._flow.begin_connect()
-        self._close_password_dialog()  # a reconnect replaces an open retry prompt
-        if self._retry_timeout_id:
-            GLib.source_remove(self._retry_timeout_id)
-            self._retry_timeout_id = 0
-        self._spawn()
+        return _auth_of(self)._begin_connect()
 
     def _spawn(self, override_password: Optional[str] = None, *, password_origin: str = "prompt") -> None:
         return _spawn_of(self)._spawn(override_password, password_origin=password_origin)
@@ -1143,62 +1136,13 @@ class TerminalTab(SessionPage):
     _destroyed = False
 
     def confirm_host_key(self, alias: str, key_type: str, fingerprint: str) -> bool:
-        """The first-connection trust dialog; ``True`` = trust the key and connect."""
-
-        from ophion.gtkui.dialogs.trust import trust_host_key
-
-        return trust_host_key(self._parent_window(), alias, key_type, fingerprint)
+        return _auth_of(self).confirm_host_key(alias, key_type, fingerprint)
 
     def _preflight_then_start(self, argv: List[str], envv: List[str]) -> None:
-        """sshpass cannot answer ssh's "Are you sure…" (it exits 6): check the key first, off the main thread."""
-
-        self._preflight_generation += 1
-        generation = self._preflight_generation
-        self._terminal.reset(True, True)
-        self._set_status("Connecting…", False)
-        ssh_argv = self._ssh_arguments()
-
-        def work() -> None:
-            try:
-                result = host_key_preflight.check(ssh_argv)
-            except Exception as exc:  # never block a connect on the check itself: ssh still verifies the key
-                LOGGER.warning("host-key pre-flight failed: %s", type(exc).__name__)
-                result = host_key_preflight.Preflight(host_key_preflight.SKIP)
-            GLib.idle_add(self._on_preflight, generation, result, argv, envv)
-
-        threading.Thread(target=work, name="host-key-preflight", daemon=True).start()
+        return _auth_of(self)._preflight_then_start(argv, envv)
 
     def _on_preflight(self, generation: int, result, argv: List[str], envv: List[str]) -> bool:
-        if generation != self._preflight_generation or self._destroyed:
-            return GLib.SOURCE_REMOVE  # reconnected or closed meanwhile
-        alias = self._host.alias
-        if result.state == host_key_preflight.UNREADABLE:
-            self._log(_("Could not read the server's key for {alias} ({error}); nothing was sent.").format(
-                alias=alias, error=result.error), Level.ERROR)
-            self._set_status("Connection failed", False)
-            self.emit("session-closed", alias, False)
-            return GLib.SOURCE_REMOVE
-        if result.state == host_key_preflight.UNKNOWN:
-            if not self.confirm_host_key(alias, result.key_type, result.fingerprint):
-                self._log(_("Connection to {alias} cancelled; its host key was not trusted.").format(alias=alias),
-                          Level.INFO)
-                self._set_status("Connection cancelled", False)
-                self.emit("session-closed", alias, False)
-                return GLib.SOURCE_REMOVE
-            if generation != self._preflight_generation or self._destroyed:
-                return GLib.SOURCE_REMOVE
-            try:
-                path = host_key_preflight.trust(result)
-            except Exception as exc:  # the key file could not be written: do not connect as if it were
-                self._log(_("Could not save the host key for {alias}: {error}").format(alias=alias, error=exc),
-                          Level.ERROR)
-                self._set_status("Connection failed", False)
-                self.emit("session-closed", alias, False)
-                return GLib.SOURCE_REMOVE
-            self._log(_("Trusted the {type} host key of {alias} ({file}).").format(
-                type=result.key_type, alias=alias, file=path), Level.SUCCESS)
-        self._start_child(argv, envv)
-        return GLib.SOURCE_REMOVE
+        return _auth_of(self)._on_preflight(generation, result, argv, envv)
 
     def _resolve_password(self) -> PasswordResolution:
         if self._password_provider is not None:
