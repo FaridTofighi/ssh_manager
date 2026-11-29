@@ -1756,55 +1756,13 @@ class TerminalTab(SessionPage):
 
     # --- BEGIN: PARAMIKO_VTE_ATTACH ---
     def attach_session(self, session) -> None:
-        try:
-            if self._bridge:
-                self._bridge.stop()
-            self._session_client = session
-            self._bridge = VTEBridge(
-                self._terminal,
-                session,
-                LOGGER,
-                on_remote_closed=self._on_paramiko_remote_closed,
-            )
-            self._bridge.start()
-            self._set_status("Connected", True)
-            self._start_stats_updates()
-            self.focus_terminal()
-        except Exception as exc:
-            self._log(_("Failed to attach terminal session."), Level.ERROR)
-            LOGGER.warning("attach_session failed: %s", exc)
-            if self._bridge:
-                try:
-                    self._bridge.stop()
-                except Exception:
-                    pass
-                self._bridge = None
-            if self._session_client:
-                try:
-                    self._session_client.close()
-                except Exception:
-                    pass
-                self._session_client = None
+        return _spawn_of(self).attach_session(session)
 
     def _stop_paramiko_bridge(self) -> None:
-        if self._bridge:
-            try:
-                self._bridge.stop()
-            except Exception:
-                pass
-            self._bridge = None
-        if self._session_client:
-            try:
-                self._session_client.close()
-            except Exception:
-                pass
-            self._session_client = None
+        return _spawn_of(self)._stop_paramiko_bridge()
 
     def _on_paramiko_remote_closed(self) -> None:
-        self._stop_paramiko_bridge()
-        self._set_status("Disconnected", False)
-        self._log(_("{alias}: Session ended.").format(alias=self._host.alias), Level.INFO)
-        self.emit("session-closed", self._host.alias, True)
+        return _spawn_of(self)._on_paramiko_remote_closed()
     # --- END: PARAMIKO_VTE_ATTACH ---
 
     def _on_child_exited(self, _term: Vte.Terminal, status: int) -> None:

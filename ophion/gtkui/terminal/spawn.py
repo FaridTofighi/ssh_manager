@@ -23,11 +23,13 @@ class SpawnHost(Protocol):
 
     _attempt_password: Any
     _auth_method: Any
+    _bridge: Any
     _child_pid: Any
     _flow: Any
     _host: Any
     _log: Any
     _marker: Any
+    _on_paramiko_remote_closed: Any
     _password_for_attempt: Any
     _password_source: Any
     _preflight_then_start: Any
@@ -36,10 +38,13 @@ class SpawnHost(Protocol):
     _reset_attempt_state: Any
     _reveal_banner: Any
     _session_active: Any
+    _session_client: Any
     _set_status: Any
     _spawn_command: Any
     _ssh_arguments: Any
     _start_child: Any
+    _start_stats_updates: Any
+    _stop_paramiko_bridge: Any
     _terminal: Any
     _watch_authentication: Any
     emit: Any
@@ -149,3 +154,54 @@ class TabSpawn(Component):
             self._g.os.kill(self._tab._child_pid, self._g.signal.SIGTERM)
         except OSError:
             pass
+
+    def attach_session(self, session) -> None:
+        try:
+            if self._tab._bridge:
+                self._tab._bridge.stop()
+            self._tab._session_client = session
+            self._tab._bridge = self._g.VTEBridge(
+                self._tab._terminal,
+                session,
+                self._g.LOGGER,
+                on_remote_closed=self._tab._on_paramiko_remote_closed,
+            )
+            self._tab._bridge.start()
+            self._tab._set_status("Connected", True)
+            self._tab._start_stats_updates()
+            self._tab.focus_terminal()
+        except Exception as exc:
+            self._tab._log(self._g._("Failed to attach terminal session."), self._g.Level.ERROR)
+            self._g.LOGGER.warning("attach_session failed: %s", exc)
+            if self._tab._bridge:
+                try:
+                    self._tab._bridge.stop()
+                except Exception:
+                    pass
+                self._tab._bridge = None
+            if self._tab._session_client:
+                try:
+                    self._tab._session_client.close()
+                except Exception:
+                    pass
+                self._tab._session_client = None
+
+    def _stop_paramiko_bridge(self) -> None:
+        if self._tab._bridge:
+            try:
+                self._tab._bridge.stop()
+            except Exception:
+                pass
+            self._tab._bridge = None
+        if self._tab._session_client:
+            try:
+                self._tab._session_client.close()
+            except Exception:
+                pass
+            self._tab._session_client = None
+
+    def _on_paramiko_remote_closed(self) -> None:
+        self._tab._stop_paramiko_bridge()
+        self._tab._set_status("Disconnected", False)
+        self._tab._log(self._g._("{alias}: Session ended.").format(alias=self._tab._host.alias), self._g.Level.INFO)
+        self._tab.emit("session-closed", self._tab._host.alias, True)
