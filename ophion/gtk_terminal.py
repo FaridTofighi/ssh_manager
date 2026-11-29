@@ -69,13 +69,13 @@ from ophion.gtkui.constants import Icons
 from ophion.gtkui.dialogs.files import choose_save_file
 from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDialog
 from ophion.gtkui.dialogs.prompt import prompt_text
-from ophion.gtkui.i18n import _, ngettext
+from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
 from ophion.gtkui.terminal.input import TabInput
 from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.gtkui.terminal.stats import TabStats
 from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection
-from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402
+from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402, F401 (components read it as self._g)
 from ophion.gtkui.view_models import status_text
 from ophion.gtkui.theme.loader import get_theme_manager
 from ophion.gtkui.theme.tokens import ConnectionStatus, Level, Motion, Size, Space
@@ -670,52 +670,10 @@ class TerminalTab(SessionPage):
         return _input_of(self).reset_terminal(term)
 
     def show_terminal_menu(self, term: Optional[Vte.Terminal] = None, event: Optional[Gdk.Event] = None) -> None:
-        term = term or self._active_terminal()
-        if term is None:
-            return
-        menu = build_context_menu(self.terminal_menu_spec(term, event), attach_to=term)
-        popup_menu(menu, event, widget=term)
+        return _input_of(self).show_terminal_menu(term, event)
 
     def terminal_menu_spec(self, term: Vte.Terminal, event: Optional[Gdk.Event] = None) -> list[MenuSection]:
-        """The terminal's context menu; every item acts on ``term`` (the pane under the pointer)."""
-
-        del event  # no hyperlink / match handling is enabled in this app's terminals
-        has_selection = bool(term.get_has_selection())
-        try:
-            can_paste = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_is_text_available()
-        except Exception:
-            can_paste = True
-        edit = MenuSection("edit", [
-            MenuItemSpec(_("_Copy"), lambda: self.copy_clipboard(term), accel=accel_label("copy"),
-                         sensitive=has_selection),
-            MenuItemSpec(_("Copy as Plain _Text"), lambda: self.copy_as_plain_text(term),
-                         tooltip=_("The selection, else the whole session, without colours")),
-            MenuItemSpec(_("_Paste"), lambda: term.paste_clipboard(), accel=accel_label("paste"), sensitive=can_paste),
-            MenuItemSpec(_("Paste _Selection"), lambda: term.paste_primary(), accel=accel_label("paste-primary")),
-            MenuItemSpec(_("Select _All"), lambda: self.select_all_terminal(term),
-                         accel=accel_label("select-all-terminal")),
-        ])
-        terminal = MenuSection("terminal", [
-            MenuItemSpec(_("C_lear Scrollback"), lambda: self.clear_scrollback(term), accel=accel_label("clear-scrollback")),
-            MenuItemSpec(_("_Reset Terminal"), lambda: self.reset_terminal(term), accel=accel_label("reset-terminal")),
-        ])
-        zoom = MenuSection("zoom", [
-            MenuItemSpec(_("Zoom _In"), self.increase_font, accel=accel_label("font-increase")),
-            MenuItemSpec(_("Zoom _Out"), self.decrease_font, accel=accel_label("font-decrease")),
-            MenuItemSpec(_("_Normal Size"), self.reset_font, accel=accel_label("font-reset")),
-        ])
-        session = MenuSection("session", [
-            MenuItemSpec(_("Close _Split") if self.is_split else _("Split _Pane"), self.toggle_split,
-                         accel=accel_label("split-pane")),
-            MenuItemSpec(_("_Reconnect"), self.reconnect, accel=accel_label("reconnect"),
-                         visible=not self._session_active),
-            MenuItemSpec(_("Save _Transcript…"), self.save_transcript, accel=accel_label("save-transcript")),
-        ])
-        preferences = MenuSection("preferences", [
-            MenuItemSpec(_("_Preferences…"), lambda: self.on_open_preferences() if self.on_open_preferences else None,
-                         sensitive=self.on_open_preferences is not None),
-        ])
-        return [edit, terminal, zoom, session, preferences]
+        return _input_of(self).terminal_menu_spec(term, event)
 
     @property
     def host(self) -> HostEntry:
@@ -908,28 +866,7 @@ class TerminalTab(SessionPage):
         return _input_of(self).copy_clipboard(term)
 
     def copy_as_plain_text(self, term: Optional[Vte.Terminal] = None) -> int:
-        """The selection, else everything the session shows (scrollback and screen), as plain text.
-
-        No colours or other escape sequences, no trailing blanks. Returns the number of lines copied
-        (0: nothing to copy, and the clipboard keeps what it had)."""
-
-        term = term or self._active_terminal()
-        if term is None:
-            return 0
-        selected = term.get_has_selection() and hasattr(term, "get_text_selected")
-        text = (term.get_text_selected(Vte.Format.TEXT) if selected else terminal_text(term)) or ""
-        lines = [line.rstrip() for line in strip_ansi(text).splitlines()]
-        while lines and not lines[-1]:
-            lines.pop()
-        while lines and not lines[0]:
-            lines.pop(0)
-        if not lines:
-            self._log(_("Nothing to copy: the session shows no text yet."), Level.INFO)
-            return 0
-        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("\n".join(lines), -1)
-        self._log(ngettext("Copied {n} line as plain text.", "Copied {n} lines as plain text.",
-                           len(lines)).format(n=len(lines)), Level.SUCCESS)
-        return len(lines)
+        return _input_of(self).copy_as_plain_text(term)
 
     def set_appearance(self, appearance: TerminalAppearanceSettings) -> None:
         self._appearance = appearance
@@ -958,21 +895,10 @@ class TerminalTab(SessionPage):
         return bool(self._session_active)
 
     def macro_send(self, term: Vte.Terminal, data: bytes = b"", paste: Optional[str] = None) -> None:
-        """Macro playback: straight to ``term`` (no broadcast; VTE's ``commit`` is ignored meanwhile)."""
-
-        self._macro_feeding = True
-        try:
-            if paste is not None:
-                term.paste_text(paste)  # honours the program's bracketed-paste mode
-            elif data:
-                term.feed_child(data)
-        finally:
-            self._macro_feeding = False
+        return _input_of(self).macro_send(term, data, paste)
 
     def send_interrupt(self) -> None:
-        term = self._active_terminal()
-        if term:
-            term.inject_terminal_control(3)
+        return _input_of(self).send_interrupt()
 
     def focus_terminal(self) -> None:
         term = self._active_terminal()
