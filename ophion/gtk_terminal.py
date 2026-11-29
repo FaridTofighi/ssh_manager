@@ -4,7 +4,7 @@ import functools
 import logging
 import math
 import os
-import signal
+import signal  # noqa: F401 (components read it as self._g)
 import shutil
 import sys
 import subprocess  # noqa: F401 (components read it as self._g)
@@ -56,7 +56,7 @@ from ophion.remote_stats import (  # noqa: E402,F401  (moved; kept importable fr
     _REMOTE_STATS_SCRIPT, build_remote_stats_command, parse_remote_stats_output,
     HOST_KEY_CHANGED_TEXT, STATS_HOST_KEY_CHANGED, STATS_HOST_KEY_UNKNOWN, stats_failure,
 )
-from ophion.local_shell import terminal_env  # noqa: E402
+from ophion.local_shell import terminal_env  # noqa: E402, F401 (components read it as self._g)
 from ophion.persistence import write_text_atomic
 from ophion.password_change import PasswordChangeTracker
 # --- BEGIN: PARAMIKO_VTE_IMPORTS ---
@@ -1524,12 +1524,7 @@ class TerminalTab(SessionPage):
         return True
 
     def _terminate_current_child(self) -> None:
-        if not self._child_pid:
-            return
-        try:
-            os.kill(self._child_pid, signal.SIGTERM)
-        except OSError:
-            pass
+        return _spawn_of(self)._terminate_current_child()
 
     def _stage_detected_password_change(self, password: str, term: Vte.Terminal) -> None:
         self._pending_detected_password_change = password
@@ -1754,58 +1749,10 @@ class TerminalTab(SessionPage):
         return _spawn_of(self)._spawn_command(password)
 
     def _start_child(self, argv: List[str], envv: List[str]) -> None:
-        term = self._terminal
-        term.reset(True, True)
-        self._session_active = False
-        self._set_status("Connecting…", False)
-        alias = self._host.alias
-
-        def _on_spawn_finish(_term: Vte.Terminal, pid: int, error: Optional[GLib.Error], _user_data) -> None:
-            if error:
-                self._log(_("Failed to open SSH session for {alias}: {error}").format(alias=alias, error=error.message), Level.ERROR)
-                self._set_status("Connection failed", False)
-                GLib.idle_add(self.emit, "session-closed", alias, False)
-                return
-            if pid == 0:
-                self._log(_("SSH session exited immediately for {alias}").format(alias=alias), Level.WARNING)
-                self._set_status("Connection closed", False)
-                GLib.idle_add(self.emit, "session-closed", alias, False)
-                return
-            self._child_pid = pid
-            self._set_status("Connected", True)
-            self._watch_authentication()
-            self.focus_terminal()
-
-        self._reveal_banner(False)
-        self._reconnect_button.set_sensitive(False)
-        term.spawn_async(
-            Vte.PtyFlags.DEFAULT, None, argv, envv, _SSH_SPAWN_FLAGS,  # argv names "ssh" / "sshpass"
-            None, None, -1, None, _on_spawn_finish, None,
-        )
+        return _spawn_of(self)._start_child(argv, envv)
 
     def _spawn_secondary(self, term: Vte.Terminal) -> None:
-        argv = self._ssh_arguments()
-        envv = [f"{key}={value}" for key, value in terminal_env(os.environ).items()]
-        if self._profile and self._profile.env_vars:
-            for k, v in self._profile.env_vars.items():
-                envv.append(f"{k}={v}")
-        term.reset(True, True)
-        def _on_finish(t: Vte.Terminal, pid: int, error: Optional[GLib.Error], _ud) -> None:
-            if error:
-                self._log(_("Failed to open secondary session for {alias}: {error}").format(alias=self._host.alias, error=error.message), Level.ERROR)
-        term.spawn_async(
-            Vte.PtyFlags.DEFAULT,
-            None,
-            argv,
-            envv,
-            _SSH_SPAWN_FLAGS,
-            None,
-            None,
-            -1,
-            None,
-            _on_finish,
-            None,
-        )
+        return _spawn_of(self)._spawn_secondary(term)
 
     # --- BEGIN: PARAMIKO_VTE_ATTACH ---
     def attach_session(self, session) -> None:
@@ -2061,7 +2008,7 @@ class TerminalTab(SessionPage):
     def _request_close(self) -> None:
         self.emit("close-requested")
 
-    def _has_handler(self, signal: str) -> bool:
+    def _has_handler(self, signal: str) -> bool:  # noqa: F811 (the module is read by components as self._g)
         return GObject.signal_has_handler_pending(self, GObject.signal_lookup(signal, TerminalTab), 0, False)
 
     def _request_close_ended(self) -> None:
