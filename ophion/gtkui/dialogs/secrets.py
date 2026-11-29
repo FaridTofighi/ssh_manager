@@ -113,9 +113,7 @@ class UnlockDialog(BaseDialog):
                 return True
             self._failed(text)
             return False
-        import threading
-
-        from gi.repository import GLib  # type: ignore
+        from ..tasks import run_task
 
         self._busy = True
         self.primary_button.set_sensitive(False)
@@ -123,14 +121,14 @@ class UnlockDialog(BaseDialog):
         self.spinner.show()
         self.spinner.start()
 
-        def work() -> None:
+        def work() -> bool:
             try:
                 ok = bool(self._verify(text))
             except Exception:  # a damaged key file: the same message, never the details
                 ok = False
-            GLib.idle_add(self._checked, ok, text)
+            return ok
 
-        threading.Thread(target=work, name="unlock", daemon=True).start()
+        run_task(work, name="unlock", on_result=lambda ok: self._checked(ok, text))
         return False
 
     def _checked(self, ok: bool, text: str) -> bool:
