@@ -17,7 +17,6 @@ sends a credential and saves nothing.
 from __future__ import annotations
 
 import os
-import threading
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 import gi
@@ -33,6 +32,7 @@ from ...rdp.settings import (  # noqa: E402
     KEYBOARD_LAYOUTS, PRESET_TOGGLES, Gateway, RdpSettings, RemoteApp, SharedFolder,
 )
 from ..i18n import _  # noqa: E402
+from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Size, Space  # noqa: E402
 from ..widgets.forms import FormRow, FormSection, entry  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
@@ -741,7 +741,7 @@ class RdpPages:
         self.test_spinner.start()
         self.test_result.set_text(_("Connecting…"))
 
-        def work() -> None:
+        def work() -> tuple:
             try:
                 if settings.gateway.enabled:  # the server is usually only reachable through the gateway
                     result = probe_tls(settings.gateway.host, settings.gateway.port,
@@ -755,9 +755,9 @@ class RdpPages:
                 text, ok = self._describe(result), result.reachable and not result.error and not result.failure
             except Exception as exc:  # never let a worker die silently
                 text, ok = _("The test failed: {error}").format(error=type(exc).__name__), False
-            GLib.idle_add(self._show_test, ok, text)
+            return ok, text
 
-        threading.Thread(target=gc_guard.worker(work), daemon=True, name="sshm-rdp-test").start()
+        run_task(gc_guard.worker(work), name="sshm-rdp-test", on_result=lambda outcome: self._show_test(*outcome))
 
     @staticmethod
     def _describe(result: ProbeResult) -> str:
