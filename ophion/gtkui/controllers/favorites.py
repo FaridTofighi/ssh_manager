@@ -18,6 +18,7 @@ from ..favorites import FAVORITES_LIMIT, Favorites, group_key, group_path, host_
 from ..i18n import _, ngettext
 from ..theme.tokens import ConnectionStatus, Level
 from .tree_controller import SHARED_PREFIX, TreeRow, host_tooltip
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -34,7 +35,7 @@ class Target:
     host: Optional[HostEntry] = None
 
 
-class FavoritesController:
+class FavoritesController(ControllerBase):
     """Starred hosts and groups of the active inventory."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -115,7 +116,7 @@ class FavoritesController:
         if starred:
             missing = [key for key in keys if not self.lists.contains(scope, key)]
             if missing:
-                self.win._notify(ngettext(
+                self.notify(ngettext(
                     "Favorites are limited to {limit} items: {n} item was not added.",
                     "Favorites are limited to {limit} items: {n} items were not added.", len(missing),
                 ).format(limit=FAVORITES_LIMIT, n=len(missing)), Level.INFO)
@@ -124,7 +125,7 @@ class FavoritesController:
         return starred
 
     def _changed(self) -> None:
-        self.win._save_ui_state()
+        self.save_ui_state()
         self.win.tree.update_details()  # the header star
         for listener in list(self.listeners):
             listener()
@@ -138,7 +139,7 @@ class FavoritesController:
         """A folder-inventory host got a new path (renamed or moved); app-store ids need nothing."""
 
         if self._paths_are_keys and self.lists.rename(self.scope, host_key(old_path), host_key(new_path)):
-            self.win._save_ui_state()
+            self.save_ui_state()
 
     def remap_prefix(self, old_prefix: str, new_prefix: str) -> None:
         """A folder-inventory group was renamed or moved: its favorites and those below it follow."""
@@ -148,7 +149,7 @@ class FavoritesController:
         before = self.keys()
         self.lists.remap_prefix(self.scope, old_prefix, new_prefix)
         if self.keys() != before:
-            self.win._save_ui_state()
+            self.save_ui_state()
 
     def inventory_changed(self) -> None:
         """After every tree rebuild: a fresh lookup, favorites of deleted items dropped, listeners told."""
@@ -158,7 +159,7 @@ class FavoritesController:
         if self.keys() and manager.tree and not getattr(manager, "read_only", False):
             # A store opened read-only after an error, or an empty one, must not wipe the list.
             if self.lists.prune(self.scope, set(self.index())):
-                self.win._save_ui_state()
+                self.save_ui_state()
         for listener in list(self.listeners):
             listener()
 
@@ -211,12 +212,12 @@ class FavoritesController:
         section.on_activated = self.activate
         section.on_context_menu = self.show_context_menu
         section.on_toggle_favorite = lambda index: self.toggle([self._shown[index][0]])
-        section.set_expanded(self.win._ui.favorites_expanded)
+        section.set_expanded(self.ui.favorites_expanded)
 
     def _on_expanded(self, expanded: bool) -> None:
-        if self.win._ui.favorites_expanded != expanded:
-            self.win._ui.favorites_expanded = expanded
-            self.win._save_ui_state()
+        if self.ui.favorites_expanded != expanded:
+            self.ui.favorites_expanded = expanded
+            self.save_ui_state()
 
     def refresh_section(self) -> None:
         """Rows again (O(favorites)); none while a search or filter is active: the tree shows the results."""
