@@ -35,3 +35,47 @@ No patched target lies in moved code: phase 2 moved no symbol, it rewired how 12
 (`ophion.tasks` / `ophion.gtkui.tasks`). `tests/refactor/test_task_sites.py` patches the slow call inside each
 worker and the callbacks at class level; it passed on the unchanged code (three runs) and after every migration
 commit, so it intercepts the real code in both versions.
+
+## Phase 3
+
+Every method that tests patch or replace and whose body moved to a `gtkui/terminal/` component (28,
+`docs/refactor/terminal-inventory.md`, **Patched**). It stays on its class as a delegator, and moved code calls it
+through the tab (`self._tab.<name>`), so a patch of the class, an instance or `ophion.gtk_terminal.<name>` still
+intercepts. The mutation is `raise RuntimeError("mutation check")` as the first statement of the moved
+implementation, and a test must fail (`tools`-style scripts, run on a `git archive` copy, never on the repo).
+
+The test files that name the method ran first. Where those only stub the method, the check was rerun with the
+tests that reach it indirectly: the split-pane tests for `_close_duplicate_pane`, and the whole suite with `-x`
+for seven auth methods. Every check found a failing test; **none passes vacuously**.
+
+`host_key_banner` (a property) stays on the class and was not moved.
+
+| Method | Component | Tests run | Result |
+|---|---|---|---|
+| `set_stats_visible` | stats | 2 file(s) | a test fails: 1 failed, 3 passed in 0.40s |
+| `_start_stats_updates` | stats | 1 file(s) | a test fails: 1 failed, 13 passed in 0.48s |
+| `_stop_stats_updates` | stats | 1 file(s) | a test fails: 1 failed in 0.31s |
+| `_fetch_stats_thread` | stats | 2 file(s) | a test fails: 1 failed, 1 passed in 0.28s |
+| `_fetch_stats_via_paramiko` | stats | 2 file(s) | a test fails: 1 failed, 8 passed in 0.29s |
+| `_stored_stats_password` | stats | 3 file(s) | a test fails: 1 failed, 18 passed in 0.58s |
+| `_fetch_stats_via_ssh_command` | stats | 2 file(s) | a test fails: 1 failed, 6 passed in 1.11s |
+| `_show_stats_once` | stats | 1 file(s) | a test fails: 1 failed, 4 passed in 0.29s |
+| `_spawn` | spawn | 13 file(s) | a test fails: 1 failed, 1 passed in 0.62s |
+| `_start_child` | spawn | 6 file(s) | a test fails: 1 failed, 1 passed in 0.42s |
+| `_spawn_secondary` | spawn | 7 file(s) | a test fails: 1 failed, 3 passed, 1 warning in 0.99s |
+| `_stop_paramiko_bridge` | spawn | 1 file(s) | a test fails: 1 failed in 0.33s |
+| `_close_duplicate_pane` | spawn | 1 file(s) naming it (it only stubs it) + the 6 split-pane test files | a test fails: 2 failed, 54 passed (`test_gtkui_panes` … `test_close_pane_gives_space_back_and_keeps_contents`) |
+| `paste_clipboard` | input | 4 file(s) | a test fails: 1 failed in 0.33s |
+| `feed_input` | broadcast | 2 file(s) | a test fails: 1 failed, 1 passed in 0.38s |
+| `_show_host_key_bar` | hostkeys | 1 file(s) | a test fails: 1 failed, 1 passed in 0.61s |
+| `_begin_connect` | auth | 6 file(s) | a test fails: 1 failed, 13 passed in 0.66s |
+| `confirm_host_key` | auth | 2 file(s) | a test fails: 1 failed, 8 passed in 0.48s |
+| `set_tile_mode` | tiles | 7 file(s) | a test fails: 1 failed, 15 passed in 0.71s |
+| `_sync_toolbar` | toolbar | 3 file(s) | a test fails: 1 failed, 13 passed in 0.52s |
+| `_credential_components` | auth | whole suite (`-x`) | a test fails: tests/test_gtkui_workspace.py::SpawnPathTests::test_spawn_without_sshpass_runs_plain_ssh |
+| `_parent_window` | auth | whole suite (`-x`) | a test fails: tests/refactor/test_auth_golden.py::SessionExitTests::test_exit_matrix |
+| `_ask_password` | auth | whole suite (`-x`) | a test fails: tests/refactor/test_auth_golden.py::SessionExitTests::test_exit_matrix |
+| `_preflight_then_start` | auth | whole suite (`-x`) | a test fails: tests/test_hostkey_unknown_password_hosts.py::PasswordSessionTests::test_a_changed_key_is_refused_without_a_trust_offer |
+| `_password_for_attempt` | auth | whole suite (`-x`) | a test fails: tests/refactor/test_auth_golden.py::SessionExitTests::test_exit_matrix |
+| `_on_authenticated` | auth | whole suite (`-x`) | a test fails: tests/test_auth_flow.py::TerminalAuthTests::test_no_password_in_logs |
+| `_offer_save` | auth | whole suite (`-x`) | a test fails: tests/test_auth_flow.py::TerminalAuthTests::test_no_password_in_logs |

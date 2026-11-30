@@ -474,3 +474,21 @@ characterization test in `tests/refactor/test_terminal_components_characterizati
 
 The other untested methods stay on the classes (`other`). `tests/refactor/coverage_phase3_before.json` is the
 coverage run this table was made from; the phase report compares it with a run after the split.
+
+## After the split (phase 3)
+
+Per component: the methods that moved (properties stay on the class), their size on the class before Phase 3 and in the component (identical: the text moved verbatim), and line coverage of those methods in a full-suite run before (`tests/refactor/coverage_phase3_before.json`) and after (the same run on `refactor-phase-3-done`). Coverage after is higher where the 3.0 characterization tests added coverage.
+
+| Owner | Component | Class | Methods moved | Their lines on the owner before | Their lines in the component | Component class lines | Coverage before (run / lines) | Coverage after |
+|---|---|---|---|---|---|---|---|---|
+| TerminalTab | stats | `TabStats` | 13 | 198 | 198 | 213 | 136 / 177 (77 %) | 153 / 177 (86 %) |
+| TerminalTab | spawn | `TabSpawn` | 13 | 219 | 219 | 234 | 142 / 209 (68 %) | 170 / 209 (81 %) |
+| TerminalTab | input | `TabInput` | 19 (stayed: _pointer_window) | 187 | 187 | 208 | 135 / 161 (84 %) | 147 / 161 (91 %) |
+| TerminalTab | broadcast | `TabBroadcast` | 8 | 56 | 56 | 66 | 44 / 47 (94 %) | 44 / 47 (94 %) |
+| TerminalTab | hostkeys | `TabHostKeys` | 15 (stayed: host_key_banner) | 157 | 157 | 174 | 132 / 141 (94 %) | 132 / 141 (94 %) |
+| TerminalTab | auth | `TabAuth` | 43 | 532 | 532 | 577 | 352 / 478 (74 %) | 400 / 478 (84 %) |
+| TerminalNotebook | broadcast | `NotebookBroadcast` | 14 (stayed: broadcast_active) | 107 | 107 | 123 | 87 / 88 (99 %) | 87 / 88 (99 %) |
+| TerminalNotebook | tiles | `NotebookTiles` | 11 (stayed: tile_mode) | 136 | 136 | 149 | 104 / 108 (96 %) | 104 / 108 (96 %) |
+| TerminalNotebook | labels | `NotebookLabels` | 8 (stayed: label_mode) | 63 | 63 | 73 | 43 / 56 (77 %) | 46 / 56 (82 %) |
+| TerminalNotebook | toolbar | `NotebookToolbar` | 17 (stayed: toolbar_in_strip) | 171 | 171 | 190 | 144 / 154 (94 %) | 152 / 154 (99 %) |
+| TerminalNotebook | pages | `NotebookPages` | 13 | 213 | 213 | 228 | 168 / 192 (88 %) | 168 / 192 (88 %) |
