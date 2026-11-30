@@ -15,3 +15,5 @@ ophion.gtkui.dialogs.settings_layout.SettingsPageLayout 96  # environments featu
 ophion.gtkui.controllers.actions.WindowActions 148  # environments feature: set_group_environment (the folder menu item; logic in environment_actions.py)
 ophion.gtkui.controllers.host_actions.HostActions 466  # environments feature: the bulk dialog's environment (one call into environment_actions.write)
 ophion.gtkui.dialogs.bulk_tag.BulkTagDialog 44  # environments feature: "Set environment" check and drop-down
+ophion.gtkui.controllers.tree.TreeController 573  # environments feature: _environment_key (registry lookup for the environment: filter) and passing it
+ophion.gtkui.controllers.tree_controller.TreeCallbacks 10  # environments feature: environment lookup field

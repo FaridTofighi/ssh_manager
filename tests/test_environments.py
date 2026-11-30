@@ -194,3 +194,42 @@ class EditingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FilterTests(unittest.TestCase):
+    """``environment:`` resolves both sides through the registry; quoted values; other keys unchanged."""
+
+    def test_parse_quotes(self) -> None:
+        from ophion.gtkui.controllers.tree_controller import parse_filter
+
+        self.assertEqual(parse_filter('environment:"Disaster Recovery" AND tag:web'),
+                         ([("environment", "disaster recovery"), ("tag", "web")], ""))
+        self.assertEqual(parse_filter('environment:"R AND D"'), ([("environment", "r and d")], ""))
+        self.assertEqual(parse_filter("environment:Disaster Recovery"), ([("environment", "disaster recovery")], ""))
+        self.assertEqual(parse_filter("tag:Prod AND owner:alice"), ([("tag", "prod"), ("owner", "alice")], ""))
+
+    def test_names_and_aliases(self) -> None:
+        from ophion.config import HostEntry
+        from ophion.gtkui.controllers.tree_controller import filter_host
+
+        registry = EnvironmentRegistry()
+
+        def key(value):
+            env = registry.resolve(value)
+            return env.name.casefold() if env else ""
+
+        stored_alias = HostEntry("a", metadata={"environment": "prod"})
+        stored_name = HostEntry("b", metadata={"environment": "Production"})
+        unlisted = HostEntry("c", metadata={"environment": "Lab"})
+        none = HostEntry("d")
+        for host in (stored_alias, stored_name):
+            for query in ("prod", "production", "live"):
+                with self.subTest(host=host.alias, query=query):
+                    self.assertTrue(filter_host(host, [("environment", query)], environment=key))
+        self.assertFalse(filter_host(stored_alias, [("environment", "staging")], environment=key))
+        self.assertTrue(filter_host(unlisted, [("environment", "lab")], environment=key))
+        self.assertFalse(filter_host(unlisted, [("environment", "prod")], environment=key))
+        self.assertFalse(filter_host(none, [("environment", "lab")], environment=key))
+        # without a registry: exact lower-case equality, as before
+        self.assertFalse(filter_host(stored_alias, [("environment", "production")]))
+        self.assertTrue(filter_host(stored_alias, [("environment", "prod")]))

@@ -86,3 +86,13 @@ class EnvironmentsSettingsStoreTests(EnvironmentsSettingsTests):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(display_available(), "needs a display")
+class EnvironmentFilterWindowTests(unittest.TestCase):
+    def test_the_tree_filter_resolves_through_the_window_registry(self) -> None:
+        sandbox = WindowSandbox()
+        self.addCleanup(sandbox.close)
+        tree = sandbox.window.tree
+        self.assertEqual(tree._environment_key("live"), "production")
+        self.assertEqual(tree._environment_key("Lab"), "")

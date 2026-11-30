@@ -20,6 +20,7 @@ Two deliberate improvements over the old tree:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -37,13 +38,16 @@ Inventory = Dict[str, Dict[str, GroupConfig]]
 
 
 # ------------------------------------------------------------------- filter
+_AND_OUTSIDE_QUOTES = re.compile(r'AND(?=(?:[^"]*"[^"]*")*[^"]*$)')  # "AND" as before, except inside quotes
+
+
 def parse_filter(text: str) -> Tuple[Optional[FilterTerms], str]:
     """Parse ``key:value AND key:value``. Returns ``(terms, error)``."""
 
     terms: FilterTerms = []
     if not text.strip():
         return terms, ""
-    for chunk in (part.strip() for part in text.split("AND")):
+    for chunk in (part.strip() for part in _AND_OUTSIDE_QUOTES.split(text)):
         if not chunk:
             continue
         if ":" not in chunk:
@@ -51,6 +55,8 @@ def parse_filter(text: str) -> Tuple[Optional[FilterTerms], str]:
         key, value = chunk.split(":", 1)
         key = key.strip().lower()
         value = value.strip().lower()
+        if len(value) >= 2 and value[0] == value[-1] == '"':  # environment:"Disaster Recovery"
+            value = value[1:-1].strip()
         if not key or not value:
             return None, _("Invalid term “{term}”.").format(term=chunk)
         terms.append((key, value))
@@ -65,8 +71,12 @@ FAVORITE_VALUES = {"favorite", "favourite", "fav"}
 
 
 def filter_host(host: HostEntry, terms: Sequence[Tuple[str, str]],
-                favorite: Optional[Callable[[HostEntry], bool]] = None) -> bool:
-    """True when ``host`` satisfies every filter term (``is:favorite`` asks ``favorite``)."""
+                favorite: Optional[Callable[[HostEntry], bool]] = None,
+                environment: Optional[Callable[[str], str]] = None) -> bool:
+    """True when ``host`` satisfies every filter term (``is:favorite`` asks ``favorite``).
+
+    ``environment(value)`` gives the folded name of the environment a value resolves to ("" when unlisted), so
+    ``environment:prod`` and ``environment:Production`` match hosts stored as either (docs/environments.md)."""
 
     for key, val in terms:
         if key == "is" and val in FAVORITE_VALUES:
@@ -76,6 +86,9 @@ def filter_host(host: HostEntry, terms: Sequence[Tuple[str, str]],
         elif key in {"tag", "tags"}:
             tags = [t.strip().lower() for t in _option(host, "tags").split(",") if t.strip()]
             matched = val in tags
+        elif key == "environment" and environment is not None:
+            stored = str(host.metadata.get(key, "") or "").strip().lower()
+            matched = stored == val or bool(stored) and (environment(stored) or stored) == (environment(val) or val)
         elif key in {"environment", "owner", "service"}:
             matched = str(host.metadata.get(key, "")).lower() == val
         else:
@@ -151,6 +164,7 @@ class TreeCallbacks:
     read_only: Callable[[HostEntry], bool] = lambda _host: False  # besides shared inventories
     password: Callable[[HostEntry], str] = lambda _host: ""  # "credential ‘X’" / "host-specific" (never a value)
     favorite: Callable[[HostEntry], bool] = lambda _host: False  # is:favorite
+    environment: Optional[Callable[[str], str]] = None  # environment:<name or alias> (EnvironmentRegistry)
 
 
 def host_tooltip(host: HostEntry, user: str, status: str, password: str = "") -> str:
@@ -266,7 +280,7 @@ def _host_rows(
         search = search_text_for_host(host, user)
         if query and not (include_all_hosts or query in search):
             continue
-        if terms and not filter_host(host, terms, None if shared else callbacks.favorite):
+        if terms and not filter_host(host, terms, None if shared else callbacks.favorite, callbacks.environment):
             continue
         key = host_key(label_parent, child_name, host.alias)
         status = ConnectionStatus.coerce(callbacks.status(key)).value

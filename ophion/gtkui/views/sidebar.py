@@ -46,6 +46,8 @@ FILTER_HELP = _(
     "Keys: <tt>tag</tt>, <tt>environment</tt>, <tt>owner</tt>, <tt>service</tt>, "
     "<tt>proto</tt> (<tt>ssh</tt>, <tt>ftp</tt>, <tt>ftps</tt>, <tt>sftp</tt>), "
     "or any SSH option such as <tt>user</tt> or <tt>port</tt>.\n"
+    "<tt>environment</tt> also matches the aliases of an environment; quote names with spaces: "
+    "<tt>environment:\"Disaster Recovery\"</tt>.\n"
     "<tt>is:favorite</tt> keeps the favorites.\n"
     "Example: <tt>tag:prod AND owner:alice</tt>"
 )
