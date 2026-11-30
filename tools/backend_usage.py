@@ -32,7 +32,7 @@ TUNNEL_FILES = {"gtkui/controllers/tunnels.py", "gtkui/dialogs/tunnels.py"}
 
 def _files():
     yield from sorted((PACKAGE / "gtkui").rglob("*.py"))
-    yield PACKAGE / "gtkui" / "gtk_app.py"
+    yield PACKAGE / "gtk_app.py"
     yield PACKAGE / "gtkui" / "gtk_terminal.py"
 
 
