@@ -81,7 +81,7 @@ from ophion.gtkui.terminal.broadcast import TabBroadcast
 from ophion.gtkui.terminal.input import TabInput
 from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.gtkui.terminal.stats import TabStats
-from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection
+from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402, F401 (components read it as self._g)
 from ophion.gtkui.view_models import status_text  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.theme.loader import get_theme_manager
@@ -93,7 +93,7 @@ from ophion.gtkui.views.workspace import (
     SessionTab,
     SessionToolbar,  # noqa: F401 (components read it as self._g)
     TileFrame,
-    tab_menu_spec,
+    tab_menu_spec,  # noqa: F401 (components read it as self._g)
 )
 from ophion.gtkui.pane_activation import ActivePane
 from ophion.gtkui.session_page import SessionPage
@@ -101,7 +101,7 @@ from ophion.gtkui.tab_labels import SessionLabelInfo, TabLabelMode, is_duplicate
 from ophion.gtkui.widgets.pane_frame import PaneFooter, PaneFrame
 from ophion.gtkui.widgets.empty_state import EmptyState
 from ophion.gtkui.widgets.icon_button import IconMenuButton, set_accessible_name  # noqa: F401 (components read it as self._g)
-from ophion.gtkui.widgets.menus import build_context_menu, build_menu, popup_menu
+from ophion.gtkui.widgets.menus import build_context_menu, build_menu, popup_menu  # noqa: F401 (components read it as self._g)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ophion.profiles import SessionProfile
@@ -1486,31 +1486,10 @@ class TerminalNotebook(Gtk.Box):
         return _toolbar_of(self)._sync_strip()
 
     def _overflow_menu_spec(self):
-        return [
-            MenuSection("terminal", [
-                MenuItemSpec(_("Send _Interrupt"), self.interrupt_current, Icons.INTERRUPT, "Shift+Ctrl+K"),
-                MenuItemSpec(_("Zoom _In"), self.increase_font, "zoom-in-symbolic", "Ctrl++"),
-                MenuItemSpec(_("Zoom _Out"), self.decrease_font, "zoom-out-symbolic", "Ctrl+-"),
-                MenuItemSpec(_("_Reset Zoom"), self.reset_font, "zoom-original-symbolic", "Ctrl+0"),
-            ]),
-            MenuSection("session", [
-                MenuItemSpec(_("_Duplicate Session"), self.duplicate_current, Icons.DUPLICATE, "Shift+Ctrl+D"),
-                MenuItemSpec(_("Re_name Session…"), self.rename_current, Icons.EDIT, "F2"),
-            ]),
-            MenuSection("view", [
-                MenuItemSpec(_("_Focus Mode"), self._toggle_focus_mode, Icons.MAXIMIZE, "F11"),
-            ]),
-            *(self.macro_menu() if self.macro_menu is not None else []),
-            MenuSection("close", [
-                MenuItemSpec(_("Close _Other Sessions"), lambda: self.close_others(self._current_tab())),
-                MenuItemSpec(_("_Close Session"), self.close_current, Icons.CLOSE, "Ctrl+W"),
-            ]),
-        ]
+        return _toolbar_of(self)._overflow_menu_spec()
 
     def refresh_overflow_menu(self) -> None:
-        """Rebuild "More session actions" (the macros changed)."""
-
-        self._toolbar.set_overflow(self._overflow_menu_spec())
+        return _toolbar_of(self).refresh_overflow_menu()
 
     def set_macro_recording(self, tab: Optional[TerminalTab], recording: bool, status: str = "") -> None:
         """The toolbar's Record / Stop state and the red dot on the recorded tab's label."""
@@ -2122,55 +2101,13 @@ class TerminalNotebook(Gtk.Box):
             self.on_quick_connect()
 
     def _show_tab_menu(self, tab: TerminalTab, event: Gdk.EventButton) -> None:
-        ordered = self._ordered_tabs()
-        index = ordered.index(tab) if tab in ordered else -1
-        spec = tab_menu_spec(
-            reconnect=tab.reconnect,
-            duplicate=lambda: self.duplicate_tab(tab),
-            split=lambda: (tab.toggle_split(), self._sync_toolbar()),
-            is_split=tab.is_split,
-            rename=lambda: self.rename_tab(tab),
-            save=tab.save_transcript,
-            close=lambda: self.close_tab(tab),
-            close_others=lambda: self.close_others(tab),
-            close_right=lambda: self.close_to_right(tab),
-            has_others=len(self._tabs) > 1,
-            has_right=0 <= index < len(ordered) - 1,
-            terminal=tab.is_terminal,
-        )
-        popup_menu(build_context_menu(spec, attach_to=self), event)
+        return _toolbar_of(self)._show_tab_menu(tab, event)
 
     def _on_tabs_menu_toggled(self, button: Gtk.MenuButton) -> None:
-        if not button.get_active():
-            return
-        items = [
-            MenuItemSpec(f"{number}. {self.label_for(tab)}", lambda t=tab: self._focus_tab(t), accel=f"Alt+{number}" if number < 10 else "")
-            for number, tab in enumerate(self._ordered_tabs(), start=1)
-        ]
-        sections = [MenuSection("tabs", items)] if items else [
-            MenuSection("empty", [MenuItemSpec(_("No open sessions"), sensitive=False)])
-        ]
-        button.set_popup(build_menu(sections))
+        return _toolbar_of(self)._on_tabs_menu_toggled(button)
 
     def _update_placeholder(self) -> None:
-        if not self._tabs:
-            visible = "placeholder"
-        elif self._tile_mode:
-            visible = "tiles"
-        else:
-            visible = "tabs"
-        changed = self._stack.get_visible_child_name() != visible
-        self._stack.set_visible_child_name(visible)
-        self._strip.set_visible(visible == "tabs")
-        self._place_toolbar(in_strip=visible == "tabs")
-        if changed and self.on_strip_changed is not None:
-            self.on_strip_changed()
-        if len(self._tabs) <= 1:
-            if self._broadcast_mode:
-                self.set_broadcast_mode(False)
-            if self._tile_mode:
-                self._set_tile_mode(False)
-        self._sync_toolbar()
+        return _toolbar_of(self)._update_placeholder()
 
     # ------------------------------------------------------------- toolbar
     def _place_toolbar(self, *, in_strip: bool) -> None:

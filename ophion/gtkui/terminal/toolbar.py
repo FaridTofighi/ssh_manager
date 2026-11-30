@@ -11,12 +11,17 @@ from typing import TYPE_CHECKING, Any, Protocol
 from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
+    from gi.repository import Gdk, Gtk  # type: ignore
+    from ophion.gtk_terminal import TerminalTab  # defined there; for annotations only
     from ophion.gtkui.views.workspace import SessionTab
 
 
 class ToolbarHost(Protocol):
     """What ``NotebookToolbar`` uses of its owner (``TerminalNotebook``), read at call time."""
 
+    _broadcast_mode: Any
+    _current_tab: Any
+    _focus_tab: Any
     _notebook: Any
     _on_broadcast_toggled: Any
     _on_split_toggled: Any
@@ -26,23 +31,45 @@ class ToolbarHost(Protocol):
     _on_tile_toggled: Any
     _ordered_tabs: Any
     _overflow_menu_spec: Any
+    _place_toolbar: Any
     _request_quick_connect: Any
+    _set_tile_mode: Any
+    _stack: Any
     _strip: Any
     _strip_separator: Any
     _sync_strip: Any
+    _sync_toolbar: Any
     _tab_labels: Any
+    _tabs: Any
     _tabs_menu_button: Any
     _tile_mode: Any
+    _toggle_focus_mode: Any
     _toggle_handlers: Any
     _toolbar: Any
     _toolbar_row: Any
     _toolbar_slot: Any
+    close_current: Any
+    close_others: Any
+    close_tab: Any
+    close_to_right: Any
     copy_current_as_plain_text: Any
+    decrease_font: Any
+    duplicate_current: Any
+    duplicate_tab: Any
+    increase_font: Any
+    interrupt_current: Any
+    label_for: Any
+    macro_menu: Any
     new_local_terminal: Any
     on_record_clicked: Any
+    on_strip_changed: Any
     pack_start: Any
     reconnect_current: Any
+    rename_current: Any
+    rename_tab: Any
+    reset_font: Any
     save_current_transcript: Any
+    set_broadcast_mode: Any
 
 
 class NotebookToolbar(Component):
@@ -98,3 +125,81 @@ class NotebookToolbar(Component):
 
     def _sync_strip(self) -> None:
         self._tab._strip.set_tabs([self._tab._tab_labels[t] for t in self._tab._ordered_tabs() if t in self._tab._tab_labels])
+
+    def _overflow_menu_spec(self):
+        return [
+            self._g.MenuSection("terminal", [
+                self._g.MenuItemSpec(self._g._("Send _Interrupt"), self._tab.interrupt_current, self._g.Icons.INTERRUPT, "Shift+Ctrl+K"),
+                self._g.MenuItemSpec(self._g._("Zoom _In"), self._tab.increase_font, "zoom-in-symbolic", "Ctrl++"),
+                self._g.MenuItemSpec(self._g._("Zoom _Out"), self._tab.decrease_font, "zoom-out-symbolic", "Ctrl+-"),
+                self._g.MenuItemSpec(self._g._("_Reset Zoom"), self._tab.reset_font, "zoom-original-symbolic", "Ctrl+0"),
+            ]),
+            self._g.MenuSection("session", [
+                self._g.MenuItemSpec(self._g._("_Duplicate Session"), self._tab.duplicate_current, self._g.Icons.DUPLICATE, "Shift+Ctrl+D"),
+                self._g.MenuItemSpec(self._g._("Re_name Session…"), self._tab.rename_current, self._g.Icons.EDIT, "F2"),
+            ]),
+            self._g.MenuSection("view", [
+                self._g.MenuItemSpec(self._g._("_Focus Mode"), self._tab._toggle_focus_mode, self._g.Icons.MAXIMIZE, "F11"),
+            ]),
+            *(self._tab.macro_menu() if self._tab.macro_menu is not None else []),
+            self._g.MenuSection("close", [
+                self._g.MenuItemSpec(self._g._("Close _Other Sessions"), lambda: self._tab.close_others(self._tab._current_tab())),
+                self._g.MenuItemSpec(self._g._("_Close Session"), self._tab.close_current, self._g.Icons.CLOSE, "Ctrl+W"),
+            ]),
+        ]
+
+    def refresh_overflow_menu(self) -> None:
+        """Rebuild "More session actions" (the macros changed)."""
+
+        self._tab._toolbar.set_overflow(self._tab._overflow_menu_spec())
+
+    def _show_tab_menu(self, tab: TerminalTab, event: Gdk.EventButton) -> None:
+        ordered = self._tab._ordered_tabs()
+        index = ordered.index(tab) if tab in ordered else -1
+        spec = self._g.tab_menu_spec(
+            reconnect=tab.reconnect,
+            duplicate=lambda: self._tab.duplicate_tab(tab),
+            split=lambda: (tab.toggle_split(), self._tab._sync_toolbar()),
+            is_split=tab.is_split,
+            rename=lambda: self._tab.rename_tab(tab),
+            save=tab.save_transcript,
+            close=lambda: self._tab.close_tab(tab),
+            close_others=lambda: self._tab.close_others(tab),
+            close_right=lambda: self._tab.close_to_right(tab),
+            has_others=len(self._tab._tabs) > 1,
+            has_right=0 <= index < len(ordered) - 1,
+            terminal=tab.is_terminal,
+        )
+        self._g.popup_menu(self._g.build_context_menu(spec, attach_to=self._tab), event)
+
+    def _on_tabs_menu_toggled(self, button: Gtk.MenuButton) -> None:
+        if not button.get_active():
+            return
+        items = [
+            self._g.MenuItemSpec(f"{number}. {self._tab.label_for(tab)}", lambda t=tab: self._tab._focus_tab(t), accel=f"Alt+{number}" if number < 10 else "")
+            for number, tab in enumerate(self._tab._ordered_tabs(), start=1)
+        ]
+        sections = [self._g.MenuSection("tabs", items)] if items else [
+            self._g.MenuSection("empty", [self._g.MenuItemSpec(self._g._("No open sessions"), sensitive=False)])
+        ]
+        button.set_popup(self._g.build_menu(sections))
+
+    def _update_placeholder(self) -> None:
+        if not self._tab._tabs:
+            visible = "placeholder"
+        elif self._tab._tile_mode:
+            visible = "tiles"
+        else:
+            visible = "tabs"
+        changed = self._tab._stack.get_visible_child_name() != visible
+        self._tab._stack.set_visible_child_name(visible)
+        self._tab._strip.set_visible(visible == "tabs")
+        self._tab._place_toolbar(in_strip=visible == "tabs")
+        if changed and self._tab.on_strip_changed is not None:
+            self._tab.on_strip_changed()
+        if len(self._tab._tabs) <= 1:
+            if self._tab._broadcast_mode:
+                self._tab.set_broadcast_mode(False)
+            if self._tab._tile_mode:
+                self._tab._set_tile_mode(False)
+        self._tab._sync_toolbar()
