@@ -2087,73 +2087,13 @@ class TerminalNotebook(Gtk.Box):
         return _tiles_of(self)._sync_tile_frames()
 
     def toggle_tile_zoom(self, tab: Optional[TerminalTab] = None) -> None:
-        """Show one tile alone without leaving tile mode; again to restore the grid."""
-
-        if not self._tile_mode:
-            return
-        tab = tab or self._current_tab()
-        zoom = self._zoomed_tile is None and tab is not None
-        self._zoomed_tile = tab if zoom else None
-        for other, frame in self._tile_wrappers.items():
-            frame.set_visible(not zoom or other is tab)
-            frame.set_zoomed(zoom)
-        if tab is not None:
-            self._focus_tab(tab)
+        return _tiles_of(self).toggle_tile_zoom(tab)
 
     def _focus_neighbor_tile(self, tab: TerminalTab, direction: str) -> bool:
-        """Alt+arrows in tile mode: the tile next to ``tab`` in the grid."""
-
-        if not self._tile_mode or tab not in self._tabs or len(self._tabs) < 2:
-            return False
-        count = len(self._tabs)
-        positions = {t: session_tile_position(i, count) for i, t in enumerate(self._tabs)}
-        row, column = positions[tab]
-        d_row, d_col = {"left": (0, -1), "right": (0, 1), "up": (-1, 0), "down": (1, 0)}[direction]
-        target = next((t for t, pos in positions.items() if pos == (row + d_row, column + d_col)), None)
-        if target is None:
-            return False
-        self._focus_tab(target)
-        return True
+        return _tiles_of(self)._focus_neighbor_tile(tab, direction)
 
     def _set_tile_mode(self, active: bool) -> None:
-        """Tile ↔ tabs. The session the user was in stays current and gets the keyboard back once shown.
-
-        Re-parenting the tabs drops GTK's focus, and the notebook's switch-page fired by removing and
-        re-adding pages used to make another session current: both are handled here, for every path
-        (toolbar, menu, shortcut, broadcast, the last-but-one session closed).
-        """
-
-        if active == self._tile_mode:
-            return
-        keep = self._current_tab() or (self._tabs[0] if self._tabs else None)
-        restore = self._focus_in_sessions()
-        self._tile_mode = active
-        self._rebuilding_layout = True
-        try:
-            if active:
-                self._last_current_tab = keep
-                self._rebuild_tile_grid()
-            else:
-                for tab in list(self._tabs):
-                    self._detach_tab(tab)
-                for tab in self._tabs:
-                    self._append_tab_to_notebook(tab)
-        finally:
-            self._rebuilding_layout = False
-        self._last_current_tab = keep
-        if active:
-            self._sync_tile_frames()
-        elif keep in self._tabs:
-            page_num = self._notebook.page_num(keep)
-            if page_num != -1:
-                self._notebook.set_current_page(page_num)
-                self._on_switch_page(self._notebook, keep, page_num)  # labels, strip (no signal if already current)
-        self._update_placeholder()
-        self._dock_statusbar()
-        self._sync_toolbar()
-        self._emit_sessions_changed()  # host bar, status bar
-        if restore and keep is not None and not self._user_layout_change:  # a user toggle: _as_user does it
-            GLib.idle_add(self._focus_after_layout, keep)
+        return _tiles_of(self)._set_tile_mode(active)
 
     def _focus_in_sessions(self) -> bool:
         """Keyboard focus is in the sessions area, or nowhere (then the session may take it)."""

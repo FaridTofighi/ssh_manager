@@ -6,7 +6,7 @@ See the package docstring for how moved code reads its owner (``self._tab``) and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
 
@@ -18,14 +18,24 @@ if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
 class TileHost(Protocol):
     """What ``NotebookTiles`` uses of its owner (``TerminalNotebook``), read at call time."""
 
+    _append_tab_to_notebook: Any
     _as_user: Any
     _broadcast_included: Any
     _broadcast_mode: Any
     _create_tile_wrapper: Any
     _current_tab: Any
     _detach_tab: Any
+    _dock_statusbar: Any
+    _emit_sessions_changed: Any
+    _focus_after_layout: Any
+    _focus_in_sessions: Any
     _focus_tab: Any
+    _last_current_tab: Any
+    _notebook: Any
     _on_broadcast_include_toggled: Any
+    _on_switch_page: Any
+    _rebuild_tile_grid: Any
+    _rebuilding_layout: Any
     _set_tile_mode: Any
     _sync_tile_frames: Any
     _sync_toolbar: Any
@@ -33,6 +43,8 @@ class TileHost(Protocol):
     _tile_grid: Any
     _tile_mode: Any
     _tile_wrappers: Any
+    _update_placeholder: Any
+    _user_layout_change: Any
     _zoomed_tile: Any
     close_tab: Any
     label_for: Any
@@ -94,3 +106,72 @@ class NotebookTiles(Component):
             frame.set_broadcast(self._tab._broadcast_mode and self._tab._broadcast_included.get(tab, True))
             ctx = frame.style()
             (ctx.add_class if self._tab._broadcast_mode else ctx.remove_class)("broadcasting")
+
+    def toggle_tile_zoom(self, tab: Optional[TerminalTab] = None) -> None:
+        """Show one tile alone without leaving tile mode; again to restore the grid."""
+
+        if not self._tab._tile_mode:
+            return
+        tab = tab or self._tab._current_tab()
+        zoom = self._tab._zoomed_tile is None and tab is not None
+        self._tab._zoomed_tile = tab if zoom else None
+        for other, frame in self._tab._tile_wrappers.items():
+            frame.set_visible(not zoom or other is tab)
+            frame.set_zoomed(zoom)
+        if tab is not None:
+            self._tab._focus_tab(tab)
+
+    def _focus_neighbor_tile(self, tab: TerminalTab, direction: str) -> bool:
+        """Alt+arrows in tile mode: the tile next to ``tab`` in the grid."""
+
+        if not self._tab._tile_mode or tab not in self._tab._tabs or len(self._tab._tabs) < 2:
+            return False
+        count = len(self._tab._tabs)
+        positions = {t: self._g.session_tile_position(i, count) for i, t in enumerate(self._tab._tabs)}
+        row, column = positions[tab]
+        d_row, d_col = {"left": (0, -1), "right": (0, 1), "up": (-1, 0), "down": (1, 0)}[direction]
+        target = next((t for t, pos in positions.items() if pos == (row + d_row, column + d_col)), None)
+        if target is None:
+            return False
+        self._tab._focus_tab(target)
+        return True
+
+    def _set_tile_mode(self, active: bool) -> None:
+        """Tile ↔ tabs. The session the user was in stays current and gets the keyboard back once shown.
+
+        Re-parenting the tabs drops GTK's focus, and the notebook's switch-page fired by removing and
+        re-adding pages used to make another session current: both are handled here, for every path
+        (toolbar, menu, shortcut, broadcast, the last-but-one session closed).
+        """
+
+        if active == self._tab._tile_mode:
+            return
+        keep = self._tab._current_tab() or (self._tab._tabs[0] if self._tab._tabs else None)
+        restore = self._tab._focus_in_sessions()
+        self._tab._tile_mode = active
+        self._tab._rebuilding_layout = True
+        try:
+            if active:
+                self._tab._last_current_tab = keep
+                self._tab._rebuild_tile_grid()
+            else:
+                for tab in list(self._tab._tabs):
+                    self._tab._detach_tab(tab)
+                for tab in self._tab._tabs:
+                    self._tab._append_tab_to_notebook(tab)
+        finally:
+            self._tab._rebuilding_layout = False
+        self._tab._last_current_tab = keep
+        if active:
+            self._tab._sync_tile_frames()
+        elif keep in self._tab._tabs:
+            page_num = self._tab._notebook.page_num(keep)
+            if page_num != -1:
+                self._tab._notebook.set_current_page(page_num)
+                self._tab._on_switch_page(self._tab._notebook, keep, page_num)  # labels, strip (no signal if already current)
+        self._tab._update_placeholder()
+        self._tab._dock_statusbar()
+        self._tab._sync_toolbar()
+        self._tab._emit_sessions_changed()  # host bar, status bar
+        if restore and keep is not None and not self._tab._user_layout_change:  # a user toggle: _as_user does it
+            self._g.GLib.idle_add(self._tab._focus_after_layout, keep)
