@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.pages import NotebookPages
 from ophion.gtkui.terminal.toolbar import NotebookToolbar
 from ophion.gtkui.terminal.labels import NotebookLabels
 from ophion.gtkui.terminal.broadcast import NotebookBroadcast
@@ -120,6 +121,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_pages_of = component_accessor(NotebookPages, sys.modules[__name__])  # TerminalNotebook's pages (gtkui/terminal/pages.py)
 _toolbar_of = component_accessor(NotebookToolbar, sys.modules[__name__])  # TerminalNotebook's toolbar (gtkui/terminal/toolbar.py)
 _labels_of = component_accessor(NotebookLabels, sys.modules[__name__])  # TerminalNotebook's labels (gtkui/terminal/labels.py)
 _nb_broadcast_of = component_accessor(NotebookBroadcast, sys.modules[__name__])  # TerminalNotebook's broadcast (gtkui/terminal/broadcast.py)
@@ -1514,20 +1516,7 @@ class TerminalNotebook(Gtk.Box):
     def new_terminal(self, host: HostEntry, *, autostart: bool = True, profile: Optional["SessionProfile"] = None,
                      password_provider: Optional[PasswordProvider] = None,
                      password_service: Optional[PasswordService] = None) -> TerminalTab:
-        tab = TerminalTab(
-            host,
-            self._log,
-            self._default_font_scale,
-            password_store=self._secure_store,
-            password_update_handler=self._password_update_handler,
-            autostart=autostart,
-            profile=profile,
-            appearance=self._appearance,
-            password_provider=password_provider,
-            password_service=password_service,
-        )
-        self.add_page(tab)
-        return tab
+        return _pages_of(self).new_terminal(host, autostart=autostart, profile=profile, password_provider=password_provider, password_service=password_service)
 
     def new_local_terminal(self, cwd: Optional[str] = None) -> "TerminalTab":
         """A new tab with the user's shell (``local_shell``), focused; not part of broadcast by default."""
@@ -1547,55 +1536,10 @@ class TerminalNotebook(Gtk.Box):
         return tab
 
     def add_page(self, tab: SessionPage) -> SessionPage:
-        """Add any session page (terminal, file browser …) to the tabs / tile grid."""
-
-        tab.connect("status-changed", self._on_tab_status_changed)
-        tab.connect("session-closed", self._on_tab_session_closed)
-        tab.connect("close-requested", self._on_tab_close_requested)
-        if tab.is_terminal:
-            tab.connect("close-ended-requested", lambda t: self.close_with_broadcast_peers(t))
-            tab.connect("reconnect-requested", lambda t: self.reconnect_with_broadcast_peers(t))
-        tab.on_activated = self._on_tab_activated
-        tab.on_focus_neighbor = lambda direction, t=tab: self._focus_neighbor_tile(t, direction)
-        tab.set_input_observer(self._on_tab_input)
-        tab.connect_activity(self._on_tab_activity)
-        if hasattr(tab, "set_input_settings"):  # terminals (file browsers have none)
-            tab.set_input_settings(self.input_settings)
-            tab.on_open_preferences = lambda: self.on_terminal_preferences() if self.on_terminal_preferences else None
-
-        self._tabs.append(tab)
-        self._open_order.append(tab)
-        self._tab_status[tab] = False
-        self._broadcast_included[tab] = True
-        self._last_current_tab = tab
-
-        if self._tile_mode:
-            self._rebuild_tile_grid()
-        else:
-            self._append_tab_to_notebook(tab)
-        self._refresh_labels()
-        self._update_placeholder()
-        self._update_broadcast_ui()
-        self._emit_sessions_changed()
-        GLib.idle_add(tab.focus_terminal)
-        return tab
+        return _pages_of(self).add_page(tab)
 
     def _append_tab_to_notebook(self, tab: TerminalTab) -> int:
-        self._detach_tab(tab)
-        label = SessionTab(
-            self.label_for(tab),
-            on_activate=lambda t=tab: self._focus_tab(t),
-            on_close=lambda t=tab: self.close_tab(t),
-            on_context_menu=lambda event, t=tab: self._show_tab_menu(t, event),
-            tooltip_text=lambda t=tab: self.tab_tooltip(t),
-        )
-        label.set_title(self.label_for(tab), tab.status)
-        self._tab_labels[tab] = label
-        page_num = self._notebook.append_page(tab, None)
-        tab.show_all()
-        self._sync_strip()
-        self._notebook.set_current_page(page_num)
-        return page_num
+        return _pages_of(self)._append_tab_to_notebook(tab)
 
     def set_appearance(self, appearance: TerminalAppearanceSettings) -> None:
         self._appearance = appearance
