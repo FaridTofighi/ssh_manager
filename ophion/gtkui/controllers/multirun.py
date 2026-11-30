@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Dict, Iterable, List, Optional, Sequence
 from ...multirun.engine import Target
 from ..i18n import _, ngettext
 from ..theme.tokens import Level
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -22,7 +23,7 @@ if TYPE_CHECKING:  # pragma: no cover
 LOGGER = logging.getLogger(__name__)
 
 
-class MultiRunController:
+class MultiRunController(ControllerBase):
     def __init__(self, win: "SSHManagerWindow") -> None:
         self.win = win
         self.dialog_size: Optional[tuple] = None  # remembered for this session
@@ -44,13 +45,13 @@ class MultiRunController:
             return self._store
         store = CommandStore(None)
         if key_id is not None:
-            candidate = CommandStore(Path(self.win._settings.config_path).parent / FILE_NAME)
+            candidate = CommandStore(Path(self.settings.config_path).parent / FILE_NAME)
             try:
                 candidate.unlock(keybox.subkey("commands"), keybox.id)
                 store = candidate
             except CommandFileError as exc:
                 LOGGER.warning("saved commands cannot be opened (%s)", exc.kind)
-                self.win._notify(_("The saved commands cannot be opened; the file is kept unchanged."),
+                self.notify(_("The saved commands cannot be opened; the file is kept unchanged."),
                                  Level.WARNING)
         self._store, self._store_key = store, key_id
         return store
@@ -92,7 +93,7 @@ class MultiRunController:
         settings = TransferSettings.for_host(resolved)[0]
         settings.timeout_connect = timeout
         backend = backend_for(resolved, resolved.option("user") or "", password, settings=settings,
-                              host_key_policy=getattr(self.win._settings, "host_key_policy", "reject"),
+                              host_key_policy=getattr(self.settings, "host_key_policy", "reject"),
                               passphrase=self.win.sessions.saved_key_passphrase(resolved))
         return backend.open_transport("Run command")
 
@@ -100,10 +101,10 @@ class MultiRunController:
     def open(self, hosts: Sequence = ()) -> None:
         from ..dialogs.multirun import MultiRunDialog
 
-        if getattr(self.win._secure_store, "reason", "") == "migration":
+        if getattr(self.secure_store, "reason", "") == "migration":
             from .credentials_controller import migration_pending_text
 
-            self.win._notify(migration_pending_text(), Level.WARNING)  # saved passwords cannot be used yet
+            self.notify(migration_pending_text(), Level.WARNING)  # saved passwords cannot be used yet
         keys = [self.win.creds.credential_key(host) for host in hosts]
         MultiRunDialog(self.win, self, keys).present_and_run()
 
@@ -143,7 +144,7 @@ class MultiRunController:
 
     def log(self, line: str) -> None:
         LOGGER.info("%s", line)
-        self.win._log_event(line, True)
+        self.log_event(line, True)
 
 
 __all__ = ["MultiRunController"]
