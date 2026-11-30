@@ -61,6 +61,7 @@ from ..menu_spec import MenuItemSpec, MenuSection  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from .shortcut_registry import ExtraEntry  # noqa: E402
 from .shortcuts import G_MACROS, accel_label  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 LOGGER = logging.getLogger(__name__)
 
@@ -176,7 +177,7 @@ ERROR_TEXT = {
 }
 
 
-class MacroController:
+class MacroController(ControllerBase):
     """Owns the macro store, the recording (at most one) and the playbacks (one per tab)."""
 
     def __init__(self, win, store: Optional[MacroStore] = None) -> None:
@@ -307,7 +308,7 @@ class MacroController:
         return [MenuSection("macros", items)]
 
     def _notify(self, message: str, level: Level = Level.INFO) -> None:
-        self.win._notify(message, level)
+        self.notify(message, level)
 
     def _label(self, tab) -> str:
         try:
@@ -506,14 +507,14 @@ class MacroController:
             self._notify(_("Unlocking macros…"))
             return True
         if self.state == "disabled":
-            self.win._notify_error(_("Macros are off for this session: the macros file cannot be opened."))
+            self.notify_error(_("Macros are off for this session: the macros file cannot be opened."))
             return False
         if not self.ask_master_password_needed(self.win):
             return False
-        if getattr(self.win._secure_store, "reason", "") == "migration":
+        if getattr(self.secure_store, "reason", "") == "migration":
             from .credentials_controller import migration_pending_text
 
-            self.win._notify_error(migration_pending_text())
+            self.notify_error(migration_pending_text())
             return False
         keybox = self.create_keybox()  # no keybox ("Don't save passwords"): set a master password now
         if keybox is None:
@@ -525,7 +526,7 @@ class MacroController:
     def create_keybox(self):
         from ..unlock_flow import set_master_password
 
-        return set_master_password(self.win, self.win._settings, Path(self.win._settings.config_path).parent)
+        return set_master_password(self.win, self.settings, Path(self.settings.config_path).parent)
 
     def verify_master(self, text: str) -> bool:
         """The master password (revealing a secret step): checked against the key file, never kept."""
@@ -547,7 +548,7 @@ class MacroController:
             return True
         if self.state != "ready" and not self.store.file_exists():
             return True
-        self.win._notify_error(_("The master password stays on: it encrypts your macros. Delete all macros "
+        self.notify_error(_("The master password stays on: it encrypts your macros. Delete all macros "
                                  "(Manage Macros) first to turn it off."))
         return False
 
@@ -565,7 +566,7 @@ class MacroController:
             else:
                 text = _("The macros could not be saved: the configuration folder cannot be written. "
                          "They are kept until you quit; the next change saves them again.")
-            self.win._notify_error(text)
+            self.notify_error(text)
             return False
         return True
 
@@ -607,7 +608,7 @@ class MacroController:
                 self._take_shortcut_from(replace, macro.shortcut[0])
             self.store.add(macro)
         except MacroError as exc:
-            self.win._notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
+            self.notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
             return False
         self._save()  # on failure the macro stays in memory (retried with the next change)
         self.sync()
@@ -673,12 +674,12 @@ class MacroController:
     def _confirm_run(self, macro: Macro, runnable: List[object]) -> bool:
         """One question at most: the multi-session one (it covers "Ask before running it" too)."""
 
-        settings = self.win._settings.macros
+        settings = self.settings.macros
         if len(runnable) > 1 and (settings.confirm_multi_session or macro.confirm_before_run):
             run, dont_ask = self.ask_run_on_sessions(self.win, macro.name, [self._label(t) for t in runnable])
             if run and dont_ask and settings.confirm_multi_session:
                 settings.confirm_multi_session = False
-                self.win._settings.save()
+                self.settings.save()
             return run
         if macro.confirm_before_run:
             return self.confirm(self.win, _("Run macro “{name}” in {host}?").format(
@@ -776,7 +777,7 @@ class MacroController:
             return
         window = dialogs.MacrosWindow(self.win, self.store.list_sorted, on_edit=self.edit_macro,
                                       on_duplicate=self.duplicate_macro, on_delete=self.delete_macro,
-                                      confirm_multi_session=(self.win._settings.macros.confirm_multi_session,
+                                      confirm_multi_session=(self.settings.macros.confirm_multi_session,
                                                              self.set_confirm_multi_session))
         window.show_all()
         try:
@@ -788,8 +789,8 @@ class MacroController:
             self.run_macro(request)
 
     def set_confirm_multi_session(self, active: bool) -> None:
-        self.win._settings.macros.confirm_multi_session = bool(active)
-        self.win._settings.save()
+        self.settings.macros.confirm_multi_session = bool(active)
+        self.settings.save()
 
     def edit_macro(self, macro_id: str, parent: Optional[Gtk.Window] = None) -> bool:
         macro = self.store.get(macro_id)
@@ -807,7 +808,7 @@ class MacroController:
             self.store.update(values)
         except MacroError as exc:
             self.store.restore(before)
-            self.win._notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
+            self.notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
             return False
         self._save()
         self.sync()
@@ -827,7 +828,7 @@ class MacroController:
         try:
             self.store.add(copy)
         except MacroError as exc:
-            self.win._notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
+            self.notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
             return None
         self._save()
         self.sync()
