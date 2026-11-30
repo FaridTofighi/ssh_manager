@@ -20,6 +20,7 @@ from ...rdp.settings import RdpSettings  # noqa: E402
 from ...rdp.wol import wake  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:
     from ...gtk_app import SSHManagerWindow
@@ -28,7 +29,7 @@ LOGGER = logging.getLogger(__name__)
 MAX_FILES = 200
 
 
-class RdpFileActions:
+class RdpFileActions(ControllerBase):
     def __init__(self, win: "SSHManagerWindow") -> None:
         self.win = win
 
@@ -52,7 +53,7 @@ class RdpFileActions:
 
         manager = self.win.manager
         if getattr(manager, "read_only", False) or not getattr(manager, "allows_display_names", False):
-            self.win._notify(_("RDP hosts can only be added to the Ophion inventory."), Level.INFO)
+            self.notify(_("RDP hosts can only be added to the Ophion inventory."), Level.INFO)
             return []
         paths = list(paths) if paths is not None else self.choose_files()
         if not paths:
@@ -69,7 +70,7 @@ class RdpFileActions:
         if create_child:
             ok, message = manager.create_child_group(parent, child)
             if not ok:
-                self.win._notify(message, Level.ERROR)
+                self.notify(message, Level.ERROR)
                 return []
         group = manager.tree.get(parent, {}).get(child)
         taken = {h.alias.casefold() for h in (group.hosts if group else [])}
@@ -98,17 +99,17 @@ class RdpFileActions:
         if len(paths) > MAX_FILES:
             report.append(_("Only the first {n} files were imported.").format(n=MAX_FILES))
         self.win.tree.rebuild(refresh=True)
-        self.win._notify(ngettext("Imported {n} RDP host.", "Imported {n} RDP hosts.", added).format(n=added),
+        self.notify(ngettext("Imported {n} RDP host.", "Imported {n} RDP hosts.", added).format(n=added),
                          Level.SUCCESS if added else Level.WARNING)
         for line in report:
-            self.win._log_event(line, True)
+            self.log_event(line, True)
         return report
 
     # ------------------------------------------------------------ export
     def export_selected(self, path: Optional[str] = None) -> Optional[str]:
         host = self.win.tree.selected_host()
         if host is None or protocols.protocol_of(host) != "rdp":
-            self.win._notify(_("Select an RDP host to export it as a .rdp file."), Level.INFO)
+            self.notify(_("Select an RDP host to export it as a .rdp file."), Level.INFO)
             return None
         if path is None:
             chooser = Gtk.FileChooserNative.new(_("Export as .rdp File"), self.win, Gtk.FileChooserAction.SAVE,
@@ -128,9 +129,9 @@ class RdpFileActions:
         try:
             Path(path).write_bytes(encode_rdp(export_rdp(hostname, port, user, settings)))
         except OSError as exc:
-            self.win._notify(_("The file could not be written: {error}").format(error=exc.strerror), Level.ERROR)
+            self.notify(_("The file could not be written: {error}").format(error=exc.strerror), Level.ERROR)
             return None
-        self.win._notify(_("Exported “{alias}” (no password is stored in the file).").format(alias=host.alias),
+        self.notify(_("Exported “{alias}” (no password is stored in the file).").format(alias=host.alias),
                          Level.SUCCESS)
         return path
 
@@ -141,15 +142,15 @@ class RdpFileActions:
             return False
         settings, _warnings = RdpSettings.for_host(host)
         if not settings.wol_mac:
-            self.win._notify(_("Set the MAC address for Wake-on-LAN in the host dialog first."), Level.INFO)
+            self.notify(_("Set the MAC address for Wake-on-LAN in the host dialog first."), Level.INFO)
             return False
         try:
             wake(settings.wol_mac, settings.wol_broadcast)
         except (ValueError, OSError) as exc:
-            self.win._notify(_("The wake-up packet could not be sent: {error}").format(
+            self.notify(_("The wake-up packet could not be sent: {error}").format(
                 error=_(str(exc)) if isinstance(exc, ValueError) else exc.strerror), Level.ERROR)
             return False
-        self.win._notify(_("Wake-up packet sent to “{alias}”; connecting in {n} s.").format(
+        self.notify(_("Wake-up packet sent to “{alias}”; connecting in {n} s.").format(
             alias=host.alias, n=settings.wol_wait_s), Level.INFO)
         GLib.timeout_add_seconds(max(0, settings.wol_wait_s), self._connect_after_wake, host)
         return True
