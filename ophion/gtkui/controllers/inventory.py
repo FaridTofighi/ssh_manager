@@ -21,6 +21,7 @@ from ..i18n import _  # noqa: E402
 from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..workspaces import Workspace, remember_workspace  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -29,7 +30,7 @@ if TYPE_CHECKING:  # pragma: no cover
 LOGGER = logging.getLogger(__name__)
 
 
-class InventoryController:
+class InventoryController(ControllerBase):
     """Configuration reloads, shared read-only inventories and Git update checks."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -61,19 +62,19 @@ class InventoryController:
     def load_workspace(self, path: Path) -> None:
         """Switch the main inventory to ``path`` and remember the previous one."""
 
-        ui = self.win._ui
+        ui = self.ui
         ui.recent_inventories = remember_workspace(ui.recent_inventories, self.win.manager.base_dir)
         self.win.manager = self._manager_for(Path(path))
         self.win.colors.activate()  # each inventory has its own tree colours
         ui.recent_inventories = remember_workspace(ui.recent_inventories, self.win.manager.base_dir)
         self.win.refresh_workspaces()
         self.win.tree.rebuild(refresh=False)
-        self.win._save_ui_state()
+        self.save_ui_state()
         if self.win.manager.read_only:
-            self.win._notify_info(_("Opened {path} read-only: it is a single file. Changes go to a folder; you will "
+            self.notify_info(_("Opened {path} read-only: it is a single file. Changes go to a folder; you will "
                                     "be asked which one.").format(path=path))
         else:
-            self.win._notify_info(_("Loaded configuration from {path}.").format(path=path))
+            self.notify_info(_("Loaded configuration from {path}.").format(path=path))
 
     def _manager_for(self, path: Path):
         """The app store for an inventory database (``*.db``), else a folder/file inventory."""
@@ -90,7 +91,7 @@ class InventoryController:
         if workspace.read_only:
             return
         if not workspace.path.exists():
-            self.win._notify(_("Workspace folder not found: {path}").format(path=workspace.path), Level.WARNING)
+            self.notify(_("Workspace folder not found: {path}").format(path=workspace.path), Level.WARNING)
             return
         self.load_workspace(workspace.path)
 
@@ -99,7 +100,7 @@ class InventoryController:
         self.git_updates_available = available
         self.win._header.set_git_updates(available)
         if newly_available:
-            self.win._notify(
+            self.notify(
                 _("New commits are available in the tracked Git repository."),
                 Level.INFO,
                 action_label=_("_Details"),
@@ -111,7 +112,7 @@ class InventoryController:
             self.show_git_updates()
             return
         if not self.git_watch_path:
-            self.win._notify(
+            self.notify(
                 _("Git update checks are off. Enable them under Settings → Git Sync."),
                 Level.INFO,
                 action_label=_("Open _Settings"),
@@ -123,11 +124,11 @@ class InventoryController:
             self.check_git_repo_for_updates()
 
         run_task(worker, on_result=lambda _value: self.report_git_check())
-        self.win._notify_info(_("Checking {path} for updates…").format(path=self.git_watch_path))
+        self.notify_info(_("Checking {path} for updates…").format(path=self.git_watch_path))
 
     def report_git_check(self) -> bool:
         if not self.git_updates_available:
-            self.win._notify(_("The tracked repository is up to date."), Level.SUCCESS)
+            self.notify(_("The tracked repository is up to date."), Level.SUCCESS)
         return GLib.SOURCE_REMOVE
 
     def git_watch_loop(self, interval: int) -> None:
@@ -145,16 +146,16 @@ class InventoryController:
     def refresh_git_watch(self) -> None:
         self.stop_git_watch()
         self.set_git_updates(False)
-        if not getattr(self.win._settings, "git_watch_enabled", False):
+        if not getattr(self.settings, "git_watch_enabled", False):
             return
-        watch_target = self.win._settings.git_watch_path or (str(self.shared_path) if self.shared_path else "")
+        watch_target = self.settings.git_watch_path or (str(self.shared_path) if self.shared_path else "")
         if not watch_target:
             return
         path = Path(watch_target).expanduser()
         if not (path / ".git").exists():
             return
         self.git_watch_path = path
-        interval = max(60, int(getattr(self.win._settings, "git_watch_interval", 600) or 600))
+        interval = max(60, int(getattr(self.settings, "git_watch_interval", 600) or 600))
         self.git_watch_stop.clear()
         self.git_watch_thread = threading.Thread(target=self.git_watch_loop, args=(interval,), daemon=True)
         self.git_watch_thread.start()
@@ -226,13 +227,13 @@ class InventoryController:
             stat_result = self.shared_path.stat()
         except FileNotFoundError:
             if not self.shared_missing_warned:
-                self.win._notify(_("Shared inventory file not found."), Level.WARNING)
+                self.notify(_("Shared inventory file not found."), Level.WARNING)
                 self.shared_missing_warned = True
             self.shared_mtime = None
             return True
         except OSError as exc:
             if not self.shared_missing_warned:
-                self.win._notify(_("Unable to read shared inventory: {error}").format(error=exc), Level.ERROR)
+                self.notify(_("Unable to read shared inventory: {error}").format(error=exc), Level.ERROR)
                 self.shared_missing_warned = True
             return True
 
@@ -244,15 +245,15 @@ class InventoryController:
         try:
             manager = ConfigManager(self.shared_path)
         except Exception as exc:
-            self.win._notify(_("Failed to reload shared inventory: {error}").format(error=exc), Level.ERROR)
+            self.notify(_("Failed to reload shared inventory: {error}").format(error=exc), Level.ERROR)
             return True
         if not manager.tree:
-            self.win._notify(_("Failed to reload shared inventory — invalid format."), Level.ERROR)
+            self.notify(_("Failed to reload shared inventory — invalid format."), Level.ERROR)
             return True
 
         self.shared_manager = manager
         self.shared_mtime = mtime
-        self.win._notify(_("Reloaded shared inventory."), Level.SUCCESS)
+        self.notify(_("Reloaded shared inventory."), Level.SUCCESS)
         self.win.tree.rebuild(refresh=False)
         return True
 
@@ -263,7 +264,7 @@ class InventoryController:
         path = Path(filename)
         manager = ConfigManager(path)
         if not manager.tree:
-            self.win._notify(_("Unable to load shared inventory."), Level.ERROR)
+            self.notify(_("Unable to load shared inventory."), Level.ERROR)
             return
         self.shared_manager = manager
         self.shared_path = path
@@ -272,7 +273,7 @@ class InventoryController:
         except OSError:
             self.shared_mtime = None
         self.shared_missing_warned = False
-        self.win._notify(_("Loaded shared inventory from {path}.").format(path=path), Level.SUCCESS)
+        self.notify(_("Loaded shared inventory from {path}.").format(path=path), Level.SUCCESS)
         self.win.tree.rebuild(refresh=True)
         self.win.refresh_workspaces()
         self.start_shared_poll()
