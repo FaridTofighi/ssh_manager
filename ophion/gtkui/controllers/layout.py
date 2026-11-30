@@ -14,6 +14,7 @@ from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Layout, Size  # noqa: E402
 from .ui_state import DEFAULT_SIDEBAR_WIDTH  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -37,7 +38,7 @@ def resolve_sidebar_width(saved: int) -> int:
     return max(Size.SIDEBAR_MIN, min(Size.SIDEBAR_MAX, int(saved)))
 
 
-class LayoutController:
+class LayoutController(ControllerBase):
     """Sidebar visibility, focus mode (``maximized``), density and responsive tweaks."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -93,7 +94,7 @@ class LayoutController:
             self.sidebar_visible_before_max = visible
         self.update_sidebar_toggle_ui()
         if not initial and persist:
-            self.win._save_ui_state()
+            self.save_ui_state()
 
     def toggle_maximized(self) -> None:
         self.set_maximized(not self.maximized)
@@ -122,7 +123,7 @@ class LayoutController:
         self.update_maximize_ui()
         self.update_sidebar_toggle_ui()
         if not initial:
-            self.win._save_ui_state()
+            self.save_ui_state()
 
     def on_size_allocate(self, _widget: Gtk.Widget, allocation: Gtk.Allocation) -> None:
         self.set_narrow(allocation.width < Layout.Page.NARROW_WIDTH)
