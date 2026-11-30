@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.labels import NotebookLabels
 from ophion.gtkui.terminal.broadcast import NotebookBroadcast
 from ophion.gtkui.terminal.tiles import NotebookTiles
 from ophion.gtkui.terminal.auth import TabAuth
@@ -95,7 +96,7 @@ from ophion.gtkui.views.workspace import (
 )
 from ophion.gtkui.pane_activation import ActivePane
 from ophion.gtkui.session_page import SessionPage
-from ophion.gtkui.tab_labels import SessionLabelInfo, TabLabelMode, is_duplicate, pane_labels, session_tab_labels
+from ophion.gtkui.tab_labels import SessionLabelInfo, TabLabelMode, is_duplicate, pane_labels, session_tab_labels  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.widgets.pane_frame import PaneFooter, PaneFrame
 from ophion.gtkui.widgets.empty_state import EmptyState
 from ophion.gtkui.widgets.icon_button import IconMenuButton, set_accessible_name  # noqa: F401 (components read it as self._g)
@@ -118,6 +119,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_labels_of = component_accessor(NotebookLabels, sys.modules[__name__])  # TerminalNotebook's labels (gtkui/terminal/labels.py)
 _nb_broadcast_of = component_accessor(NotebookBroadcast, sys.modules[__name__])  # TerminalNotebook's broadcast (gtkui/terminal/broadcast.py)
 _tiles_of = component_accessor(NotebookTiles, sys.modules[__name__])  # TerminalNotebook's tiles (gtkui/terminal/tiles.py)
 _auth_of = component_accessor(TabAuth, sys.modules[__name__])  # TerminalTab's auth (gtkui/terminal/auth.py)
@@ -1494,37 +1496,19 @@ class TerminalNotebook(Gtk.Box):
         return self._label_mode
 
     def set_label_mode(self, mode: object) -> None:
-        """Settings → Appearance → Tab label: name, IP address, or both."""
-
-        self._label_mode = TabLabelMode.coerce(mode)
-        self._refresh_labels()
+        return _labels_of(self).set_label_mode(mode)
 
     def label_for(self, tab: TerminalTab) -> str:
-        return self._labels.get(tab) or tab.title
+        return _labels_of(self).label_for(tab)
 
     def labels(self) -> List[str]:
-        """Labels of the open sessions in tab order."""
-
-        return [self.label_for(tab) for tab in self._ordered_tabs()]
+        return _labels_of(self).labels()
 
     def _label_info(self, tab: TerminalTab) -> SessionLabelInfo:
-        if getattr(tab, "is_local", False):  # the shell's title ("Local" until it sets one)
-            return SessionLabelInfo(key=tab, alias=tab.title, hostname=tab.title, port=0, custom_name=tab.custom_title)
-        try:
-            hostname, port, _user = host_connection_params(tab.host)
-        except Exception:  # malformed host entry: fall back to the alias
-            hostname, port = tab.host.alias, 22
-        return SessionLabelInfo(key=tab, alias=tab.host.alias, hostname=hostname, port=port,
-                                custom_name=tab.custom_title)
+        return _labels_of(self)._label_info(tab)
 
     def _refresh_labels(self) -> None:
-        order = [tab for tab in self._open_order if tab in self._tabs]
-        labels, self._label_counters = session_tab_labels(
-            [self._label_info(tab) for tab in order], self._label_mode, self._label_counters
-        )
-        self._labels = dict(zip(order, labels))
-        for tab in order:
-            self._set_tab_label_text(tab)
+        return _labels_of(self)._refresh_labels()
 
     def tab_tooltip(self, tab: TerminalTab) -> str:
         """``alias`` / ``user@host:port`` / ``Connected · 121×38`` (+ duplicate hint)."""
