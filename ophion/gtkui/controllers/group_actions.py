@@ -15,6 +15,7 @@ from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..validation import validators_for  # noqa: E402
 from .guards import requires_editable_inventory  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -23,7 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover
 LOGGER = logging.getLogger(__name__)
 
 
-class GroupActions:
+class GroupActions(ControllerBase):
     """Create, rename, duplicate and delete parent and child groups."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -85,13 +86,13 @@ class GroupActions:
         """
 
         mapping = getattr(self.win.manager, "last_duplicate_map", None) or {}
-        store = self.win._credential_store
+        store = self.credential_store
         bindings = {new: store.shared_for_copy(old) for old, new in mapping.items() if store.shared_for_copy(old)}
         if bindings:
             self.win.creds.bind_many(bindings)
         skipped = sum(1 for old in mapping if store.private_for_host(old))
         if skipped:
-            self.win._notify(ngettext(
+            self.notify(ngettext(
                 "{n} host-specific password was not copied; the copy uses its credential, if any.",
                 "{n} host-specific passwords were not copied; the copies use their credentials, if any.",
                 skipped).format(n=skipped), Level.INFO)
@@ -108,7 +109,7 @@ class GroupActions:
         if not name:
             return
         success, msg = self.win.manager.create_parent_group(name)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.tree.rebuild(refresh=True)
             self.win.tree.select_parent_group(name)
@@ -134,7 +135,7 @@ class GroupActions:
                 return
             child_path = f"{base_child}/{name.strip()}" if base_child else name.strip()
             success, msg = self.win.manager.create_child_group(parent, child_path)
-            self.win._log_event(msg, success)
+            self.log_event(msg, success)
             if success:
                 self.win.tree.rebuild(refresh=True)
                 self.win.tree.select_child_group(parent, child_path)
@@ -163,7 +164,7 @@ class GroupActions:
         else:
             child_path = leaf
         success, msg = self.win.manager.create_child_group(parent, child_path)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.tree.rebuild(refresh=True)
             self.win.tree.select_child_group(parent, child_path)
@@ -183,10 +184,10 @@ class GroupActions:
         parent_name, child_name, create_child = selection
         child_name = self.normalize_group_filename(child_name)
         if not create_child:
-            self.win._notify(_("Enter a new child group name."), Level.INFO)
+            self.notify(_("Enter a new child group name."), Level.INFO)
             return
         success, msg = self.win.manager.create_child_group(parent_name, child_name)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.tree.rebuild(refresh=True)
 
@@ -209,7 +210,7 @@ class GroupActions:
         if not new_name:
             return
         success, msg = self.win.manager.rename_parent_group(current, new_name)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.remap_credential_prefix(f"{current}::", f"{new_name}::")
             self.win.favorites.remap_prefix(f"{current}::", f"{new_name}::")
@@ -232,7 +233,7 @@ class GroupActions:
         if not new_name:
             return
         success, msg = self.win.manager.duplicate_parent_group(source, new_name)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self._copy_duplicate_bindings()
             self.win.tree.rebuild(refresh=True)
@@ -255,7 +256,7 @@ class GroupActions:
         if not new_name:
             return
         success, msg = self.win.manager.rename_child_group(parent, current, new_name)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.remap_credential_prefix(
                 f"{parent}::{current}::",
@@ -283,7 +284,7 @@ class GroupActions:
         if not new_name:
             return
         success, msg = self.win.manager.duplicate_child_group(parent, child, new_name)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self._copy_duplicate_bindings()
             self.win.tree.rebuild(refresh=True)
@@ -306,7 +307,7 @@ class GroupActions:
         ):
             return
         success, msg = self.win.manager.delete_parent_group(name)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.unbind_credential_prefix(f"{name}::")
             self.win.colors.forget_group(name)
@@ -332,7 +333,7 @@ class GroupActions:
         ):
             return
         success, msg = self.win.manager.delete_child_group(parent, child)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.unbind_credential_prefix(f"{parent}::{child}::")
             self.win.colors.forget_group(parent, child)
