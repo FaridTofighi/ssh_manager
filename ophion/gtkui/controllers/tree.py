@@ -24,6 +24,7 @@ from .tree_controller import (  # noqa: E402
     FilterTerms, TreeCallbacks, TreeRow, build_tree_rows, filter_host, host_tooltip, parse_filter, search_text_for_host,
     sidebar_page_for,
 )
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -32,7 +33,7 @@ if TYPE_CHECKING:  # pragma: no cover
 LOGGER = logging.getLogger(__name__)
 
 
-class TreeController:
+class TreeController(ControllerBase):
     """Session tree: rows, selection, filters, smart groups and context menus."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -186,10 +187,10 @@ class TreeController:
         self.smart_groups.append(SmartGroup(name=name, query=self.filter_query))
         if not save_smart_groups(self.smart_groups):
             self.smart_groups.pop()
-            self.win._notify_error(_("Could not save the smart group."))
+            self.notify_error(_("Could not save the smart group."))
             return
         self.refresh_smart_groups()
-        self.win._notify_info(_("Saved smart group “{name}”.").format(name=name))
+        self.notify_info(_("Saved smart group “{name}”.").format(name=name))
 
     def delete_smart_group(self, index: int) -> None:
         if index < 0 or index >= len(self.smart_groups):
@@ -204,7 +205,7 @@ class TreeController:
         removed = self.smart_groups.pop(index)
         if not save_smart_groups(self.smart_groups):
             self.smart_groups.insert(index, removed)
-            self.win._notify_error(_("Could not delete the smart group."))
+            self.notify_error(_("Could not delete the smart group."))
             return
         self.refresh_smart_groups()
 
