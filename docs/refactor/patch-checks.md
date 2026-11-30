@@ -79,3 +79,27 @@ for seven auth methods. Every check found a failing test; **none passes vacuousl
 | `_password_for_attempt` | auth | whole suite (`-x`) | a test fails: tests/refactor/test_auth_golden.py::SessionExitTests::test_exit_matrix |
 | `_on_authenticated` | auth | whole suite (`-x`) | a test fails: tests/test_auth_flow.py::TerminalAuthTests::test_no_password_in_logs |
 | `_offer_save` | auth | whole suite (`-x`) | a test fails: tests/test_auth_flow.py::TerminalAuthTests::test_no_password_in_logs |
+
+## Phase 4.1 (ControllerBase)
+
+The controllers now reach the window through `ControllerBase`'s forwarders, which look the window's attribute up
+at call time, so a test that patches `win._notify` & co. still intercepts. Check: each forwarder in turn was made
+to return `None` without reaching the window (on a `git archive` copy), and the tests that name that window
+attribute ran (with `-x`); at least one must fail.
+
+`notify_info` and `notify_warning` have no test that patches or observes them through a controller. That is a
+gap in the suite that existed before this phase, not a patch that passes vacuously (no patch target is
+involved). Their forwarding is tested by the new `tests/test_controller_base.py`. Recorded as a follow-up.
+
+| Forwarder → window attribute | Tests run | Result |
+|---|---|---|
+| `ControllerBase.notify` → `win._notify` | 12 file(s) naming win._notify | a test fails: tests/test_auth_flow.py::ResolutionTests::test_unavailable_credential_notifies_without_the_password |
+| `ControllerBase.notify_error` → `win._notify_error` | the 1 file naming it, then the whole suite (without `test_controller_base.py`) | a test fails: tests/test_macro_ui.py::MacroWindowTests::test_dont_save_passwords_is_blocked_while_macros_exist |
+| `ControllerBase.notify_info` → `win._notify_info` | whole suite without `test_controller_base.py` | no existing test fails (1882 passed): no test patches `win._notify_info` and none observes a controller's info toast; the forwarding is covered by `tests/test_controller_base.py` (it fails) |
+| `ControllerBase.notify_warning` → `win._notify_warning` | whole suite without `test_controller_base.py` | no existing test fails (1882 passed): as for `notify_info`; covered by `tests/test_controller_base.py` |
+| `ControllerBase.log_event` → `win._log_event` | 1 file(s) naming win._log_event | a test fails: tests/test_new_host_target.py::NewHostTargetTests::test_a_duplicate_alias_in_the_same_group_is_refused |
+| `ControllerBase.save_ui_state` → `win._save_ui_state` | 7 file(s) naming win._save_ui_state | a test fails: tests/test_color_ids.py::StoreColorIdTests::test_deleting_a_host_drops_its_id_key_and_saves |
+| `ControllerBase.settings` → `win._settings` | 17 file(s) naming win._settings | a test fails: tests/test_broadcast_ended.py::CloseTests::test_10_q_is_not_typed_into_the_peers |
+| `ControllerBase.credential_store` → `win._credential_store` | 10 file(s) naming win._credential_store | a test fails: tests/refactor/test_task_sites.py::ExportTaskTests::test_error |
+| `ControllerBase.secure_store` → `win._secure_store` | 7 file(s) naming win._secure_store | a test fails: tests/test_host_passwords.py::ControllerTests::test_password_store_problem |
+| `ControllerBase.ui` → `win._ui` | 8 file(s) naming win._ui | a test fails: tests/test_accent_theme.py::StartupTests::test_a_saved_accent_is_applied_before_the_window_is_built |
