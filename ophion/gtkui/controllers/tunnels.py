@@ -24,6 +24,7 @@ from ...tunnels import engine as E  # noqa: E402
 from ...tunnels.model import Forward, forwards_from_metadata, inventory_forwards, set_forwards  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -40,7 +41,7 @@ def _idle(call: Callable[[], None]) -> None:
     GLib.idle_add(run)
 
 
-class TunnelController:
+class TunnelController(ControllerBase):
     def __init__(self, win: "SSHManagerWindow", *, manager: Optional[E.TunnelManager] = None) -> None:
         self.win = win
         self.manager = manager or E.TunnelManager(self._connect, dispatch=_idle)
@@ -85,7 +86,7 @@ class TunnelController:
         current.metadata = set_forwards(current.metadata, forwards)
         ok, message = self.win.manager.update_host(current.parent_group, current.child_group, current.alias, current)
         if not ok:
-            self.win._notify(_("The forwards were not saved: {error}").format(error=message), Level.ERROR)
+            self.notify(_("The forwards were not saved: {error}").format(error=message), Level.ERROR)
         self._changed()
         return ok
 
@@ -104,16 +105,16 @@ class TunnelController:
         if password is None:
             password = creds.resolve_password(host).password or ""
         backend = backend_for(resolved, resolved.option("user") or "", password,
-                              host_key_policy=getattr(self.win._settings, "host_key_policy", "reject"),
+                              host_key_policy=getattr(self.settings, "host_key_policy", "reject"),
                               passphrase=self.win.sessions.saved_key_passphrase(resolved))
         return backend.open_transport("Port forwarding")
 
     # ------------------------------------------------------------- actions
     def start(self, host, forward: Forward, *, interactive: bool = True) -> None:
-        if getattr(self.win._secure_store, "reason", "") == "migration":
+        if getattr(self.secure_store, "reason", "") == "migration":
             from .credentials_controller import migration_pending_text
 
-            self.win._notify(migration_pending_text(), Level.WARNING)
+            self.notify(migration_pending_text(), Level.WARNING)
         key = self.host_key(host)
         if interactive:
             self._interactive.add(key)
@@ -197,7 +198,7 @@ class TunnelController:
                 self._app_failures.append(host.alias if host is not None else key)
             if not pending and self._app_failures:
                 names = ", ".join(sorted(set(self._app_failures)))
-                self.win._notify(ngettext("{n} tunnel did not start ({hosts}). Open Tunnels to retry.",
+                self.notify(ngettext("{n} tunnel did not start ({hosts}). Open Tunnels to retry.",
                                           "{n} tunnels did not start ({hosts}). Open Tunnels to retry.",
                                           len(self._app_failures)).format(n=len(self._app_failures), hosts=names),
                                  Level.WARNING)
@@ -211,10 +212,10 @@ class TunnelController:
         host = self.host(key)
         alias = host.alias if host is not None else key
         if event == "dropped":
-            self.win._notify(_("The tunnels of {host} lost their connection; reconnecting…").format(host=alias),
+            self.notify(_("The tunnels of {host} lost their connection; reconnecting…").format(host=alias),
                              Level.WARNING)
         elif event == "recovered":
-            self.win._notify(_("The tunnels of {host} are connected again.").format(host=alias), Level.SUCCESS)
+            self.notify(_("The tunnels of {host} are connected again.").format(host=alias), Level.SUCCESS)
         self._changed()
 
     def _on_failed(self, key: str, kind: str, exc: Optional[BaseException]) -> None:
@@ -265,7 +266,7 @@ class TunnelController:
         try:
             SftpBackend(exc.hostname, exc.port).accept_host_key(exc)
         except OSError as error:
-            self.win._notify(_("Could not update known_hosts: {error}").format(error=error), Level.WARNING)
+            self.notify(_("Could not update known_hosts: {error}").format(error=error), Level.WARNING)
             return False
         return True
 
