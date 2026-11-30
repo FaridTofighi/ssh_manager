@@ -27,6 +27,7 @@ from ..theme.loader import get_theme_manager  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..widgets.icons import APP_ICON_NAME  # noqa: E402
 from .shortcuts import build_shortcuts_window, refresh_shortcuts_window  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -35,7 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover
 LOGGER = logging.getLogger(__name__)
 
 
-class AppDialogs:
+class AppDialogs(ControllerBase):
     """Application-level dialogs: settings, credentials, config file, about, shortcuts."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -50,12 +51,12 @@ class AppDialogs:
             self.win._theme_mode,
             self.win.terminal_tabs.default_font_scale,
             self.win._ui_font_size,
-            self.win._settings,
+            self.settings,
             on_reset=self.change_master_password,
             on_export=self.export_settings_snapshot,
-            latency_probe=self.win._ui.latency_probe,
+            latency_probe=self.ui.latency_probe,
             density=self.win.density,
-            tab_label_mode=self.win._ui.tab_label_mode,
+            tab_label_mode=self.ui.tab_label_mode,
             inventory=self.inventory_info(),
             shortcuts=getattr(self.win, "shortcut_registry", None),
             security=getattr(self.win, "security", None),
@@ -99,16 +100,16 @@ class AppDialogs:
         self.win.terminal_tabs.apply_font_scale_to_all(values.terminal_font_scale)
         self.win._apply_ui_font(values.ui_font_size)
         self.win.set_density(values.density)
-        self.win._ui.tab_label_mode = values.tab_label_mode.value
+        self.ui.tab_label_mode = values.tab_label_mode.value
         self.win.terminal_tabs.set_label_mode(values.tab_label_mode)
-        self.win._ui.theme_mode = values.theme_mode.value
+        self.ui.theme_mode = values.theme_mode.value
         if values.accent_color is not None:
-            self.win._ui.accent_color = get_theme_manager().set_accent(values.accent_color)
-        self.win._ui.font_scale = values.terminal_font_scale
-        self.win._ui.ui_font_size = self.win._ui_font_size
-        self.win._ui.latency_probe = values.latency_probe
+            self.ui.accent_color = get_theme_manager().set_accent(values.accent_color)
+        self.ui.font_scale = values.terminal_font_scale
+        self.ui.ui_font_size = self.win._ui_font_size
+        self.ui.latency_probe = values.latency_probe
         self.win.host_page.set_latency_enabled(values.latency_probe)
-        settings = self.win._settings
+        settings = self.settings
         settings.host_key_policy = values.host_key_policy
         settings.connect_timeout = values.connect_timeout
         settings.auth_timeout = values.auth_timeout
@@ -139,10 +140,10 @@ class AppDialogs:
             if changed:
                 self.win.sessions.refresh_rdp_engines()
         settings.save()
-        self.win._save_ui_state()
+        self.save_ui_state()
         self.win.terminal_tabs.set_appearance(values.terminal_appearance)
         self.win.inventory.refresh_git_watch()
-        self.win._notify(_("Settings saved."), Level.SUCCESS)
+        self.notify(_("Settings saved."), Level.SUCCESS)
 
     def export_settings_snapshot(self) -> None:
         timestamp = datetime.datetime.utcnow().isoformat(timespec="seconds") + "Z"
@@ -156,22 +157,22 @@ class AppDialogs:
             "generated_at": timestamp,
             "app": {"name": APP_NAME, "version": ""},
             "security_policy": {
-                "host_key_checking": self.win._settings.host_key_policy,
-                "allowed_ciphers": self.win._settings.allowed_ciphers,
-                "allowed_kex_algorithms": self.win._settings.allowed_kex,
+                "host_key_checking": self.settings.host_key_policy,
+                "allowed_ciphers": self.settings.allowed_ciphers,
+                "allowed_kex_algorithms": self.settings.allowed_kex,
             },
-            "secrets_policy": self.win._settings.secrets_policy_with_defaults(),
+            "secrets_policy": self.settings.secrets_policy_with_defaults(),
             "rbac": {
                 "has_per_host_permissions": True,
             },
             "audit_logging": {
-                "enabled": self.win._settings.enable_audit_logging,
-                "path": self.win._settings.audit_log_path if self.win._settings.enable_audit_logging else "",
+                "enabled": self.settings.enable_audit_logging,
+                "path": self.settings.audit_log_path if self.settings.enable_audit_logging else "",
             },
             "git_sync": {
-                "enabled": self.win._settings.git_watch_enabled,
-                "repo_paths": [self.win._settings.git_watch_path] if self.win._settings.git_watch_path else [],
-                "auto_fetch_interval_minutes": int(self.win._settings.git_watch_interval // 60),
+                "enabled": self.settings.git_watch_enabled,
+                "repo_paths": [self.settings.git_watch_path] if self.settings.git_watch_path else [],
+                "auto_fetch_interval_minutes": int(self.settings.git_watch_interval // 60),
             },
             "shared_inventory": {
                 "path": str(self.win.inventory.shared_path) if self.win.inventory.shared_path else "",
@@ -180,9 +181,9 @@ class AppDialogs:
         }
         try:
             write_json_atomic(Path(target).expanduser(), payload, mode=0o600)
-            self.win._notify(_("Settings & policies exported successfully."), Level.SUCCESS)
+            self.notify(_("Settings & policies exported successfully."), Level.SUCCESS)
         except Exception as exc:
-            self.win._notify(_("Export failed: {error}").format(error=exc), Level.WARNING)
+            self.notify(_("Export failed: {error}").format(error=exc), Level.WARNING)
 
     def known_hosts_inventory(self) -> list:
         """``(key, alias, hostname, port)`` of every SSH / SFTP host of the inventory."""
@@ -213,7 +214,7 @@ class AppDialogs:
         TunnelsDialog(self.win, self.win.tunnels).ask()
 
     def open_credentials(self) -> None:
-        dialog = CredentialManagerDialog(self.win, self.win._credential_store)
+        dialog = CredentialManagerDialog(self.win, self.credential_store)
         keys = Gtk.Button.new_with_mnemonic(_("SSH _Keys…"))
         keys.connect("clicked", lambda *_a: self.win.ssh_keys.open_dialog())
         dialog.toolbar.pack_end(keys, False, False, 0)
@@ -242,12 +243,12 @@ class AppDialogs:
     def open_documentation(self) -> None:
         readme = Path(__file__).resolve().parents[3] / "README.md"
         if not readme.exists():
-            self.win._notify_info(_("The documentation (README.md) is not installed."))
+            self.notify_info(_("The documentation (README.md) is not installed."))
             return
         try:
             Gtk.show_uri_on_window(self.win, readme.as_uri(), Gtk.get_current_event_time())
         except GLib.Error as exc:
-            self.win._notify_error(_("Unable to open the documentation: {error}").format(error=exc.message))
+            self.notify_error(_("Unable to open the documentation: {error}").format(error=exc.message))
 
     def show_about(self) -> None:
         about = Gtk.AboutDialog(transient_for=self.win, modal=True)
@@ -281,7 +282,7 @@ class AppDialogs:
     def change_master_password(self) -> None:
         keybox = getattr(self.win, "keybox", None)
         if keybox is None:
-            self.win._notify_info(_("No master password is set. Set one in Preferences → Security."))
+            self.notify_info(_("No master password is set. Set one in Preferences → Security."))
             return
         self._change_keybox_password(keybox)
 
@@ -312,6 +313,6 @@ class AppDialogs:
             run_off_thread(lambda: keybox.reset_password(new_password))
         except KeyboxError as exc:
             LOGGER.warning("master password change failed: %s", exc.code)
-            self.win._notify(_("The master password was not changed. The previous one stays valid."), Level.ERROR)
+            self.notify(_("The master password was not changed. The previous one stays valid."), Level.ERROR)
             return
-        self.win._notify(_("Master password updated."), Level.SUCCESS)
+        self.notify(_("Master password updated."), Level.SUCCESS)
