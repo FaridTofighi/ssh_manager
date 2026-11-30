@@ -103,3 +103,20 @@ involved). Their forwarding is tested by the new `tests/test_controller_base.py`
 | `ControllerBase.credential_store` → `win._credential_store` | 10 file(s) naming win._credential_store | a test fails: tests/refactor/test_task_sites.py::ExportTaskTests::test_error |
 | `ControllerBase.secure_store` → `win._secure_store` | 7 file(s) naming win._secure_store | a test fails: tests/test_host_passwords.py::ControllerTests::test_password_store_problem |
 | `ControllerBase.ui` → `win._ui` | 8 file(s) naming win._ui | a test fails: tests/test_accent_theme.py::StartupTests::test_a_saved_accent_is_applied_before_the_window_is_built |
+
+## Phase 4.3 (relocation behind alias shims)
+
+`tests/refactor/test_patch_targets.py` still resolves every patch string. `tests/refactor/test_alias_shims.py`
+checks each shim: `import ophion.<old>` is the moved module object, and a patch through the old path changes
+what the moved module reads.
+
+Three samples, on a `git archive` copy of the last relocation (4.3.6r): the real object in the moved module was
+replaced by one that raises. The tests that patch it through the **old** path still pass, which shows that the
+patch replaces what the moved code uses; had it reached a different module object, the sabotaged original would
+have run and raised.
+
+| Patch target (old path) | The tests that patch it, with the real object sabotaged | Without a patch |
+|---|---|---|
+| `ophion.gtk_terminal.SavePasswordDialog` | 1 test(s): pass (1 passed in 0.58s) | no other test uses the real object (it is patched wherever a test reaches it) |
+| `ophion.gtk_app.confirm` | 2 test(s): pass (2 passed in 0.67s) | a test that does not patch it fails: tests/test_dialog_sweep.py::DialogSweepTests::test_fixed_content_fits_the_standard_width_too |
+| `ophion.gtk_app.StartupFlow` | 1 test(s): pass (1 passed in 0.92s) | no other test uses the real object (it is patched wherever a test reaches it) |
