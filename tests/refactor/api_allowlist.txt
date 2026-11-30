@@ -31,3 +31,10 @@ ophion.gtk_terminal:TerminalTab._host_key_change  # phase 3 (3.5b): assigned onl
 ophion.gtk_terminal:TerminalTab._host_key_check_id  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_check_id in gtkui/terminal/): the same attribute of the same object
 ophion.gtk_terminal:TerminalTab._host_key_prompt  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_prompt in gtkui/terminal/): the same attribute of the same object
 ophion.gtk_terminal:TerminalTab._passphrase_fill  # phase 3 (3.5i): assigned only in moved code now (self._tab._passphrase_fill in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._strip  # phase 3 (3.7f): assigned only in moved code now (self._tab._strip in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._strip_separator  # phase 3 (3.7f): assigned only in moved code now (self._tab._strip_separator in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._tabs_menu_button  # phase 3 (3.7f): assigned only in moved code now (self._tab._tabs_menu_button in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toggle_handlers  # phase 3 (3.7f): assigned only in moved code now (self._tab._toggle_handlers in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toolbar  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toolbar_row  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar_row in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toolbar_slot  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar_slot in gtkui/terminal/): the same attribute of the same object

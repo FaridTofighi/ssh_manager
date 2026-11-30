@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.toolbar import NotebookToolbar
 from ophion.gtkui.terminal.labels import NotebookLabels
 from ophion.gtkui.terminal.broadcast import NotebookBroadcast
 from ophion.gtkui.terminal.tiles import NotebookTiles
@@ -88,9 +89,9 @@ from ophion.gtkui.theme.tokens import ConnectionStatus, Level, Motion, Size, Spa
 from ophion.gtkui.views.statusbar import SessionStatusBar, apply_stat_level, set_spinner_busy  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.views.workspace import (
     BroadcastStrip,
-    SessionStrip,
+    SessionStrip,  # noqa: F401 (components read it as self._g)
     SessionTab,
-    SessionToolbar,
+    SessionToolbar,  # noqa: F401 (components read it as self._g)
     TileFrame,
     tab_menu_spec,
 )
@@ -119,6 +120,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_toolbar_of = component_accessor(NotebookToolbar, sys.modules[__name__])  # TerminalNotebook's toolbar (gtkui/terminal/toolbar.py)
 _labels_of = component_accessor(NotebookLabels, sys.modules[__name__])  # TerminalNotebook's labels (gtkui/terminal/labels.py)
 _nb_broadcast_of = component_accessor(NotebookBroadcast, sys.modules[__name__])  # TerminalNotebook's broadcast (gtkui/terminal/broadcast.py)
 _tiles_of = component_accessor(NotebookTiles, sys.modules[__name__])  # TerminalNotebook's tiles (gtkui/terminal/tiles.py)
@@ -1383,46 +1385,10 @@ class TerminalNotebook(Gtk.Box):
 
     # ------------------------------------------------------------ building
     def _build_toolbar(self) -> None:
-        bar = SessionToolbar()
-        self._toolbar = bar
-        self._toggle_handlers = {
-            bar.split: bar.split.connect("toggled", self._on_split_toggled),
-            bar.tile: bar.tile.connect("toggled", self._on_tile_toggled),
-            bar.broadcast: bar.broadcast.connect("toggled", self._on_broadcast_toggled),
-            bar.stats: bar.stats.connect("toggled", self._on_stats_toggled),
-        }
-        bar.save.connect("clicked", lambda *_: self.save_current_transcript())
-        bar.plain_copy.connect("clicked", lambda *_: self.copy_current_as_plain_text())
-        bar.reconnect.connect("clicked", lambda *_: self.reconnect_current())
-        bar.record.connect("clicked", lambda *_: self.on_record_clicked() if self.on_record_clicked else None)
-        bar.set_overflow(self._overflow_menu_spec())
-        # In tabs mode the toolbar lives at the right end of the session strip
-        # (the notebook's tab row); in tile mode it gets this row of its own.
-        self._toolbar_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        self._toolbar_row.get_style_context().add_class("session-toolbar-row")
-        self._toolbar_row.pack_end(bar, False, False, 0)
-        self._toolbar_row.show_all()
-        self._toolbar_row.set_no_show_all(True)  # _place_toolbar() owns its visibility
-        self.pack_start(self._toolbar_row, False, False, 0)
+        return _toolbar_of(self)._build_toolbar()
 
     def _build_strip(self) -> None:
-        """One row: session tabs, ``+`` after the last tab, the all-sessions menu and the toolbar."""
-
-        strip = SessionStrip(self.new_local_terminal, on_quick_connect=self._request_quick_connect)
-        strip.on_reorder = self._on_strip_reorder
-        self._tabs_menu_button = IconMenuButton(Icons.CHEVRON_DOWN, _("All sessions"))
-        self._tabs_menu_button.connect("toggled", self._on_tabs_menu_toggled)
-        strip.actions.pack_start(self._tabs_menu_button, False, False, 0)
-        separator = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
-        self._strip_separator = separator
-        strip.actions.pack_start(separator, False, False, 0)
-        self._toolbar_slot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        strip.actions.pack_start(self._toolbar_slot, False, False, 0)
-        strip.show_all()
-        strip.set_no_show_all(True)  # _update_placeholder() owns its visibility
-        strip.hide()
-        self._strip = strip
-        self.pack_start(strip, False, False, 0)
+        return _toolbar_of(self)._build_strip()
 
     def _build_stack(self) -> None:
         self._notebook = Gtk.Notebook()
@@ -1514,13 +1480,10 @@ class TerminalNotebook(Gtk.Box):
         return _labels_of(self).tab_tooltip(tab)
 
     def _on_strip_reorder(self, widget: SessionTab, index: int) -> None:
-        tab = next((t for t, label in self._tab_labels.items() if label is widget), None)
-        if tab is not None and not self._tile_mode:
-            self._notebook.reorder_child(tab, index)  # emits page-reordered → _sync_tab_order
-            self._sync_strip()
+        return _toolbar_of(self)._on_strip_reorder(widget, index)
 
     def _sync_strip(self) -> None:
-        self._strip.set_tabs([self._tab_labels[t] for t in self._ordered_tabs() if t in self._tab_labels])
+        return _toolbar_of(self)._sync_strip()
 
     def _overflow_menu_spec(self):
         return [
