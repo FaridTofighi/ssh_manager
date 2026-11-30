@@ -21,6 +21,7 @@ class ToolbarHost(Protocol):
 
     _broadcast_mode: Any
     _current_tab: Any
+    _destroyed: Any
     _focus_tab: Any
     _notebook: Any
     _on_broadcast_toggled: Any
@@ -34,6 +35,7 @@ class ToolbarHost(Protocol):
     _place_toolbar: Any
     _request_quick_connect: Any
     _set_tile_mode: Any
+    _set_toggle: Any
     _stack: Any
     _strip: Any
     _strip_separator: Any
@@ -42,6 +44,7 @@ class ToolbarHost(Protocol):
     _tab_labels: Any
     _tabs: Any
     _tabs_menu_button: Any
+    _terminal_tabs: Any
     _tile_mode: Any
     _toggle_focus_mode: Any
     _toggle_handlers: Any
@@ -203,3 +206,45 @@ class NotebookToolbar(Component):
             if self._tab._tile_mode:
                 self._tab._set_tile_mode(False)
         self._tab._sync_toolbar()
+
+    def _place_toolbar(self, *, in_strip: bool) -> None:
+        target = self._tab._toolbar_slot if in_strip else self._tab._toolbar_row
+        parent = self._tab._toolbar.get_parent()
+        if parent is not target:
+            if parent is not None:
+                parent.remove(self._tab._toolbar)
+            if in_strip:
+                target.pack_start(self._tab._toolbar, False, False, 0)
+            else:
+                target.pack_end(self._tab._toolbar, False, False, 0)
+            self._tab._toolbar.show_all()
+        self._tab._toolbar_row.set_visible(not in_strip)
+
+    def _set_toggle(self, button: Gtk.ToggleButton, active: bool) -> None:
+        if button.get_active() == active:
+            return
+        handler = self._tab._toggle_handlers[button]
+        button.handler_block(handler)
+        button.set_active(active)
+        button.handler_unblock(handler)
+
+    def _sync_toolbar(self) -> None:
+        bar = self._tab._toolbar
+        tab = self._tab._current_tab()
+        has_tab = tab is not None
+        terminal = bool(tab is not None and tab.is_terminal)  # file browsers: no split, transcript, stats …
+        multiple = len(self._tab._tabs) > 1
+        for widget in (bar.split, bar.save, bar.plain_copy, bar.stats, bar.more):
+            widget.set_sensitive(terminal)
+        bar.reconnect.set_sensitive(has_tab)
+        bar.tile.set_sensitive(multiple)
+        bar.broadcast.set_sensitive(len(self._tab._terminal_tabs()) > 1)
+        self._tab._set_toggle(bar.split, bool(tab and tab.is_split))
+        self._tab._set_toggle(bar.stats, bool(tab and tab.stats_visible))
+        self._tab._set_toggle(bar.tile, self._tab._tile_mode)
+        self._tab._set_toggle(bar.broadcast, self._tab._broadcast_mode)
+
+    def _sync_toolbar_idle(self) -> bool:
+        if not self._tab._destroyed:
+            self._tab._sync_toolbar()
+        return self._g.GLib.SOURCE_REMOVE

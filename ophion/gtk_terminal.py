@@ -1997,9 +1997,7 @@ class TerminalNotebook(Gtk.Box):
         return GLib.SOURCE_REMOVE
 
     def _sync_toolbar_idle(self) -> bool:
-        if not self._destroyed:
-            self._sync_toolbar()
-        return GLib.SOURCE_REMOVE
+        return _toolbar_of(self)._sync_toolbar_idle()
 
     def _on_tab_activity(self, tab: TerminalTab) -> None:
         current = self._current_tab()
@@ -2111,45 +2109,17 @@ class TerminalNotebook(Gtk.Box):
 
     # ------------------------------------------------------------- toolbar
     def _place_toolbar(self, *, in_strip: bool) -> None:
-        target = self._toolbar_slot if in_strip else self._toolbar_row
-        parent = self._toolbar.get_parent()
-        if parent is not target:
-            if parent is not None:
-                parent.remove(self._toolbar)
-            if in_strip:
-                target.pack_start(self._toolbar, False, False, 0)
-            else:
-                target.pack_end(self._toolbar, False, False, 0)
-            self._toolbar.show_all()
-        self._toolbar_row.set_visible(not in_strip)
+        return _toolbar_of(self)._place_toolbar(in_strip=in_strip)
 
     @property
     def toolbar_in_strip(self) -> bool:
         return self._toolbar.get_parent() is self._toolbar_slot
 
     def _set_toggle(self, button: Gtk.ToggleButton, active: bool) -> None:
-        if button.get_active() == active:
-            return
-        handler = self._toggle_handlers[button]
-        button.handler_block(handler)
-        button.set_active(active)
-        button.handler_unblock(handler)
+        return _toolbar_of(self)._set_toggle(button, active)
 
     def _sync_toolbar(self) -> None:
-        bar = self._toolbar
-        tab = self._current_tab()
-        has_tab = tab is not None
-        terminal = bool(tab is not None and tab.is_terminal)  # file browsers: no split, transcript, stats …
-        multiple = len(self._tabs) > 1
-        for widget in (bar.split, bar.save, bar.plain_copy, bar.stats, bar.more):
-            widget.set_sensitive(terminal)
-        bar.reconnect.set_sensitive(has_tab)
-        bar.tile.set_sensitive(multiple)
-        bar.broadcast.set_sensitive(len(self._terminal_tabs()) > 1)
-        self._set_toggle(bar.split, bool(tab and tab.is_split))
-        self._set_toggle(bar.stats, bool(tab and tab.stats_visible))
-        self._set_toggle(bar.tile, self._tile_mode)
-        self._set_toggle(bar.broadcast, self._broadcast_mode)
+        return _toolbar_of(self)._sync_toolbar()
 
     def _on_split_toggled(self, button: Gtk.ToggleButton) -> None:
         tab = self._current_tab()
