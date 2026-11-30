@@ -42,6 +42,7 @@ from gi.repository import Gdk, Gtk  # type: ignore  # noqa: E402
 from ...inventory.backend import has_store  # noqa: E402
 from ..constants import RowKind  # noqa: E402
 from ..i18n import _  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -185,7 +186,7 @@ class _IdColors:
         return bool(gone)
 
 
-class ColorController:
+class ColorController(ControllerBase):
     """User-chosen tree colors for groups and hosts (stored in UI state)."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -207,7 +208,7 @@ class ColorController:
 
         from ..favorites import scope_for
 
-        ui = self.win._ui
+        ui = self.ui
         manager = getattr(self.win, "manager", None)
         self.by_id = _IdColors(self.win, {}, {})
         if manager is None or getattr(ui, "inventory_colors", None) is None:  # no inventory to scope by
@@ -230,7 +231,7 @@ class ColorController:
 
         from .tree_controller import SHARED_PREFIX
 
-        unscoped = self.win._ui.unscoped_colors or {}
+        unscoped = self.ui.unscoped_colors or {}
         groups, hosts = unscoped.get("groups") or {}, unscoped.get("hosts") or {}
         tree = getattr(self.win.manager, "tree", None)
         if not isinstance(tree, dict):  # no parsed inventory to match against: all of them, as before
@@ -290,11 +291,11 @@ class ColorController:
 
         if group is not None:
             self.default_group_color = normalize_color(group) or ""
-            self.win._ui.default_group_color = self.default_group_color
+            self.ui.default_group_color = self.default_group_color
         if host is not None:
             self.default_host_color = normalize_color(host) or ""
-            self.win._ui.default_host_color = self.default_host_color
-        self.win._save_ui_state()
+            self.ui.default_host_color = self.default_host_color
+        self.save_ui_state()
         self.win.tree.recolor()
 
     def set_group_color(self, parent: str, child: str, color: Optional[str]) -> None:
@@ -304,7 +305,7 @@ class ColorController:
         else:
             self.group_colors.pop(key, None)
         self.by_id.set("groups", key, color)
-        self.win._save_ui_state()
+        self.save_ui_state()
 
     def host_color_for(self, parent: str, child: str, alias: str) -> str:
         key = self.win.tree.make_host_key(parent, child, alias)
@@ -317,7 +318,7 @@ class ColorController:
         else:
             self.host_colors.pop(key, None)
         self.by_id.set("hosts", key, color)
-        self.win._save_ui_state()
+        self.save_ui_state()
 
     def move_host(self, old: Tuple[str, str, str], new: Tuple[str, str, str]) -> None:
         """A host got a new ``(parent, child, alias)``: its own colour (or none) goes with it."""
@@ -329,12 +330,12 @@ class ColorController:
         self.host_colors.pop(new_key, None)  # left there by an earlier rename
         if color:
             self.host_colors[new_key] = color
-        self.win._save_ui_state()
+        self.save_ui_state()
 
     def forget_host(self, parent: str, child: str, alias: str) -> None:
         forgotten = self.host_colors.pop(self.win.tree.make_host_key(parent, child, alias), None) is not None
         if self.by_id.prune() or forgotten:
-            self.win._save_ui_state()
+            self.save_ui_state()
 
     def move_group(self, old_parent: str, old_child: str, new_parent: str, new_child: str) -> None:
         """A group was renamed or moved (``old_child`` empty: a top-level one); see :func:`remap_color_keys`."""
@@ -342,13 +343,13 @@ class ColorController:
         before = (dict(self.group_colors), dict(self.host_colors))
         remap_color_keys(self.group_colors, self.host_colors, old_parent, old_child, new_parent, new_child)
         if (self.group_colors, self.host_colors) != before:
-            self.win._save_ui_state()
+            self.save_ui_state()
 
     def forget_group(self, parent: str, child: str = "") -> None:
         before = (dict(self.group_colors), dict(self.host_colors))
         forget_color_keys(self.group_colors, self.host_colors, parent, child)
         if self.by_id.prune() or (self.group_colors, self.host_colors) != before:
-            self.win._save_ui_state()
+            self.save_ui_state()
 
     def apply_imported(self, group_colors: Dict[str, str], host_colors: Dict[str, str]) -> None:
         """Path-keyed colours an import sets: they replace the item's colour by path and by id."""
