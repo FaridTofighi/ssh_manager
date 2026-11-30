@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from .environments import EnvironmentSettings
 from .identity import APP_SLUG
 from .legacy_paths import app_dir, rebase
 from .persistence import write_json_atomic
@@ -302,6 +303,7 @@ class AppSettings:
     shortcuts: Dict[str, Any] = field(default_factory=dict)
     local_shell: LocalShellSettings = field(default_factory=LocalShellSettings)
     macros: MacroSettings = field(default_factory=MacroSettings)
+    environments: EnvironmentSettings = field(default_factory=EnvironmentSettings)  # docs/environments.md
 
     @classmethod
     def load(cls, config_path: Optional[Path] = None) -> "AppSettings":
@@ -404,6 +406,7 @@ class AppSettings:
         instance.local_shell = LocalShellSettings.from_dict(local_shell if isinstance(local_shell, dict) else {})
         macros = data.get("macros")
         instance.macros = MacroSettings.from_dict(macros if isinstance(macros, dict) else {})
+        instance.environments = EnvironmentSettings.from_settings(data)
         shortcuts = data.get("shortcuts")
         if isinstance(shortcuts, dict):
             instance.shortcuts = {str(name): value for name, value in shortcuts.items()}
@@ -449,6 +452,7 @@ class AppSettings:
             "local_shell": self.local_shell.to_dict(),
             "macros": self.macros.to_dict(),
         }
+        self.environments.write_into(payload)  # only what differs from the defaults
         if not (Path(self.config_path).parent / "keybox.json").exists():
             # Before the keybox exists these steer the migration; afterwards they are never written again.
             payload["master_password_hash"] = self.master_password_hash

@@ -73,6 +73,11 @@ def create(folder: Path) -> None:
     settings = AppSettings.load(paths["config"] / "settings.json")
     settings.connect_timeout = 12.5
     settings.host_key_policy = "reject"
+    if hasattr(settings, "environments"):  # non-default environments are written: an older build must ignore them
+        from ophion.environments import Environment
+
+        settings.environments.items = [Environment("Disaster Recovery", "#123456", "DR", True, ("dr",))]
+        settings.environments.confirm_connect = True
     settings.save()
     ui = UiState()
     ui.window_size = (1200, 800)
