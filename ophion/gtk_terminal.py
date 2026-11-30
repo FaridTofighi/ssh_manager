@@ -1995,18 +1995,10 @@ class TerminalNotebook(Gtk.Box):
         return _nb_broadcast_of(self)._terminal_tabs()
 
     def _update_broadcast_ui(self) -> None:
-        targets = [t for t in self._terminal_tabs()
-                   if self._broadcast_included.get(t, True) and self._tab_status.get(t, False)]
-        self._broadcast_strip.set_target_count(len(targets))
-        self._broadcast_strip.set_reveal_child(self._broadcast_mode)
-        for tab in self._tabs:
-            # In tile mode the tile frame shows it; the tab's own outline is for tabs mode.
-            tab.set_broadcast_highlight(self._broadcast_mode and self._broadcast_included.get(tab, True))
-        self._sync_tile_frames()
+        return _nb_broadcast_of(self)._update_broadcast_ui()
 
     def _on_broadcast_include_toggled(self, tab: TerminalTab, active: bool) -> None:
-        self._broadcast_included[tab] = active
-        self._update_broadcast_ui()
+        return _nb_broadcast_of(self)._on_broadcast_include_toggled(tab, active)
 
     def macro_targets(self, source: TerminalTab) -> List[TerminalTab]:
         """Sessions a macro run from ``source`` types into: ``source`` first, then what typed input reaches.
