@@ -28,7 +28,8 @@ from ophion.gtk_terminal import TerminalNotebook  # noqa: E402
 from ophion.gtkui.constants import Icons, TreeColumn  # noqa: E402
 from ophion.gtkui.controllers.actions import WindowActions  # noqa: E402
 from ophion.gtkui.controllers.app_dialogs import AppDialogs  # noqa: E402
-from ophion.gtkui.controllers.colors import ColorController  # noqa: E402
+from ophion.gtkui.controllers.colors import ColorController
+from ophion.gtkui.controllers.environments import EnvironmentController  # noqa: E402
 from ophion.gtkui.controllers.credentials_controller import CredentialController  # noqa: E402
 from ophion.gtkui.controllers.drag_drop import DND_TARGET, DragDropController  # noqa: E402,F401
 from ophion.gtkui.controllers.group_actions import GroupActions  # noqa: E402
@@ -381,6 +382,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         self.actions = WindowActions(self)
         self.layout = LayoutController(self)
         self.colors = ColorController(self)
+        self.environments = EnvironmentController(self)  # the registry (docs/environments.md)
         self.creds = CredentialController(self)
         self.tree = TreeController(self)
         from ophion.gtkui.controllers.favorites import FavoritesController

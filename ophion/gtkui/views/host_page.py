@@ -83,6 +83,7 @@ class HostPageContent:
     crumbs: List[Crumb] = field(default_factory=list)
     title: str = ""
     environment: str = ""
+    environment_class: str = ""  # its badge class (EnvironmentController.badge_class); "" = by kind
     address: str = ""  # mono line under the title
     icon: str = Icons.HOST
     icon_color: str = ""  # the item's tree colour (ColorController.item_color_for); "" = the theme's
@@ -285,7 +286,7 @@ class HostHeader(Gtk.Box):
         if self._badge_class:
             self.badge.get_style_context().remove_class(self._badge_class)
         if content.environment:
-            self._badge_class = f"env-{environment_kind(content.environment)}"
+            self._badge_class = content.environment_class or f"env-{environment_kind(content.environment)}"
             self.badge.get_style_context().add_class(self._badge_class)
             self.badge.set_text(content.environment.upper())
             self.badge.show()

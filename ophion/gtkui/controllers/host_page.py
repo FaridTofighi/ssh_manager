@@ -295,6 +295,7 @@ class HostPageController(ControllerBase):
             crumbs=breadcrumb_for(RowKind.HOST, host.parent_group, host.child_group, host.alias),
             title=host.alias,
             environment=environment,
+            environment_class=getattr(getattr(self.win, "environments", None), "badge_class", lambda _v: "")(environment),
             address=address_text(host, user),
             icon=tree_icon_for(RowKind.HOST, protocol=protocols.protocol_of(host)).name,
             icon_color=self._item_color(host.parent_group, host.child_group, host.alias),

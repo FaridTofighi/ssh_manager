@@ -6,3 +6,6 @@ ophion.gtkui.controllers.ui_state.UiState 120  # 1.2: the two id-keyed colour ma
 ophion.gtkui.controllers.colors.ColorController 232  # 1.2: id-keyed colours (dual-write, id-first lookup, prune on delete, backfill, apply_imported); the id logic itself is in _IdColors
 ophion.inventory.store.InventoryStore 549  # 1.3: the RLock (one attribute) and transaction() holding it around the unchanged body (_transaction); the per-method locking is the _serialized class decorator outside the class
 ophion.settings.AppSettings 202  # environments feature: the environments field, its load and its save (one line each); the logic is in ophion/environments.py
+ophion.gtk_app.SSHManagerWindow 728  # environments feature: creates the EnvironmentController (one line)
+ophion.gtkui.controllers.host_page.HostPageController 501  # environments feature: the badge class from the registry (one line)
+ophion.gtkui.views.host_page.HostPageContent 23  # environments feature: environment_class field

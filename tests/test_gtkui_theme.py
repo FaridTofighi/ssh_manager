@@ -427,3 +427,57 @@ class BroadcastColourTests(unittest.TestCase):
             self.assertIn("@sm_danger", styles[".statusbar .stat-critical"])
             self.assertTrue(any("destructive-action" in sel and "@sm_danger" in decl for sel, decl in rules
                                 if "broadcast" not in sel))
+
+
+class EnvironmentStyleTests(unittest.TestCase):
+    """``environment_style``: badge text >= 4.5:1, dot and strip >= 3:1, in both themes (environments feature)."""
+
+    COLORS = ["#FF0000", "#FFFF00", "#000000", "#111111", "#FFFFFF", "#FAFAFA", "#808080", "#1565C0", "#6A1B9A"]
+
+    def test_contrast_in_both_themes(self) -> None:
+        from ophion.gtkui.theme.tokens import DARK, LIGHT, contrast_ratio, environment_style
+
+        for dark, palette in ((False, LIGHT), (True, DARK)):
+            for color in self.COLORS:
+                with self.subTest(color=color, dark=dark):
+                    style = environment_style(color, dark)
+                    self.assertGreaterEqual(contrast_ratio(style.badge_fg, style.badge_bg), 4.5)
+                    self.assertGreaterEqual(contrast_ratio(style.dot, palette.bg_surface), 3.0)
+                    self.assertGreaterEqual(contrast_ratio(style.strip, palette.bg_surface), 3.0)
+
+    def test_the_seeded_colours_keep_todays_badges(self) -> None:
+        from ophion.environments import DEFAULT_ENVIRONMENTS
+        from ophion.gtkui.theme.tokens import ENV_BADGES, environment_style
+
+        for env in DEFAULT_ENVIRONMENTS:
+            for dark in (False, True):
+                with self.subTest(env=env.name, dark=dark):
+                    style = environment_style(env.color, dark)
+                    self.assertEqual((style.badge_bg, style.badge_fg),
+                                     ENV_BADGES["dark" if dark else "light"][env.name.lower()])
+
+    def test_badge_classes(self) -> None:
+        from ophion.environments import Environment, EnvironmentRegistry, EnvironmentSettings
+        from ophion.gtkui.theme.environment_css import css_for, environment_class
+
+        registry = EnvironmentRegistry(EnvironmentSettings(items=[
+            Environment("Production", "#C62828", "PROD", True, ("prod",)), Environment("DR", "#1565C0"),
+            Environment("Lab"), Environment("QA")]))
+        self.assertEqual(environment_class(registry, "prod"), "env-production")  # as before
+        self.assertEqual(environment_class(registry, "dr"), "env-i1")
+        self.assertEqual(environment_class(registry, "lab"), "env-development")  # its automatic colour is a seeded one
+        self.assertEqual(environment_class(registry, "qa"), "env-i3")  # an automatic colour that is not
+        self.assertEqual(environment_class(registry, "elsewhere"), "env-neutral")
+        css = css_for(list(registry.items), [registry.color_of(e) for e in registry.items], False)
+        self.assertIn(".env-badge.env-i1", css)
+        self.assertNotIn("env-i0", css)  # the seeded colour uses the stylesheet's own class
+
+    def test_one_shared_provider(self) -> None:
+        from ophion.environments import EnvironmentRegistry
+        from ophion.gtkui.theme.environment_css import SHARED
+
+        first, second = EnvironmentRegistry(), EnvironmentRegistry()
+        SHARED.attach(first)
+        provider = SHARED.provider
+        SHARED.attach(second)
+        self.assertIs(SHARED.provider, provider)

@@ -534,3 +534,40 @@ def contrast_report(palette: Palette) -> List[Tuple[str, str, float, float]]:
         ratio = contrast_ratio(getattr(palette, fg_role), getattr(palette, bg_role))
         report.append((fg_role, bg_role, ratio, minimum))
     return report
+
+
+@dataclass(frozen=True)
+class EnvStyle:
+    """The colours an environment is drawn in on one theme (``environment_style``)."""
+
+    dot: str  # the colour dot (>= 3:1 against the surface)
+    badge_bg: str  # the badge background: a tint of the colour over the surface
+    badge_fg: str  # the badge text (>= 4.5:1 against badge_bg)
+    strip: str  # the strip on top of a protected terminal (>= 3:1 against the surface)
+
+
+def environment_style(color: str, dark: bool = False) -> EnvStyle:
+    """Colours for an environment whose colour is ``color`` (``#RRGGBB``). The three seeded colours keep the
+    badge colours of ``ENV_BADGES`` exactly (existing screens do not change)."""
+
+    from ...environments import DEFAULT_ENVIRONMENTS
+    from .accent import readable_color
+
+    palette = DARK if dark else LIGHT
+    surface = palette.bg_surface
+    color = (color or "#808080").upper()
+    dot = readable_color(color, (surface,), 3.0)[0]
+    legacy = {env.color: env.name.lower() for env in DEFAULT_ENVIRONMENTS}.get(color)
+    if legacy:
+        background, foreground = ENV_BADGES["dark" if dark else "light"][legacy]
+        return EnvStyle(dot, background, foreground, dot)
+    tint = 0.28 if dark else 0.18
+    r, g, b = parse_hex(color)
+    sr, sg, sb = parse_hex(surface)
+    background = "#%02X%02X%02X" % tuple(round(s + (c - s) * tint) for c, s in ((r, sr), (g, sg), (b, sb)))
+    foreground = readable_color(color, (background,), 4.5)[0]
+    if contrast_ratio(foreground, background) < 4.5:  # a colour no lightness can save: the theme's text
+        foreground = palette.text_primary
+    if contrast_ratio(dot, surface) < 3.0:
+        dot = palette.text_secondary
+    return EnvStyle(dot, background, foreground, dot)
