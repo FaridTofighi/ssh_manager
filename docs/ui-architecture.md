@@ -1,13 +1,25 @@
 # Ophion GTK UI architecture
 
+Layers, the rules the tests enforce and the seams (`InventoryBackend`, `TaskRunner`, `ControllerBase`, the
+terminal components) are in `architecture.md`.
+
 ```
 ophion/
   gtk_main.py           CLI entry → SSHManagerApplication
-  gtk_app.py            SSHManagerApplication + SSHManagerWindow (composition root) + re-exports
-  gtk_terminal.py       TerminalTab (one session) and TerminalNotebook (workspace)
-  password_dialog.py    re-export of gtkui.dialogs.password
+  gtk_app.py, gtk_terminal.py, password_dialog.py, vte_bridge.py, connector.py
+                        alias shims (phase 4.3): the same modules as ophion/gtkui/<name>.py
   config_viewer.py      GTK-free config lint/save helpers (+ lazy dialog re-export)
+  tasks.py              TaskRunner, CancelToken (GTK-free; gtkui/tasks.py delivers on the main loop)
   gtkui/
+    gtk_app.py          SSHManagerApplication + SSHManagerWindow (composition root) + re-exports
+    gtk_terminal.py     TerminalTab (one session) and TerminalNotebook (workspace): delegators to terminal/
+    terminal/           the tab's and notebook's components: stats, spawn, input, broadcast, hostkeys,
+                        auth, tiles, labels, toolbar, pages (see architecture.md)
+    password_dialog.py  re-export of gtkui.dialogs.password
+    vte_bridge.py       Paramiko channel ↔ Vte.Terminal
+    connector.py        Paramiko connections (worker thread, GLib callbacks)
+    tasks.py            GlibDispatcher, run_task()
+    shortcut_keys.py    is_favorite_key (a leaf: used by the tree and the Favorites list)
     constants.py        RowKind, TreeColumn, Icons
     i18n.py             _() / ngettext()
     validation.py       alias, port, host name and group-name validators
@@ -36,6 +48,8 @@ ophion/
                         import wizard), security_page (Settings → Security)
     views/              header (top bar), sidebar, session_tree, host_page, workspace, statusbar
     controllers/
+      base.py               ControllerBase: notify/settings/… forwarded to the window at call time
+      ports.py              AppContext and its Protocols (what controllers use of the window)
       ui_state.py           UiState + load/save (tolerant)                 (GTK-free)
       notifications.py      ToastController + MessageHistory               (GTK-free)
       tree_controller.py    search/filter parsing, row building, empty states (GTK-free)
@@ -67,7 +81,8 @@ ophion/
 - **Controllers** contain the UI logic and never construct widgets, apart
   from opening dialogs. Each one gets the window (`self.win`) to reach shared
   services (`manager`, stores, settings) and its sibling controllers
-  (`win.tree`, `win.sessions`, …).
+  (`win.tree`, `win.sessions`, …). They subclass `ControllerBase` and use its
+  forwarders (`self.notify(…)`, `self.settings`, …) rather than `self.win._…`.
 - **Tree expansion state** lives in `SessionTreeView.expanded_keys`: the
   `(kind, parent, child)` keys of the groups opened in this session.
   - **Startup:** a new view starts empty, so **every launch shows all groups

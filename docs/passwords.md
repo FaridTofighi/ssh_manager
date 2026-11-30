@@ -3,7 +3,7 @@
 How the terminal finds the password for a connection, when it asks for one,
 and how it knows a login worked. Code: `ophion/auth_flow.py` (no GTK),
 `CredentialController.resolve_password` and `TerminalTab` in
-`ophion/gtk_terminal.py`.
+`ophion/gtkui/gtk_terminal.py` (its authentication part in `ophion/gtkui/terminal/auth.py`).
 
 ## Where passwords are stored
 
