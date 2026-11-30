@@ -10,6 +10,7 @@ from ...settings import _default_data_dir
 from ..dialogs.mobaxterm_import import MobaXtermImportDialog
 from ..i18n import _
 from ..theme.tokens import Level
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -23,7 +24,7 @@ def import_report_dir():
     return _default_data_dir() / "imports"
 
 
-class MobaXtermImportController:
+class MobaXtermImportController(ControllerBase):
     """``win.import-mobaxterm``: run the wizard, then refresh the tree once and select the result."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -35,13 +36,13 @@ class MobaXtermImportController:
             self.dialog.present()
             return
         if getattr(self.win.manager, "store", None) is None:
-            self.win._notify_info(_("MobaXterm imports go into the Ophion inventory; this window shows a "
+            self.notify_info(_("MobaXterm imports go into the Ophion inventory; this window shows a "
                                     "folder inventory."))
             return
         if self.win.manager.read_only:
             self.win.ensure_editable_inventory()  # explains why
             return
-        self.dialog = MobaXtermImportDialog(self.win, self.win.manager, self.win._credential_store,
+        self.dialog = MobaXtermImportDialog(self.win, self.win.manager, self.credential_store,
                                             report_dir=import_report_dir())
         try:
             self.dialog.run()
@@ -58,6 +59,6 @@ class MobaXtermImportController:
         if report.status is ImportStatus.SUCCESS:
             self.win.tree.rebuild()
             self.win.tree.reveal_imported(report.parents)  # the first level only, never the whole tree
-            self.win._notify(_("Imported {hosts} host(s) from MobaXterm.").format(hosts=report.hosts), Level.SUCCESS)
+            self.notify(_("Imported {hosts} host(s) from MobaXterm.").format(hosts=report.hosts), Level.SUCCESS)
         elif report.status is ImportStatus.FAILED:
-            self.win._notify(_("MobaXterm import failed; no changes were made."), Level.ERROR)
+            self.notify(_("MobaXterm import failed; no changes were made."), Level.ERROR)
