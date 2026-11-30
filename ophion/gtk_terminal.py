@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.broadcast import NotebookBroadcast
 from ophion.gtkui.terminal.tiles import NotebookTiles
 from ophion.gtkui.terminal.auth import TabAuth
 from ophion.gtkui.terminal.hostkeys import TabHostKeys
@@ -117,6 +118,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_nb_broadcast_of = component_accessor(NotebookBroadcast, sys.modules[__name__])  # TerminalNotebook's broadcast (gtkui/terminal/broadcast.py)
 _tiles_of = component_accessor(NotebookTiles, sys.modules[__name__])  # TerminalNotebook's tiles (gtkui/terminal/tiles.py)
 _auth_of = component_accessor(TabAuth, sys.modules[__name__])  # TerminalTab's auth (gtkui/terminal/auth.py)
 _hostkeys_of = component_accessor(TabHostKeys, sys.modules[__name__])  # TerminalTab's hostkeys (gtkui/terminal/hostkeys.py)
@@ -1984,31 +1986,13 @@ class TerminalNotebook(Gtk.Box):
         return self._broadcast_mode
 
     def set_broadcast_mode(self, active: bool) -> None:
-        active = bool(active)
-        if active == self._broadcast_mode:
-            self._sync_toolbar()
-            return
-        if active and len(self._terminal_tabs()) < 2:  # file browsers never take part
-            self._log(_("Broadcast needs at least two open terminal sessions."), Level.INFO)
-            self._sync_toolbar()
-            return
-        self._broadcast_mode = active
-        if active and not self._tile_mode:
-            self._set_tile_mode(True)
-        self._update_broadcast_ui()
-        self._sync_toolbar()
-        self._log(
-            _("Broadcast input enabled. Excluded sessions will not receive mirrored input.")
-            if active
-            else _("Broadcast input disabled."),
-            Level.WARNING if active else Level.INFO,
-        )
+        return _nb_broadcast_of(self).set_broadcast_mode(active)
 
     def toggle_broadcast(self) -> None:
-        self._as_user(lambda: self.set_broadcast_mode(not self._broadcast_mode))
+        return _nb_broadcast_of(self).toggle_broadcast()
 
     def _terminal_tabs(self) -> List[SessionPage]:
-        return [tab for tab in self._tabs if tab.is_terminal]
+        return _nb_broadcast_of(self)._terminal_tabs()
 
     def _update_broadcast_ui(self) -> None:
         targets = [t for t in self._terminal_tabs()
