@@ -31,6 +31,7 @@ class AuthHost(Protocol):
     _auth_failure_output: Any
     _auth_method: Any
     _auth_retry_pending: Any
+    _auth_watch_source_id: Any
     _authenticated: Any
     _check_host_key_changed: Any
     _check_marker_now: Any
@@ -50,9 +51,11 @@ class AuthHost(Protocol):
     _input_commit_handlers: Any
     _last_key_input: Any
     _log: Any
+    _marker: Any
     _observe_terminal_input: Any
     _on_password_answer: Any
     _on_preflight: Any
+    _output_events: Any
     _parent_window: Any
     _passphrase_fill: Any
     _password_change_source_id: Any
@@ -67,6 +70,8 @@ class AuthHost(Protocol):
     _password_update_handler: Any
     _pending_detected_password_change: Any
     _persist_detected_password_change: Any
+    _poll_heuristic: Any
+    _poll_marker: Any
     _poll_password_change_output: Any
     _preflight_generation: Any
     _prompt_retry_after_failure: Any
@@ -82,6 +87,7 @@ class AuthHost(Protocol):
     _set_status: Any
     _show_host_key_bar: Any
     _spawn: Any
+    _spawned_at: Any
     _ssh_arguments: Any
     _stage_detected_password_change: Any
     _start_child: Any
@@ -548,3 +554,18 @@ class TabAuth(Component):
             self._g.AuthOutcome.NETWORK: self._g._("Could not reach {alias}.").format(alias=alias),
             self._g.AuthOutcome.OTP_REQUIRED: self._g._("{alias} asks for a one-time code; type it in the terminal.").format(alias=alias),
         }.get(outcome, "")
+
+    def _on_auth_output(self, *_args) -> None:
+        self._tab._output_events += 1
+
+    def _watch_authentication(self) -> None:
+        """Poll for the LocalCommand marker (≤ 250 ms), or apply the fallback heuristic."""
+
+        self._tab._spawned_at = self._g.time.monotonic()
+        self._tab._output_events = 0
+        if self._tab._auth_watch_source_id:
+            self._g.GLib.source_remove(self._tab._auth_watch_source_id)
+        if self._tab._marker is not None:
+            self._tab._auth_watch_source_id = self._g.GLib.timeout_add(250, self._tab._poll_marker)
+        else:
+            self._tab._auth_watch_source_id = self._g.GLib.timeout_add_seconds(self._g.HEURISTIC_DELAY_S, self._tab._poll_heuristic)

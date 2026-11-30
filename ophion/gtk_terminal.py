@@ -23,7 +23,7 @@ from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Vte, Pango  # type: igno
 
 from ophion.auth_flow import (
     AUTH_FAILURE_RE,
-    HEURISTIC_DELAY_S,
+    HEURISTIC_DELAY_S,  # noqa: F401 (components read it as self._g)
     MAX_ATTEMPTS,  # noqa: F401 (components read it as self._g)
     NO_PASSWORD,
     NO_PASSWORD_METHOD_MESSAGE,  # noqa: F401 (components read it as self._g)
@@ -1181,19 +1181,10 @@ class TerminalTab(SessionPage):
 
     # ------------------------------------------------- verified authentication
     def _on_auth_output(self, *_args) -> None:
-        self._output_events += 1
+        return _auth_of(self)._on_auth_output(*_args)
 
     def _watch_authentication(self) -> None:
-        """Poll for the LocalCommand marker (≤ 250 ms), or apply the fallback heuristic."""
-
-        self._spawned_at = time.monotonic()
-        self._output_events = 0
-        if self._auth_watch_source_id:
-            GLib.source_remove(self._auth_watch_source_id)
-        if self._marker is not None:
-            self._auth_watch_source_id = GLib.timeout_add(250, self._poll_marker)
-        else:
-            self._auth_watch_source_id = GLib.timeout_add_seconds(HEURISTIC_DELAY_S, self._poll_heuristic)
+        return _auth_of(self)._watch_authentication()
 
     def _check_marker_now(self) -> bool:
         marker = self._marker
