@@ -29,6 +29,7 @@ from ..dialogs.files import choose_save_file  # noqa: E402
 from ..dialogs.openssh_import import OpenSSHImportDialog  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -44,7 +45,7 @@ def _home(path: Path) -> str:
         return str(path)
 
 
-class StoreActions:
+class StoreActions(ControllerBase):
     """Actions that only make sense for the app-owned inventory (``StoreConfigManager``)."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -57,7 +58,7 @@ class StoreActions:
 
     def _require_store(self) -> bool:
         if self.manager is None:
-            self.win._notify_info(_("Imports go into the Ophion inventory; this window shows a folder inventory."))
+            self.notify_info(_("Imports go into the Ophion inventory; this window shows a folder inventory."))
             return False
         if self.manager.read_only:
             show_message(self.win, _("The inventory is read-only"), self.manager.read_only_reason, level=Level.WARNING)
@@ -79,19 +80,19 @@ class StoreActions:
         self._commit(plan, policy, legacy=True)
 
     def _commit(self, plan, policy: Policy, *, legacy: bool) -> Optional[object]:
-        legacy_bindings = self.win._credential_store.legacy_bindings() if legacy else None
+        legacy_bindings = self.credential_store.legacy_bindings() if legacy else None
         try:
-            report = commit_openssh_import(plan, self.manager, self.win._credential_store, policy=policy,
+            report = commit_openssh_import(plan, self.manager, self.credential_store, policy=policy,
                                            legacy_bindings=legacy_bindings)
         except (InventoryError, SecureStoreError, KeyError) as exc:
-            self.win._notify_error(_("Import failed, no changes were made: {error}").format(error=exc))
+            self.notify_error(_("Import failed, no changes were made: {error}").format(error=exc))
             return None
         LOGGER.info("OpenSSH import: %d added, %d skipped", report.added, report.skipped_existing)
         self.win.tree.rebuild(refresh=False)
         if report.first_group:
             self.win.tree.reveal_imported([report.first_group])  # the first level only
         level = Level.WARNING if report.errors or report.bindings_unmatched else Level.SUCCESS
-        self.win._notify(report.summary(), level)
+        self.notify(report.summary(), level)
         return report
 
     # ------------------------------------------------------- first-run offer
@@ -141,7 +142,7 @@ class StoreActions:
             Path(target).expanduser().parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             path = write_export(self.win.manager.tree, Path(target))
         except (OSError, ValueError) as exc:
-            self.win._notify_error(_("Export failed: {error}").format(error=exc))
+            self.notify_error(_("Export failed: {error}").format(error=exc))
             return None
         skipped = len(non_ssh_hosts(self.win.manager.tree))
         message = _("Exported to {path}.").format(path=_home(path))
@@ -149,7 +150,7 @@ class StoreActions:
             message += " " + ngettext("{n} host that is not an SSH host (FTP, SFTP …) was left out.",
                                       "{n} hosts that are not SSH hosts (FTP, SFTP …) were left out.",
                                       skipped).format(n=skipped)
-        self.win._notify(message, Level.SUCCESS)
+        self.notify(message, Level.SUCCESS)
         if offer_include:
             self.offer_include(path, ask=ask)
         return path
@@ -159,7 +160,7 @@ class StoreActions:
         try:
             new, diff = include_line_change(config, target)
         except OSError as exc:
-            self.win._notify_error(_("Cannot read {path}: {error}").format(path=_home(config), error=exc))
+            self.notify_error(_("Cannot read {path}: {error}").format(path=_home(config), error=exc))
             return None
         if new is None:
             return None  # already included
@@ -171,12 +172,12 @@ class StoreActions:
         try:
             backup = apply_include_line(config, target)
         except OSError as exc:
-            self.win._notify_error(_("Could not change {path}: {error}").format(path=_home(config), error=exc))
+            self.notify_error(_("Could not change {path}: {error}").format(path=_home(config), error=exc))
             return None
         message = _("Added the Include line to ~/.ssh/config.")
         if backup is not None:
             message += " " + _("Backup: {path}").format(path=_home(backup))
-        self.win._notify(message, Level.SUCCESS)
+        self.notify(message, Level.SUCCESS)
         return backup
 
     # -------------------------------------------------------------- backups
@@ -187,10 +188,10 @@ class StoreActions:
         try:
             path = manager.store.backup("manual")
         except (OSError, InventoryError) as exc:
-            self.win._notify_error(_("Backup failed: {error}").format(error=exc))
+            self.notify_error(_("Backup failed: {error}").format(error=exc))
             return None
         if path is not None:
-            self.win._notify(_("Backed up to {path}.").format(path=_home(path)), Level.SUCCESS)
+            self.notify(_("Backed up to {path}.").format(path=_home(path)), Level.SUCCESS)
         return path
 
     def reveal_inventory(self) -> None:
@@ -200,4 +201,4 @@ class StoreActions:
         try:
             Gtk.show_uri_on_window(self.win, manager.base_dir.parent.as_uri(), Gtk.get_current_event_time())
         except GLib.Error as exc:
-            self.win._notify_error(_("Cannot open the folder: {error}").format(error=exc.message))
+            self.notify_error(_("Cannot open the folder: {error}").format(error=exc.message))
