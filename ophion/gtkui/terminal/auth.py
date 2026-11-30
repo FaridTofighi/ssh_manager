@@ -18,7 +18,9 @@ if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
     from gi.repository import Vte  # type: ignore
     from ophion.auth_flow import AuthOutcome
+    from ophion.auth_flow import Decision
     from ophion.auth_flow import PasswordResolution
+    from ophion.auth_flow import SaveOffer
 
 
 class AuthHost(Protocol):
@@ -58,6 +60,7 @@ class AuthHost(Protocol):
     _on_authenticated: Any
     _on_password_answer: Any
     _on_preflight: Any
+    _on_save_decision: Any
     _output_events: Any
     _parent_window: Any
     _passphrase_fill: Any
@@ -89,6 +92,7 @@ class AuthHost(Protocol):
     _session_password: Any
     _set_status: Any
     _show_host_key_bar: Any
+    _show_save_dialog: Any
     _spawn: Any
     _spawned_at: Any
     _ssh_arguments: Any
@@ -614,3 +618,70 @@ class TabAuth(Component):
         if self._tab._password_source in self._g.SOURCE_PROMPTED and self._tab._attempt_password:
             self._tab._session_password = self._tab._attempt_password  # this tab; written only if the user says Save
         self._tab._offer_save(method)
+
+    def offer_save_password(self, password: str, *, verified: bool = True) -> None:
+        """A backend that authenticated by itself (Paramiko) with a typed ``password``: maybe ask to save it."""
+
+        self._tab._password_source = "retry"
+        self._tab._attempt_password = password
+        self._tab._session_password = password
+        self._tab._flow.attempt("retry", password)
+        self._tab._offer_save("sentinel" if verified else "heuristic")
+
+    def _offer_save(self, method: str) -> None:
+        """After a verified login with a typed password: "Save this password for ‘alias’?" (once per tab)."""
+
+        service = self._tab._password_service
+        if service is None:
+            return
+        try:
+            context = service.password_save_context(self._tab._host)
+        except Exception as exc:  # storage problems never break the session
+            self._g.LOGGER.warning("password save context unavailable: %s", type(exc).__name__)
+            context = self._g.SaveContext(can_save=False, reason=self._g._("Saved passwords are unavailable right now."))
+        offer, notice = self._tab._flow.on_authenticated(method, context)
+        if notice:
+            self._tab._log(self._g._(notice), self._g.Level.INFO)
+        if offer is not None and self._tab._attempt_password:
+            self._tab._show_save_dialog(offer, self._tab._attempt_password)
+
+    def _show_save_dialog(self, offer: SaveOffer, password: str) -> None:
+        if self._tab._save_dialog is not None:
+            self._tab._save_dialog.dismiss()
+        self._tab._save_dialog = self._g.SavePasswordDialog(
+            self._tab._parent_window(), offer, self._g.functools.partial(self._tab._on_save_decision, password=password))
+
+    def _on_save_decision(self, decision: Decision, *, password: str) -> Optional[str]:
+        """Apply the user's answer; an error message keeps the dialog open (Retry Save)."""
+
+        self._tab._flow.decide(decision)
+        if decision is not self._g.Decision.SAVE or self._tab._password_service is None:
+            self._tab._save_dialog = None
+            return None
+        try:
+            status, message = self._tab._password_service.save_host_password(self._tab._host, password)
+        except Exception as exc:  # the session stays connected whatever happens here
+            self._g.LOGGER.warning("saving the host password failed: %s", type(exc).__name__)
+            status, message = "error", self._g._("Could not save the password. The session stays connected.")
+        if status == "error":
+            self._tab._log(message, self._g.Level.WARNING)
+            return message
+        self._tab._save_dialog = None
+        self._tab._log(message, self._g.Level.SUCCESS if status == "saved" else self._g.Level.WARNING)
+        return None
+
+    def _stop_auth_sources(self, keep_retry: bool = False) -> None:
+        """Remove every auth-related GLib source (also on destroy) and the marker file."""
+
+        names = ["_auth_watch_source_id"] + ([] if keep_retry else ["_retry_timeout_id"])
+        for name in names:
+            source_id = getattr(self._tab, name, 0)
+            if source_id:
+                self._g.GLib.source_remove(source_id)
+                setattr(self._tab, name, 0)
+        marker = getattr(self._tab, "_marker", None)
+        if marker is not None and not keep_retry:
+            try:
+                marker.unlink()
+            except OSError:
+                pass

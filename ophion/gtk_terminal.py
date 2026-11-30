@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import functools
+import functools  # noqa: F401 (components read it as self._g)
 import logging
 import math
 import os  # noqa: F401 (components read it as self._g)
@@ -1199,71 +1199,19 @@ class TerminalTab(SessionPage):
         return _auth_of(self)._on_authenticated(method)
 
     def offer_save_password(self, password: str, *, verified: bool = True) -> None:
-        """A backend that authenticated by itself (Paramiko) with a typed ``password``: maybe ask to save it."""
-
-        self._password_source = "retry"
-        self._attempt_password = password
-        self._session_password = password
-        self._flow.attempt("retry", password)
-        self._offer_save("sentinel" if verified else "heuristic")
+        return _auth_of(self).offer_save_password(password, verified=verified)
 
     def _offer_save(self, method: str) -> None:
-        """After a verified login with a typed password: "Save this password for ‘alias’?" (once per tab)."""
-
-        service = self._password_service
-        if service is None:
-            return
-        try:
-            context = service.password_save_context(self._host)
-        except Exception as exc:  # storage problems never break the session
-            LOGGER.warning("password save context unavailable: %s", type(exc).__name__)
-            context = SaveContext(can_save=False, reason=_("Saved passwords are unavailable right now."))
-        offer, notice = self._flow.on_authenticated(method, context)
-        if notice:
-            self._log(_(notice), Level.INFO)
-        if offer is not None and self._attempt_password:
-            self._show_save_dialog(offer, self._attempt_password)
+        return _auth_of(self)._offer_save(method)
 
     def _show_save_dialog(self, offer: SaveOffer, password: str) -> None:
-        if self._save_dialog is not None:
-            self._save_dialog.dismiss()
-        self._save_dialog = SavePasswordDialog(
-            self._parent_window(), offer, functools.partial(self._on_save_decision, password=password))
+        return _auth_of(self)._show_save_dialog(offer, password)
 
     def _on_save_decision(self, decision: Decision, *, password: str) -> Optional[str]:
-        """Apply the user's answer; an error message keeps the dialog open (Retry Save)."""
-
-        self._flow.decide(decision)
-        if decision is not Decision.SAVE or self._password_service is None:
-            self._save_dialog = None
-            return None
-        try:
-            status, message = self._password_service.save_host_password(self._host, password)
-        except Exception as exc:  # the session stays connected whatever happens here
-            LOGGER.warning("saving the host password failed: %s", type(exc).__name__)
-            status, message = "error", _("Could not save the password. The session stays connected.")
-        if status == "error":
-            self._log(message, Level.WARNING)
-            return message
-        self._save_dialog = None
-        self._log(message, Level.SUCCESS if status == "saved" else Level.WARNING)
-        return None
+        return _auth_of(self)._on_save_decision(decision, password=password)
 
     def _stop_auth_sources(self, keep_retry: bool = False) -> None:
-        """Remove every auth-related GLib source (also on destroy) and the marker file."""
-
-        names = ["_auth_watch_source_id"] + ([] if keep_retry else ["_retry_timeout_id"])
-        for name in names:
-            source_id = getattr(self, name, 0)
-            if source_id:
-                GLib.source_remove(source_id)
-                setattr(self, name, 0)
-        marker = getattr(self, "_marker", None)
-        if marker is not None and not keep_retry:
-            try:
-                marker.unlink()
-            except OSError:
-                pass
+        return _auth_of(self)._stop_auth_sources(keep_retry)
 
     @property
     def authenticated(self) -> bool:
