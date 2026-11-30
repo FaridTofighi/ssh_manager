@@ -61,8 +61,9 @@ report() {  # report <number> <name> <command…>: the outcome is shown, never f
 }
 
 suite() {  # the full suite; passed must reach the baseline (minus legacy tests removed under R4 (a))
-  python3 tools/run_gtk_tests.py -- python3 -m pytest -q -p no:cacheprovider tests >"$WORK/suite.txt" 2>&1
+  python3 tools/run_gtk_tests.py -- python3 -m pytest -q -p no:cacheprovider -rfE tests >"$WORK/suite.txt" 2>&1
   local status=$?
+  grep -E '^(FAILED|ERROR) ' "$WORK/suite.txt"  # the names of failing tests, so a flaky one can be identified
   local line; line="$(grep -E '^[0-9]+ (passed|failed)|[0-9]+ passed' "$WORK/suite.txt" | tail -1)"
   echo "suite: $line"
   python3 - "$line" "$REF/baseline_counts.json" <<'EOF'

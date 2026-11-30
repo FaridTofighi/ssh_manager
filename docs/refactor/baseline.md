@@ -156,3 +156,12 @@ file restored with `git checkout -- <file>` (the tree clean afterwards; a gate r
 | A colour key dropped | `ophion/gtkui/controllers/ui_state.py` `UiState.to_dict`: the `host_colors` entry removed | **red** (exit 1): steps 5, 6 and 7 | suite: 9 failed (1766 passed), among them `test_persistence_golden` (`persist_ui_state.json`); security step: 1 failed; cross-version: all three reads differ from the old build's |
 
 Gate run times on the mutations: 644 s, 518 s and 517 s (steps 9 and 10 skipped: no GTK commit, not a phase end).
+
+## Flaky tests found later (R13)
+
+* **Phase 3, commit 85ee76b (3.5j), unidentified.** The gate's full suite reported 1 failed, 1885 passed. The
+  four methods moved in that commit have their tests (`test_auth_flow`, `test_password_recovery`,
+  `test_gtk_terminal_helpers`, `refactor/test_auth_golden`), and all 96 of them passed. A full-suite rerun on
+  the same commit passed all 1886. The gate did not keep the failing test's name, so it cannot be
+  named. Per R13 the commit was reverted (af3f18a) and retried in two smaller steps, not rerun until green.
+  Since then the gate prints the names of failing tests (`pytest -rfE`), so a recurrence will be named here.
