@@ -99,7 +99,7 @@ from ophion.gtkui.theme.tokens import UI_FONT_FAMILIES  # noqa: E402
 from ophion.gtkui.widgets.icons import install_app_icon, register_icon_path  # noqa: E402
 from ophion.identity import APP_ID, APP_NAME, APP_SLUG, LEGACY_APP_NAME  # noqa: E402
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = logging.getLogger("ophion.gtk_app")  # its name before phase 4.3 moves it
 
 
 def _system_font_family() -> str:

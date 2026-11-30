@@ -120,7 +120,7 @@ class PasswordService(Protocol):
     def password_save_context(self, host: HostEntry) -> SaveContext: ...
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
-LOGGER = logging.getLogger(__name__)
+LOGGER = logging.getLogger("ophion.gtk_terminal")  # its name before phase 4.3 moves it
 _pages_of = component_accessor(NotebookPages, sys.modules[__name__])  # TerminalNotebook's pages (gtkui/terminal/pages.py)
 _toolbar_of = component_accessor(NotebookToolbar, sys.modules[__name__])  # TerminalNotebook's toolbar (gtkui/terminal/toolbar.py)
 _labels_of = component_accessor(NotebookLabels, sys.modules[__name__])  # TerminalNotebook's labels (gtkui/terminal/labels.py)

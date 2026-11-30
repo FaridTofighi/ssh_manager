@@ -18,7 +18,7 @@ from .auth_flow import MAX_ATTEMPTS, PasswordRequest, PasswordResolution, source
 from .connection_state import ConnectionState, ConnectionStateMachine
 from .secure_store import SecureStore, SecureStoreError
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = logging.getLogger("ophion.connector")  # its name before phase 4.3 moves it
 
 
 class HostConfig(Protocol):
