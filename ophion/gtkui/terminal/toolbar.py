@@ -19,6 +19,7 @@ if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
 class ToolbarHost(Protocol):
     """What ``NotebookToolbar`` uses of its owner (``TerminalNotebook``), read at call time."""
 
+    _as_user: Any
     _broadcast_mode: Any
     _current_tab: Any
     _destroyed: Any
@@ -73,6 +74,7 @@ class ToolbarHost(Protocol):
     reset_font: Any
     save_current_transcript: Any
     set_broadcast_mode: Any
+    set_tile_mode: Any
 
 
 class NotebookToolbar(Component):
@@ -248,3 +250,20 @@ class NotebookToolbar(Component):
         if not self._tab._destroyed:
             self._tab._sync_toolbar()
         return self._g.GLib.SOURCE_REMOVE
+
+    def _on_split_toggled(self, button: Gtk.ToggleButton) -> None:
+        tab = self._tab._current_tab()
+        if tab and tab.is_split != button.get_active():
+            tab.toggle_split()
+        self._tab._sync_toolbar()
+
+    def _on_tile_toggled(self, button: Gtk.ToggleButton) -> None:
+        self._tab._as_user(lambda: self._tab.set_tile_mode(button.get_active()))
+
+    def _on_broadcast_toggled(self, button: Gtk.ToggleButton) -> None:
+        self._tab._as_user(lambda: self._tab.set_broadcast_mode(button.get_active()))
+
+    def _on_stats_toggled(self, button: Gtk.ToggleButton) -> None:
+        tab = self._tab._current_tab()
+        if tab:
+            tab.set_stats_visible(button.get_active())

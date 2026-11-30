@@ -2122,18 +2122,13 @@ class TerminalNotebook(Gtk.Box):
         return _toolbar_of(self)._sync_toolbar()
 
     def _on_split_toggled(self, button: Gtk.ToggleButton) -> None:
-        tab = self._current_tab()
-        if tab and tab.is_split != button.get_active():
-            tab.toggle_split()
-        self._sync_toolbar()
+        return _toolbar_of(self)._on_split_toggled(button)
 
     def _on_tile_toggled(self, button: Gtk.ToggleButton) -> None:
-        self._as_user(lambda: self.set_tile_mode(button.get_active()))
+        return _toolbar_of(self)._on_tile_toggled(button)
 
     def _on_broadcast_toggled(self, button: Gtk.ToggleButton) -> None:
-        self._as_user(lambda: self.set_broadcast_mode(button.get_active()))
+        return _toolbar_of(self)._on_broadcast_toggled(button)
 
     def _on_stats_toggled(self, button: Gtk.ToggleButton) -> None:
-        tab = self._current_tab()
-        if tab:
-            tab.set_stats_visible(button.get_active())
+        return _toolbar_of(self)._on_stats_toggled(button)
