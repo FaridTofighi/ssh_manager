@@ -7,13 +7,14 @@ See the package docstring for how moved code reads its owner (``self._tab``) and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol
 
 from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gdk, Vte  # type: ignore
     from ophion.gtk_terminal import TerminalTab  # defined there; for annotations only
+    from ophion.gtkui.session_page import SessionPage
 
 
 class BroadcastHost(Protocol):
@@ -101,3 +102,81 @@ class TabBroadcast(Component):
             self._tab.emit("reconnect-requested")
         else:  # not in a notebook (tests)
             self._tab.reconnect()
+
+
+class NotebookBroadcastHost(Protocol):
+    """What ``NotebookBroadcast`` uses of its owner (``TerminalNotebook``), read at call time."""
+
+    _active_terminal: Any
+    _as_user: Any
+    _broadcast_included: Any
+    _broadcast_mode: Any
+    _broadcast_strip: Any
+    _has_handler: Any
+    _input_observer: Any
+    _last_key_input: Any
+    _log: Any
+    _observe_terminal_input: Any
+    _pane_frames: Any
+    _pane_holder: Any
+    _request_close: Any
+    _request_close_ended: Any
+    _request_reconnect: Any
+    _session_active: Any
+    _set_tile_mode: Any
+    _sync_tile_frames: Any
+    _sync_toolbar: Any
+    _tab_status: Any
+    _tabs: Any
+    _terminal_tabs: Any
+    _tile_mode: Any
+    _update_broadcast_ui: Any
+    emit: Any
+    focus_neighbor: Any
+    reconnect: Any
+    set_broadcast_mode: Any
+
+
+class NotebookBroadcast(Component):
+    """The broadcast part of ``TerminalNotebook``."""
+
+    def set_broadcast_mode(self, active: bool) -> None:
+        active = bool(active)
+        if active == self._tab._broadcast_mode:
+            self._tab._sync_toolbar()
+            return
+        if active and len(self._tab._terminal_tabs()) < 2:  # file browsers never take part
+            self._tab._log(self._g._("Broadcast needs at least two open terminal sessions."), self._g.Level.INFO)
+            self._tab._sync_toolbar()
+            return
+        self._tab._broadcast_mode = active
+        if active and not self._tab._tile_mode:
+            self._tab._set_tile_mode(True)
+        self._tab._update_broadcast_ui()
+        self._tab._sync_toolbar()
+        self._tab._log(
+            self._g._("Broadcast input enabled. Excluded sessions will not receive mirrored input.")
+            if active
+            else self._g._("Broadcast input disabled."),
+            self._g.Level.WARNING if active else self._g.Level.INFO,
+        )
+
+    def toggle_broadcast(self) -> None:
+        self._tab._as_user(lambda: self._tab.set_broadcast_mode(not self._tab._broadcast_mode))
+
+    def _terminal_tabs(self) -> List[SessionPage]:
+        return [tab for tab in self._tab._tabs if tab.is_terminal]
+
+    def _update_broadcast_ui(self) -> None:
+        targets = [t for t in self._tab._terminal_tabs()
+                   if self._tab._broadcast_included.get(t, True) and self._tab._tab_status.get(t, False)]
+        self._tab._broadcast_strip.set_target_count(len(targets))
+        self._tab._broadcast_strip.set_reveal_child(self._tab._broadcast_mode)
+        for tab in self._tab._tabs:
+            # In tile mode the tile frame shows it; the tab's own outline is for tabs mode.
+            tab.set_broadcast_highlight(self._tab._broadcast_mode and self._tab._broadcast_included.get(tab, True))
+        self._tab._sync_tile_frames()
+
+    def _on_broadcast_include_toggled(self, tab: TerminalTab, active: bool) -> None:
+        self._tab._broadcast_included[tab] = active
+        self._tab._update_broadcast_ui()
