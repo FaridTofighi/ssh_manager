@@ -181,3 +181,8 @@ Gate run times on the mutations: 644 s, 518 s and 517 s (steps 9 and 10 skipped:
   busy with other programs (a web browser near 40 % CPU), and the gates' suite time had grown from 498 to 534 s.
   Per R13, 4.1g was reverted and retried once. The step was already one controller, so it could not be made
   smaller.
+* **Phase 4, commit abae8f2 (4.2): `tests/test_dialog_sweep.py::DialogSweepTests::test_fixed_content_fits_the_standard_width_too`.**
+  It failed once in the gate's full suite, on a commit that only moved `is_favorite_key` into a leaf module.
+  Alone it passed 3 of 3 times. This is the third different full-suite flake in Phases 3–4 (with the pane-click
+  and favorites-timing tests above), all while the machine ran other heavy programs. Per R13, 4.2 was reverted
+  and retried once, unchanged; it is the smallest step there is.
