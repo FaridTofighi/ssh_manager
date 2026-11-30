@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Optional, Protocol
 from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
+    from gi.repository import Vte  # type: ignore
     from ophion.gtk_terminal import TerminalTab  # defined there; for annotations only
     from ophion.gtkui.views.workspace import TileFrame
 
@@ -47,6 +48,7 @@ class TileHost(Protocol):
     _user_layout_change: Any
     _zoomed_tile: Any
     close_tab: Any
+    get_toplevel: Any
     label_for: Any
     set_broadcast_mode: Any
     set_tile_mode: Any
@@ -175,3 +177,30 @@ class NotebookTiles(Component):
         self._tab._emit_sessions_changed()  # host bar, status bar
         if restore and keep is not None and not self._tab._user_layout_change:  # a user toggle: _as_user does it
             self._g.GLib.idle_add(self._tab._focus_after_layout, keep)
+
+    def _focus_in_sessions(self) -> bool:
+        """Keyboard focus is in the sessions area, or nowhere (then the session may take it)."""
+
+        toplevel = self._tab.get_toplevel()
+        focus = toplevel.get_focus() if isinstance(toplevel, self._g.Gtk.Window) else None
+        return focus is None or focus is self._tab or focus.is_ancestor(self._tab)
+
+    def _focus_after_layout(self, tab: TerminalTab) -> bool:
+        """Once the new layout is shown: the kept session's active pane gets the keyboard (if still current)."""
+
+        if tab in self._tab._tabs and tab is self._tab._current_tab():
+            tab.focus_terminal()  # waits until the terminal is realized and mapped
+        return self._g.GLib.SOURCE_REMOVE
+
+    def activate_pane(self, tab: TerminalTab, terminal: Optional[Vte.Terminal] = None) -> bool:
+        """Make ``tab`` (and ``terminal``, one of its panes) active and give it the keyboard.
+
+        The single activation path for the workspace: clicks on a pane or tile,
+        Alt+arrows, Ctrl+Tab, Alt+1…9, the session strip and the tab menu all end
+        up in :meth:`TerminalTab.activate_pane`, which reports back through
+        :meth:`_on_tab_activated`. Returns whether the active pane of ``tab`` changed.
+        """
+
+        if tab not in self._tab._tabs:
+            return False
+        return tab.activate_pane(terminal)

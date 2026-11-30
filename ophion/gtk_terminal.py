@@ -1809,17 +1809,7 @@ class TerminalNotebook(Gtk.Box):
             self._focus_tab(tab)
 
     def activate_pane(self, tab: TerminalTab, terminal: Optional[Vte.Terminal] = None) -> bool:
-        """Make ``tab`` (and ``terminal``, one of its panes) active and give it the keyboard.
-
-        The single activation path for the workspace: clicks on a pane or tile,
-        Alt+arrows, Ctrl+Tab, Alt+1…9, the session strip and the tab menu all end
-        up in :meth:`TerminalTab.activate_pane`, which reports back through
-        :meth:`_on_tab_activated`. Returns whether the active pane of ``tab`` changed.
-        """
-
-        if tab not in self._tabs:
-            return False
-        return tab.activate_pane(terminal)
+        return _tiles_of(self).activate_pane(tab, terminal)
 
     def _focus_tab(self, tab: TerminalTab) -> None:
         self.activate_pane(tab)
@@ -2096,18 +2086,10 @@ class TerminalNotebook(Gtk.Box):
         return _tiles_of(self)._set_tile_mode(active)
 
     def _focus_in_sessions(self) -> bool:
-        """Keyboard focus is in the sessions area, or nowhere (then the session may take it)."""
-
-        toplevel = self.get_toplevel()
-        focus = toplevel.get_focus() if isinstance(toplevel, Gtk.Window) else None
-        return focus is None or focus is self or focus.is_ancestor(self)
+        return _tiles_of(self)._focus_in_sessions()
 
     def _focus_after_layout(self, tab: TerminalTab) -> bool:
-        """Once the new layout is shown: the kept session's active pane gets the keyboard (if still current)."""
-
-        if tab in self._tabs and tab is self._current_tab():
-            tab.focus_terminal()  # waits until the terminal is realized and mapped
-        return GLib.SOURCE_REMOVE
+        return _tiles_of(self)._focus_after_layout(tab)
 
     # ----------------------------------------------------------------- helpers
     def _tab_label_text(self, tab: TerminalTab) -> str:
