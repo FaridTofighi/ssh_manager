@@ -19,6 +19,7 @@ from ...secure_store import EncryptedFileKeyring, FileKeyring, SecureStoreError 
 from ..dialogs.confirm import confirm  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -32,7 +33,7 @@ def migration_pending_text() -> str:
              "Finish migration.")
 
 
-class CredentialController:
+class CredentialController(ControllerBase):
     """Credential bindings, permissions and password persistence for hosts."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -80,10 +81,10 @@ class CredentialController:
 
     def bind_many(self, mapping: Dict[str, Optional[str]]) -> bool:
         try:
-            self.win._credential_store.bind_many(mapping)
+            self.credential_store.bind_many(mapping)
             return True
         except (SecureStoreError, KeyError) as exc:
-            self.win._notify(_("Could not save credential bindings. See logs for details."), Level.ERROR)
+            self.notify(_("Could not save credential bindings. See logs for details."), Level.ERROR)
             LOGGER.warning("credential bind_many failed: %s", exc)
             return False
 
@@ -94,16 +95,16 @@ class CredentialController:
         if ids is None:
             return
         try:
-            self.win._credential_store.prune_bindings(ids())
+            self.credential_store.prune_bindings(ids())
         except Exception as exc:  # pragma: no cover - best effort
             LOGGER.warning("credential prune failed: %s", exc)
 
     def bind_credential(self, host_key: str, cred_id: Optional[str]) -> bool:
         try:
-            self.win._credential_store.bind_host(host_key, cred_id)
+            self.credential_store.bind_host(host_key, cred_id)
             return True
         except SecureStoreError as exc:
-            self.win._notify(_("Could not save credential binding. See logs for details."), Level.ERROR)
+            self.notify(_("Could not save credential binding. See logs for details."), Level.ERROR)
             LOGGER.warning("credential bind failed: %s", exc)
             return False
 
@@ -111,10 +112,10 @@ class CredentialController:
         if self._ids_are_stable:
             return True  # bindings follow the host id across renames and moves
         try:
-            self.win._credential_store.rebind_host(old_key, new_key)
+            self.credential_store.rebind_host(old_key, new_key)
             return True
         except SecureStoreError as exc:
-            self.win._notify(_("Could not update credential binding. See logs for details."), Level.ERROR)
+            self.notify(_("Could not update credential binding. See logs for details."), Level.ERROR)
             LOGGER.warning("credential rebind failed: %s", exc)
             return False
 
@@ -122,10 +123,10 @@ class CredentialController:
         if self._ids_are_stable:
             return True
         try:
-            self.win._credential_store.remap_bindings_prefix(old_prefix, new_prefix)
+            self.credential_store.remap_bindings_prefix(old_prefix, new_prefix)
             return True
         except SecureStoreError as exc:
-            self.win._notify(_("Could not update credential bindings. See logs for details."), Level.ERROR)
+            self.notify(_("Could not update credential bindings. See logs for details."), Level.ERROR)
             LOGGER.warning("credential prefix remap failed: %s", exc)
             return False
 
@@ -134,15 +135,15 @@ class CredentialController:
             self.prune_bindings()  # deleted hosts lose their bindings
             return True
         try:
-            self.win._credential_store.unbind_prefix(prefix)
+            self.credential_store.unbind_prefix(prefix)
             return True
         except SecureStoreError as exc:
-            self.win._notify(_("Could not remove credential bindings. See logs for details."), Level.ERROR)
+            self.notify(_("Could not remove credential bindings. See logs for details."), Level.ERROR)
             LOGGER.warning("credential unbind failed: %s", exc)
             return False
 
     def credential_for_host(self, host: HostEntry) -> Optional[Credential]:
-        return self.win._credential_store.credential_for_host(self.credential_key(host))
+        return self.credential_store.credential_for_host(self.credential_key(host))
 
     def profile_for_host(self, host: HostEntry) -> Optional[SessionProfile]:
         pid = host.metadata.get("default_session_profile_id")
@@ -162,7 +163,7 @@ class CredentialController:
 
         if self.private_credential_for_host(host) is not None:
             try:
-                return self.win._credential_store.update_private(self.credential_key(host), password=password)
+                return self.credential_store.update_private(self.credential_key(host), password=password)
             except SecureStoreError as exc:
                 LOGGER.warning("host password update failed: %s", type(exc).__name__)
                 return False
@@ -175,16 +176,16 @@ class CredentialController:
         saved_any = False
         required_sources_ok = True
         try:
-            self.win._secure_store.set(hostname, port, user, password)
+            self.secure_store.set(hostname, port, user, password)
             saved_any = True
         except SecureStoreError as exc:
             LOGGER.warning("per-host password update failed: %s", exc)
 
-        cred_id = self.win._credential_store.binding_for_host(self.credential_key(host))
-        if cred_id and self.win._credential_store.get(cred_id):
+        cred_id = self.credential_store.binding_for_host(self.credential_key(host))
+        if cred_id and self.credential_store.get(cred_id):
             required_sources_ok = False
             try:
-                self.win._credential_store.set_password(cred_id, password)
+                self.credential_store.set_password(cred_id, password)
                 saved_any = True
                 required_sources_ok = True
             except SecureStoreError as exc:
@@ -204,9 +205,9 @@ class CredentialController:
         cred = self.credential_for_host(host)
         if cred:
             try:
-                return self.win._credential_store.get_password(cred.id)
+                return self.credential_store.get_password(cred.id)
             except SecureStoreError as exc:
-                self.win._notify(_("Credential '{name}' is unavailable: {error}").format(name=cred.name, error=exc), Level.WARNING)
+                self.notify(_("Credential '{name}' is unavailable: {error}").format(name=cred.name, error=exc), Level.WARNING)
         return None
 
     def resolve_password(self, host: HostEntry) -> PasswordResolution:
@@ -221,17 +222,17 @@ class CredentialController:
         cred = self.credential_for_host(host)
         if cred:
             try:
-                password = self.win._credential_store.get_password(cred.id)
+                password = self.credential_store.get_password(cred.id)
             except SecureStoreError as exc:
                 LOGGER.warning("credential password unavailable: %s", type(exc).__name__)
-                self.win._notify(_("Credential '{name}' is unavailable.").format(name=cred.name), Level.WARNING)
+                self.notify(_("Credential '{name}' is unavailable.").format(name=cred.name), Level.WARNING)
                 password = None
             if password:
                 return PasswordResolution(password, "host" if cred.private else "credential", cred.id)
         hostname, port, user = self.host_connection_params(self.host_with_resolved_identity(host))
         if hostname:
             try:
-                legacy = self.win._secure_store.get(hostname, port, user)
+                legacy = self.secure_store.get(hostname, port, user)
             except SecureStoreError as exc:
                 LOGGER.warning("stored password unavailable: %s", type(exc).__name__)
                 legacy = None
@@ -252,7 +253,7 @@ class CredentialController:
 
     # ------------------------------------------------ host-specific passwords
     def private_credential_for_host(self, host: HostEntry) -> Optional[Credential]:
-        return self.win._credential_store.private_for_host(self.credential_key(host))
+        return self.credential_store.private_for_host(self.credential_key(host))
 
     def password_summary(self, host: HostEntry) -> str:
         """``credential ‘X’`` / ``host-specific`` / ``""`` — where the host's password comes from (never the value)."""
@@ -267,9 +268,9 @@ class CredentialController:
     def password_store_problem(self) -> Optional[str]:
         """Why passwords cannot be saved right now (locked password file, keyring error), or ``None``."""
 
-        backend = self.win._secure_store.backend
-        if getattr(self.win._secure_store, "saving_disabled", False):
-            if getattr(self.win._secure_store, "reason", "") == "migration":
+        backend = self.secure_store.backend
+        if getattr(self.secure_store, "saving_disabled", False):
+            if getattr(self.secure_store, "reason", "") == "migration":
                 return migration_pending_text()
             return _("Saving passwords is turned off. Set a master password in Preferences → Security to save them.")
         if isinstance(backend, EncryptedFileKeyring) and backend.locked:
@@ -278,7 +279,7 @@ class CredentialController:
         if isinstance(backend, FileKeyring) and backend.locked:
             return _("Saved passwords are locked. Unlock them with the master password, then try again.")
         try:
-            self.win._credential_store.get_password("probe")
+            self.credential_store.get_password("probe")
         except SecureStoreError as exc:
             LOGGER.warning("secret store unavailable: %s", type(exc).__name__)
             return _("The password store is unavailable. Nothing was changed.")
@@ -304,7 +305,7 @@ class CredentialController:
             return True
         except SecureStoreError as exc:
             LOGGER.warning("host password update failed: %s", type(exc).__name__)
-            self.win._notify(_("Could not save the password for ‘{alias}’. Nothing was changed.").format(alias=host.alias),
+            self.notify(_("Could not save the password for ‘{alias}’. Nothing was changed.").format(alias=host.alias),
                              Level.ERROR)
             return False
 
@@ -312,7 +313,7 @@ class CredentialController:
                                 choice: Optional[PasswordChoice]) -> None:
         """:meth:`apply_host_credentials` without the notification (raises :class:`SecureStoreError`)."""
 
-        store = self.win._credential_store
+        store = self.credential_store
         key = self.credential_key(host)
         if choice is None or not choice.host_specific:
             store.bind_host(key, cred_id)
@@ -338,7 +339,7 @@ class CredentialController:
 
         name = ""
         if resolution.source == "credential" and resolution.credential_id:
-            cred = self.win._credential_store.get(resolution.credential_id)
+            cred = self.credential_store.get(resolution.credential_id)
             name = cred.name if cred else ""
         return source_phrase(resolution.source, name)
 
@@ -363,9 +364,9 @@ class CredentialController:
             return _("The inventory is read-only.")
         if not self.permissions_for_host(host).get("can_edit", True) or self.host_is_read_only(host):
             return _("Editing this host is disabled by its permissions.")
-        backend = self.win._secure_store.backend
-        policy = (self.win._settings.secrets_policy_with_defaults()
-                  if hasattr(self.win._settings, "secrets_policy_with_defaults") else {})
+        backend = self.secure_store.backend
+        policy = (self.settings.secrets_policy_with_defaults()
+                  if hasattr(self.settings, "secrets_policy_with_defaults") else {})
         if (isinstance(backend, FileKeyring) and not backend.encrypted
                 and not bool(policy.get("allow_plaintext_host_passwords", True))):
             return _("The secrets policy does not allow saving passwords without a master password.")
@@ -381,7 +382,7 @@ class CredentialController:
         if cred is not None and not cred.private:
             shared_name = cred.name
         elif cred is not None and cred.based_on:
-            based = self.win._credential_store.get(cred.based_on)
+            based = self.credential_store.get(cred.based_on)
             shared_name = based.name if based else ""
         return SaveContext(
             can_save=not blocker,
@@ -404,7 +405,7 @@ class CredentialController:
         blocker = self._save_blocker(current)
         if blocker:
             return "blocked", blocker
-        store = self.win._credential_store
+        store = self.credential_store
         binding = store.binding_for_host(self.credential_key(current))
         shared_id = store.shared_for_copy(self.credential_key(current)) if binding else None
         try:
@@ -425,37 +426,37 @@ class CredentialController:
     def binding_for_copy(self, host: HostEntry) -> Tuple[Optional[str], bool]:
         """``(credential id for a copy of host, whether a host-specific password was left behind)``."""
 
-        store = self.win._credential_store
+        store = self.credential_store
         key = self.credential_key(host)
         return store.shared_for_copy(key), store.private_for_host(key) is not None
 
     def forget_password(self) -> None:
         host = self.win.tree.selected_host()
         if not host:
-            self.win._notify(_("Select a host to remove stored password."), Level.INFO)
+            self.notify(_("Select a host to remove stored password."), Level.INFO)
             return
         resolved = self.host_with_resolved_identity(host)
         hostname, port, username = self.host_connection_params(resolved)
         try:
-            self.win._secure_store.delete(hostname, port, username)
-            binding = self.win._credential_store.binding_for_host(self.credential_key(host))
+            self.secure_store.delete(hostname, port, username)
+            binding = self.credential_store.binding_for_host(self.credential_key(host))
             if binding:
                 self.bind_credential(self.credential_key(host), None)
-            self.win._notify(_("Password removed for {alias}. You will be prompted next time.").format(alias=host.alias), Level.SUCCESS)
+            self.notify(_("Password removed for {alias}. You will be prompted next time.").format(alias=host.alias), Level.SUCCESS)
         except SecureStoreError as exc:
-            self.win._notify(_("Could not remove the stored password. See logs for details."), Level.WARNING)
+            self.notify(_("Could not remove the stored password. See logs for details."), Level.WARNING)
             LOGGER.warning("forget password failed: %s", exc)
 
     def warn_if_password_file_locked(self) -> None:
-        backend = self.win._secure_store.backend
+        backend = self.secure_store.backend
         if isinstance(backend, EncryptedFileKeyring) and backend.locked:
-            self.win._notify_warning(
+            self.notify_warning(
                 _("Saved passwords could not be opened: {reason}. The file is kept unchanged.").format(
                     reason=backend.error or _("unknown error"))
             )
             return
         if isinstance(backend, FileKeyring) and backend.locked:
-            self.win._notify_warning(
+            self.notify_warning(
                 _("Saved passwords are encrypted but could not be unlocked; enable the master password to use them.")
             )
 
@@ -476,8 +477,8 @@ class CredentialController:
 
     def check_secrets_policy(self, host: HostEntry) -> bool:
         policy = (
-            self.win._settings.secrets_policy_with_defaults()
-            if hasattr(self.win._settings, "secrets_policy_with_defaults")
+            self.settings.secrets_policy_with_defaults()
+            if hasattr(self.settings, "secrets_policy_with_defaults")
             else {
                 "allow_plaintext_host_passwords": True,
                 "warn_on_plaintext_host_passwords": True,
@@ -490,7 +491,7 @@ class CredentialController:
 
         if allow_plain:
             if warn_plain:
-                self.win._notify_warning(_("This host stores a password in plain text. Consider using a "
+                self.notify_warning(_("This host stores a password in plain text. Consider using a "
                                            "credential instead."))
             return True
 
@@ -498,5 +499,5 @@ class CredentialController:
                     "Use a credential instead or confirm to bypass.")
         if self.confirm_policy_override(message):
             return True
-        self.win._notify(_("Host save cancelled by secrets policy."), Level.WARNING)
+        self.notify(_("Host save cancelled by secrets policy."), Level.WARNING)
         return False
