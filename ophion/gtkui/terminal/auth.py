@@ -48,11 +48,14 @@ class AuthHost(Protocol):
     _handle_auth_failure_retry: Any
     _hide_host_key_bar: Any
     _host: Any
+    _host_key_prompt: Any
     _input_commit_handlers: Any
     _last_key_input: Any
     _log: Any
     _marker: Any
     _observe_terminal_input: Any
+    _offer_save: Any
+    _on_authenticated: Any
     _on_password_answer: Any
     _on_preflight: Any
     _output_events: Any
@@ -569,3 +572,45 @@ class TabAuth(Component):
             self._tab._auth_watch_source_id = self._g.GLib.timeout_add(250, self._tab._poll_marker)
         else:
             self._tab._auth_watch_source_id = self._g.GLib.timeout_add_seconds(self._g.HEURISTIC_DELAY_S, self._tab._poll_heuristic)
+
+    def _check_marker_now(self) -> bool:
+        marker = self._tab._marker
+        if marker is None or self._tab._authenticated or not marker.exists():
+            return False
+        try:
+            marker.unlink()
+        except OSError:
+            pass
+        self._tab._marker = None
+        self._tab._on_authenticated("sentinel")
+        return True
+
+    def _poll_marker(self) -> bool:
+        if self._tab._check_marker_now() or self._tab._child_pid is None:
+            self._tab._auth_watch_source_id = 0
+            return self._g.GLib.SOURCE_REMOVE
+        return self._g.GLib.SOURCE_CONTINUE
+
+    def _poll_heuristic(self) -> bool:
+        if self._tab._child_pid is None or self._tab._authenticated:
+            self._tab._auth_watch_source_id = 0
+            return self._g.GLib.SOURCE_REMOVE
+        tail = self._tab._terminal_tail(self._tab._terminal)
+        if self._g.probably_authenticated(tail, alive_s=self._g.time.monotonic() - self._tab._spawned_at,
+                                  output_after_password=self._tab._output_events > 0):
+            self._tab._auth_watch_source_id = 0
+            self._tab._on_authenticated("heuristic")
+            return self._g.GLib.SOURCE_REMOVE
+        return self._g.GLib.SOURCE_CONTINUE  # check again (every HEURISTIC_DELAY_S) while the child runs
+
+    def _on_authenticated(self, method: str) -> None:
+        self._tab._authenticated = True
+        if self._tab._host_key_prompt is not None:
+            self._tab._hide_host_key_bar()
+        self._tab._ever_connected = True
+        self._tab._auth_method = method
+        self._tab._attempts = 0
+        self._g.LOGGER.info("%s authenticated (%s)", self._tab._host.alias, "verified" if method == "sentinel" else "probable")
+        if self._tab._password_source in self._g.SOURCE_PROMPTED and self._tab._attempt_password:
+            self._tab._session_password = self._tab._attempt_password  # this tab; written only if the user says Save
+        self._tab._offer_save(method)

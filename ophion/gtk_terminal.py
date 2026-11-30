@@ -28,7 +28,7 @@ from ophion.auth_flow import (
     NO_PASSWORD,
     NO_PASSWORD_METHOD_MESSAGE,  # noqa: F401 (components read it as self._g)
     RETRY_DELAY_S,  # noqa: F401 (components read it as self._g)
-    SOURCE_PROMPTED,
+    SOURCE_PROMPTED,  # noqa: F401 (components read it as self._g)
     AuthOutcome,
     Decision,
     PasswordFlow,
@@ -39,7 +39,7 @@ from ophion.auth_flow import (
     passphrase_prompt,  # noqa: F401 (components read it as self._g)
     classify_exit,  # noqa: F401 (components read it as self._g)
     new_marker_path,  # noqa: F401 (components read it as self._g)
-    probably_authenticated,
+    probably_authenticated,  # noqa: F401 (components read it as self._g)
     sentinel_options,  # noqa: F401 (components read it as self._g)
     source_phrase,  # noqa: F401 (components read it as self._g)
     with_sentinel,  # noqa: F401 (components read it as self._g)
@@ -1187,46 +1187,16 @@ class TerminalTab(SessionPage):
         return _auth_of(self)._watch_authentication()
 
     def _check_marker_now(self) -> bool:
-        marker = self._marker
-        if marker is None or self._authenticated or not marker.exists():
-            return False
-        try:
-            marker.unlink()
-        except OSError:
-            pass
-        self._marker = None
-        self._on_authenticated("sentinel")
-        return True
+        return _auth_of(self)._check_marker_now()
 
     def _poll_marker(self) -> bool:
-        if self._check_marker_now() or self._child_pid is None:
-            self._auth_watch_source_id = 0
-            return GLib.SOURCE_REMOVE
-        return GLib.SOURCE_CONTINUE
+        return _auth_of(self)._poll_marker()
 
     def _poll_heuristic(self) -> bool:
-        if self._child_pid is None or self._authenticated:
-            self._auth_watch_source_id = 0
-            return GLib.SOURCE_REMOVE
-        tail = self._terminal_tail(self._terminal)
-        if probably_authenticated(tail, alive_s=time.monotonic() - self._spawned_at,
-                                  output_after_password=self._output_events > 0):
-            self._auth_watch_source_id = 0
-            self._on_authenticated("heuristic")
-            return GLib.SOURCE_REMOVE
-        return GLib.SOURCE_CONTINUE  # check again (every HEURISTIC_DELAY_S) while the child runs
+        return _auth_of(self)._poll_heuristic()
 
     def _on_authenticated(self, method: str) -> None:
-        self._authenticated = True
-        if self._host_key_prompt is not None:
-            self._hide_host_key_bar()
-        self._ever_connected = True
-        self._auth_method = method
-        self._attempts = 0
-        LOGGER.info("%s authenticated (%s)", self._host.alias, "verified" if method == "sentinel" else "probable")
-        if self._password_source in SOURCE_PROMPTED and self._attempt_password:
-            self._session_password = self._attempt_password  # this tab; written only if the user says Save
-        self._offer_save(method)
+        return _auth_of(self)._on_authenticated(method)
 
     def offer_save_password(self, password: str, *, verified: bool = True) -> None:
         """A backend that authenticated by itself (Paramiko) with a typed ``password``: maybe ask to save it."""
