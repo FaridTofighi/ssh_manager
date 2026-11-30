@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.tiles import NotebookTiles
 from ophion.gtkui.terminal.auth import TabAuth
 from ophion.gtkui.terminal.hostkeys import TabHostKeys
 from ophion.gtkui.terminal.broadcast import TabBroadcast
@@ -116,6 +117,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_tiles_of = component_accessor(NotebookTiles, sys.modules[__name__])  # TerminalNotebook's tiles (gtkui/terminal/tiles.py)
 _auth_of = component_accessor(TabAuth, sys.modules[__name__])  # TerminalTab's auth (gtkui/terminal/auth.py)
 _hostkeys_of = component_accessor(TabHostKeys, sys.modules[__name__])  # TerminalTab's hostkeys (gtkui/terminal/hostkeys.py)
 _broadcast_of = component_accessor(TabBroadcast, sys.modules[__name__])  # TerminalTab's broadcast (gtkui/terminal/broadcast.py)
@@ -1966,14 +1968,10 @@ class TerminalNotebook(Gtk.Box):
         return self._tile_mode
 
     def set_tile_mode(self, active: bool) -> None:
-        active = bool(active) and len(self._tabs) > 1
-        if not active and self._broadcast_mode:
-            self.set_broadcast_mode(False)
-        self._set_tile_mode(active)
-        self._sync_toolbar()
+        return _tiles_of(self).set_tile_mode(active)
 
     def toggle_tile_mode(self) -> None:
-        self._as_user(lambda: self.set_tile_mode(not self._tile_mode))
+        return _tiles_of(self).toggle_tile_mode()
 
     def _as_user(self, change: Callable[[], None]) -> None:
         """A toggle by the user (button, menu, shortcut): the current session gets the keyboard afterwards.
@@ -2080,45 +2078,13 @@ class TerminalNotebook(Gtk.Box):
             target.feed_input(data)
 
     def _create_tile_wrapper(self, tab: TerminalTab) -> TileFrame:
-        self._detach_tab(tab)
-        frame = TileFrame(
-            self.label_for(tab),
-            tab.status,
-            included=self._broadcast_included.get(tab, True),
-            on_include_toggled=lambda active, t=tab: self._on_broadcast_include_toggled(t, active),
-            on_close=lambda t=tab: self.close_tab(t),
-            on_focus=lambda t=tab: self._focus_tab(t),
-            on_zoom=lambda t=tab: self.toggle_tile_zoom(t),
-            address=tab._pane_address(),
-        )
-        frame.set_body(tab)
-        frame.show_all()
-        self._tile_wrappers[tab] = frame
-        return frame
+        return _tiles_of(self)._create_tile_wrapper(tab)
 
     def _rebuild_tile_grid(self) -> None:
-        for tab in list(self._tabs):
-            self._detach_tab(tab)
-        for child in list(self._tile_grid.get_children()):
-            self._tile_grid.remove(child)
-        self._tile_wrappers.clear()
-        self._zoomed_tile = None
-        count = len(self._tabs)
-        for index, tab in enumerate(self._tabs):
-            row, column = session_tile_position(index, count)
-            self._tile_grid.attach(self._create_tile_wrapper(tab), column, row, 1, 1)
-        self._tile_grid.show_all()
-        self._sync_tile_frames()
+        return _tiles_of(self)._rebuild_tile_grid()
 
     def _sync_tile_frames(self) -> None:
-        """Focused tile, broadcast borders and titles of the tile frames."""
-
-        current = self._current_tab()
-        for tab, frame in self._tile_wrappers.items():
-            frame.set_focused(tab is current, dim_others=len(self._tile_wrappers) > 1)
-            frame.set_broadcast(self._broadcast_mode and self._broadcast_included.get(tab, True))
-            ctx = frame.style()
-            (ctx.add_class if self._broadcast_mode else ctx.remove_class)("broadcasting")
+        return _tiles_of(self)._sync_tile_frames()
 
     def toggle_tile_zoom(self, tab: Optional[TerminalTab] = None) -> None:
         """Show one tile alone without leaving tile mode; again to restore the grid."""
