@@ -174,3 +174,10 @@ Gate run times on the mutations: 644 s, 518 s and 517 s (steps 9 and 10 skipped:
   So it is rare and order- or timing-dependent. In Phases 0–2 (about 30 gates) it never failed; in Phase 3 two
   gates failed with one test each (this one and the unnamed one above, possibly the same). Per R13, 3.7a was
   reverted (21f14b2) and retried in two smaller steps; a second failure on that step stops the phase.
+* **Phase 4, commit c27e347 (4.1g):
+  `tests/test_favorites_ui.py::SectionPerformanceTests::test_starring_never_rebuilds_and_stays_fast`.**
+  A wall-clock test: the minimum of 3 runs must stay under 5 ms. It failed once in the gate's full suite, on a
+  commit that only changed `multirun`'s controller. Alone it passed 5 of 5 times. At the time the machine was
+  busy with other programs (a web browser near 40 % CPU), and the gates' suite time had grown from 498 to 534 s.
+  Per R13, 4.1g was reverted and retried once. The step was already one controller, so it could not be made
+  smaller.
