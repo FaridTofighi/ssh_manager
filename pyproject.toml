@@ -42,10 +42,10 @@ select = ["E9", "F"]
 # Opt-in: only the modules listed here are checked, strictly. Add new modules of the refactor as they appear
 # (tasks.py, inventory/backend.py, the terminal components).
 python_version = "3.10"
-files = ["ophion/i18n.py", "ophion/validation.py", "ophion/inventory/backend.py", "ophion/tasks.py", "ophion/hostmodel.py"]
+files = ["ophion/i18n.py", "ophion/validation.py", "ophion/inventory/backend.py", "ophion/tasks.py", "ophion/hostmodel.py", "ophion/results.py"]
 follow_imports = "silent"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["ophion.i18n", "ophion.validation", "ophion.inventory.backend", "ophion.tasks", "ophion.hostmodel"]
+module = ["ophion.i18n", "ophion.validation", "ophion.inventory.backend", "ophion.tasks", "ophion.hostmodel", "ophion.results"]
 strict = true
