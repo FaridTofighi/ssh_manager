@@ -35,3 +35,9 @@ is left as written.
 | Commit | Edit | Kind | Justification |
 |---|---|---|---|
 | `refactor(3.7j.0)` | `tests/test_local_terminal.py::test_the_local_tab_has_everything_the_workspace_calls` also reads the `Notebook*` classes of `ophion/gtkui/terminal/` (one loop added; the assertions are unchanged) | R4 (b), the owner's decision | The test scans the notebook's *source* in `gtk_terminal.py` for `tab.<name>` and checks that a local tab has each name. Phase 3 moved notebook code (verbatim) into `gtkui/terminal/`, out of the test's sight. Before Phase 3 it checked 45 names; after 3.7i only 36, so 3.6a–3.7i had weakened it without failing. 3.7j made it fail (`25 not greater than 30`) and was reverted (R13). With the moved code read as well, it checks exactly the same 45 names as before Phase 3 (none missing, none extra). |
+
+## Phase 4 (controllers and relocation)
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(4.3.5)` | `tests/test_local_terminal.py::test_the_local_tab_has_everything_the_workspace_calls` reads `ophion/gtkui/gtk_terminal.py` instead of `ophion/gtk_terminal.py` | R4 (b) | The module moved (4.3.5). Its old path is an alias shim, which keeps every import and patch working, but a shim cannot keep the *file's text* at the old path, and this test scans the file's text. The path is the only change. |

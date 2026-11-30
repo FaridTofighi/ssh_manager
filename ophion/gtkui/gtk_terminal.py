@@ -1,0 +1,1951 @@
+from __future__ import annotations
+
+import functools  # noqa: F401 (components read it as self._g)
+import logging
+import math
+import os  # noqa: F401 (components read it as self._g)
+import signal  # noqa: F401 (components read it as self._g)
+import shutil  # noqa: F401 (components read it as self._g)
+import sys
+import subprocess  # noqa: F401 (components read it as self._g)
+import threading
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Protocol, Tuple
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("Vte", "2.91")
+
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Vte, Pango  # type: ignore  # noqa: E402
+
+from ophion.auth_flow import (
+    AUTH_FAILURE_RE,
+    HEURISTIC_DELAY_S,  # noqa: F401 (components read it as self._g)
+    MAX_ATTEMPTS,  # noqa: F401 (components read it as self._g)
+    NO_PASSWORD,
+    NO_PASSWORD_METHOD_MESSAGE,  # noqa: F401 (components read it as self._g)
+    RETRY_DELAY_S,  # noqa: F401 (components read it as self._g)
+    SOURCE_PROMPTED,  # noqa: F401 (components read it as self._g)
+    AuthOutcome,
+    Decision,
+    PasswordFlow,
+    PasswordResolution,
+    SaveContext,
+    SaveOffer,
+    PassphraseFill,  # noqa: F401 (components read it as self._g)
+    passphrase_prompt,  # noqa: F401 (components read it as self._g)
+    classify_exit,  # noqa: F401 (components read it as self._g)
+    new_marker_path,  # noqa: F401 (components read it as self._g)
+    probably_authenticated,  # noqa: F401 (components read it as self._g)
+    sentinel_options,  # noqa: F401 (components read it as self._g)
+    source_phrase,  # noqa: F401 (components read it as self._g)
+    with_sentinel,  # noqa: F401 (components read it as self._g)
+)
+from ophion.config import HostEntry
+from ophion.host_utils import host_connection_params, host_option  # noqa: F401 (components read it as self._g)
+from ophion.ssh_command import build_ssh_command  # noqa: F401 (components read it as self._g)
+from ophion.secure_store import SecureStore, SecureStoreError  # noqa: F401 (components read it as self._g)
+from ophion.text_utils import strip_ansi
+from ophion import host_key_preflight  # noqa: E402, F401 (components read it as self._g)
+from ophion.host_key_output import HostKeyOutputDetector, UnknownHostKeyPrompt, split_host  # noqa: E402, F401 (components read it as self._g)
+from ophion.gtkui.dialogs.host_key import ChangedKey, changed_key_names, remove_old_key, risk_text, show_details  # noqa: E402, F401 (components read it as self._g)
+from ophion.remote_stats import (  # noqa: E402,F401  (moved; kept importable from here)
+    _REMOTE_STATS_SCRIPT, build_remote_stats_command, parse_remote_stats_output,
+    HOST_KEY_CHANGED_TEXT, STATS_HOST_KEY_CHANGED, STATS_HOST_KEY_UNKNOWN, stats_failure,
+)
+from ophion.local_shell import terminal_env  # noqa: E402, F401 (components read it as self._g)
+from ophion.persistence import write_text_atomic
+from ophion.password_change import PasswordChangeTracker
+# --- BEGIN: PARAMIKO_VTE_IMPORTS ---
+from ophion.vte_bridge import VTEBridge
+# --- END: PARAMIKO_VTE_IMPORTS ---
+from ophion.settings import LocalShellSettings, TerminalAppearanceSettings, TerminalInputSettings
+from ophion.terminal_input import MouseAction, decide_mouse_action  # noqa: E402, F401 (components read it as self._g)
+from ophion.gtkui.theme.terminal_schemes import resolve_terminal_colors
+from ophion.gtkui.constants import Icons
+from ophion.gtkui.dialogs.files import choose_save_file
+from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDialog
+from ophion.gtkui.dialogs.prompt import prompt_text  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.pages import NotebookPages
+from ophion.gtkui.terminal.toolbar import NotebookToolbar
+from ophion.gtkui.terminal.labels import NotebookLabels
+from ophion.gtkui.terminal.broadcast import NotebookBroadcast
+from ophion.gtkui.terminal.tiles import NotebookTiles
+from ophion.gtkui.terminal.auth import TabAuth
+from ophion.gtkui.terminal.hostkeys import TabHostKeys
+from ophion.gtkui.terminal.broadcast import TabBroadcast
+from ophion.gtkui.terminal.input import TabInput
+from ophion.gtkui.terminal.spawn import TabSpawn
+from ophion.gtkui.terminal.stats import TabStats
+from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402, F401 (components read it as self._g)
+from ophion.gtkui.view_models import status_text  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.theme.loader import get_theme_manager
+from ophion.gtkui.theme.tokens import ConnectionStatus, Level, Motion, Size, Space
+from ophion.gtkui.views.statusbar import SessionStatusBar, apply_stat_level, set_spinner_busy  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.views.workspace import (
+    BroadcastStrip,
+    SessionStrip,  # noqa: F401 (components read it as self._g)
+    SessionTab,
+    SessionToolbar,  # noqa: F401 (components read it as self._g)
+    TileFrame,
+    tab_menu_spec,  # noqa: F401 (components read it as self._g)
+)
+from ophion.gtkui.pane_activation import ActivePane
+from ophion.gtkui.session_page import SessionPage
+from ophion.gtkui.tab_labels import SessionLabelInfo, TabLabelMode, is_duplicate, pane_labels, session_tab_labels  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.widgets.pane_frame import PaneFooter, PaneFrame
+from ophion.gtkui.widgets.empty_state import EmptyState
+from ophion.gtkui.widgets.icon_button import IconMenuButton, set_accessible_name  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.widgets.menus import build_context_menu, build_menu, popup_menu  # noqa: F401 (components read it as self._g)
+
+if TYPE_CHECKING:  # pragma: no cover
+    from ophion.profiles import SessionProfile
+
+LogFn = Callable[[str, object], None]  # message, success flag or Level
+PasswordUpdateFn = Callable[[HostEntry, str], bool]
+PasswordProvider = Callable[[], PasswordResolution]  # re-resolved at every (re)connect
+
+
+class PasswordService(Protocol):
+    """What a tab needs from the app to name, offer and save a password (``CredentialController``)."""
+
+    def describe_password_source(self, resolution: PasswordResolution) -> str: ...
+
+    def password_save_context(self, host: HostEntry) -> SaveContext: ...
+
+    def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
+LOGGER = logging.getLogger("ophion.gtk_terminal")  # its name before phase 4.3 moves it
+_pages_of = component_accessor(NotebookPages, sys.modules[__name__])  # TerminalNotebook's pages (gtkui/terminal/pages.py)
+_toolbar_of = component_accessor(NotebookToolbar, sys.modules[__name__])  # TerminalNotebook's toolbar (gtkui/terminal/toolbar.py)
+_labels_of = component_accessor(NotebookLabels, sys.modules[__name__])  # TerminalNotebook's labels (gtkui/terminal/labels.py)
+_nb_broadcast_of = component_accessor(NotebookBroadcast, sys.modules[__name__])  # TerminalNotebook's broadcast (gtkui/terminal/broadcast.py)
+_tiles_of = component_accessor(NotebookTiles, sys.modules[__name__])  # TerminalNotebook's tiles (gtkui/terminal/tiles.py)
+_auth_of = component_accessor(TabAuth, sys.modules[__name__])  # TerminalTab's auth (gtkui/terminal/auth.py)
+_hostkeys_of = component_accessor(TabHostKeys, sys.modules[__name__])  # TerminalTab's hostkeys (gtkui/terminal/hostkeys.py)
+_broadcast_of = component_accessor(TabBroadcast, sys.modules[__name__])  # TerminalTab's broadcast (gtkui/terminal/broadcast.py)
+_input_of = component_accessor(TabInput, sys.modules[__name__])  # TerminalTab's input (gtkui/terminal/input.py)
+_spawn_of = component_accessor(TabSpawn, sys.modules[__name__])  # TerminalTab's spawn (gtkui/terminal/spawn.py)
+_stats_of = component_accessor(TabStats, sys.modules[__name__])  # TerminalTab's stats (gtkui/terminal/stats.py)
+
+
+def session_tile_position(index: int, count: int) -> Tuple[int, int]:
+    """Return row/column for a tab in the all-sessions grid."""
+
+    if index < 0:
+        raise ValueError("index must be non-negative")
+    columns = max(1, math.ceil(math.sqrt(max(1, count))))
+    return index // columns, index % columns
+
+
+def terminal_key_event_payload(event: Gdk.EventKey) -> Optional[str]:
+    """Return terminal bytes represented by a key event, if it is safe to mirror."""
+
+    default_mask = Gtk.accelerator_get_default_mod_mask()
+    modifiers = event.state & default_mask
+    if modifiers & (Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK):
+        return None
+    if event.string:
+        return event.string
+    if modifiers & Gdk.ModifierType.CONTROL_MASK:
+        return None
+
+    keyval = Gdk.keyval_to_lower(event.keyval)
+    controls = {
+        Gdk.KEY_Return: "\r",
+        Gdk.KEY_KP_Enter: "\r",
+        Gdk.KEY_BackSpace: "\x7f",
+        Gdk.KEY_Tab: "\t",
+        Gdk.KEY_ISO_Left_Tab: "\t",
+        Gdk.KEY_Escape: "\x1b",
+        Gdk.KEY_Left: "\x1b[D",
+        Gdk.KEY_Right: "\x1b[C",
+        Gdk.KEY_Up: "\x1b[A",
+        Gdk.KEY_Down: "\x1b[B",
+        Gdk.KEY_Home: "\x1b[H",
+        Gdk.KEY_End: "\x1b[F",
+        Gdk.KEY_Delete: "\x1b[3~",
+        Gdk.KEY_Page_Up: "\x1b[5~",
+        Gdk.KEY_Page_Down: "\x1b[6~",
+    }
+    return controls.get(keyval)
+
+
+def broadcast_target_tabs(
+    tabs: List[object],
+    source: object,
+    included: Dict[object, bool],
+    connected: Dict[object, bool],
+) -> List[object]:
+    """Return the sessions that should receive mirrored input."""
+
+    if not included.get(source, True) or not connected.get(source, False):
+        return []
+    return [
+        tab
+        for tab in tabs
+        if tab is not source
+        and included.get(tab, True)
+        and connected.get(tab, False)
+    ]
+
+
+def _terminal_text_result(value) -> str:
+    if isinstance(value, tuple):
+        return value[0] or ""
+    return value or ""
+
+
+def _select_all_terminal_text(*_args) -> bool:
+    return True
+
+
+def _copy_selection(term: Vte.Terminal) -> None:
+    """The selection as plain text into the clipboard (no formatting)."""
+
+    if hasattr(term, "copy_clipboard_format"):
+        term.copy_clipboard_format(Vte.Format.TEXT)
+    else:  # VTE < 0.50
+        term.copy_clipboard()
+
+
+def _terminal_contents(term: Vte.Terminal) -> Optional[str]:
+    """The terminal's whole text (scrollback and screen) via ``write_contents_sync``; ``None`` if unavailable.
+
+    For VTE < 0.72, which has no ``get_text_range_format``: there ``get_text`` / ``get_text_range`` print
+    two warnings on every call through PyGObject (callback ignored, attributes array deprecated).
+    """
+
+    if not hasattr(term, "write_contents_sync"):
+        return None
+    try:
+        stream = Gio.MemoryOutputStream.new_resizable()
+        term.write_contents_sync(stream, Vte.WriteFlags.DEFAULT, None)
+        stream.close(None)
+        return bytes(stream.steal_as_bytes().get_data()).decode("utf-8", "replace")
+    except Exception:
+        return None
+
+
+def terminal_text(term: Vte.Terminal) -> str:
+    """Return all visible/scrollback text from a VTE terminal.
+
+    VTE >= 0.76 asserts (``attributes == nullptr``) and returns nothing from the
+    deprecated ``get_text`` when called through PyGObject, so the range-format
+    API over the whole scrollback (the vertical adjustment's bounds) comes first.
+    """
+
+    if hasattr(term, "get_text_range_format"):
+        adjustment = term.get_vadjustment() if hasattr(term, "get_vadjustment") else None
+        if adjustment is not None:
+            lower, upper = int(adjustment.get_lower()), int(adjustment.get_upper())
+        else:
+            lower, upper = 0, int(term.get_row_count() or 1)
+        columns = max(1, int(term.get_column_count() or 1))
+        result = term.get_text_range_format(Vte.Format.TEXT, lower, 0, max(lower, upper - 1), columns - 1)
+        return _terminal_text_result(result)
+    if hasattr(term, "get_text_format"):
+        return _terminal_text_result(term.get_text_format(Vte.Format.TEXT))
+    contents = _terminal_contents(term)  # VTE < 0.72
+    if contents is not None:
+        return contents
+    try:  # legacy VTE (< 0.76)
+        result = term.get_text(_select_all_terminal_text, None, None)
+    except TypeError:
+        result = term.get_text(_select_all_terminal_text, None)
+    return _terminal_text_result(result)
+
+
+def auth_failure_output_detected(output: str) -> bool:
+    """Return True when OpenSSH output shows a password auth failure."""
+
+    return bool(output and AUTH_FAILURE_RE.search(strip_ansi(output)))
+
+
+FOCUS_RETRY_MS = 50  # focus_terminal(): retry interval while the terminal is not shown
+FOCUS_RETRY_LIMIT = 40  # … and give up after ~2 s
+
+_RESPONSE_RECONNECT = 1
+_RESPONSE_HOST_KEY_DETAILS, _RESPONSE_HOST_KEY_REMOVE, _RESPONSE_HOST_KEY_COPY, _RESPONSE_HOST_KEY_DISMISS = 11, 12, 13, 14
+_RESPONSE_HOST_KEY_REVIEW = 15
+RECONNECT_STAGGER_MS = 150
+_HOST_KEY_UNTRUSTED_WARNED: set = set()  # hosts whose untrusted key the stats probe reported
+_HOST_KEY_WARNED: set = set()  # hosts whose changed key the stats probe reported (once per session)  # broadcast: ended sessions reconnect one after another, not all at once
+_RESPONSE_CLOSE = 2
+_FAILURE_WORDS = ("failed", "denied", "terminated", "error")
+
+
+def _status_for_message(message: str, connected: bool) -> ConnectionStatus:
+    """Map a status message to a :class:`ConnectionStatus`."""
+
+    if connected:
+        return ConnectionStatus.CONNECTED
+    text = (message or "").lower()
+    if text.startswith("connecting"):
+        return ConnectionStatus.CONNECTING
+    if any(word in text for word in _FAILURE_WORDS):
+        return ConnectionStatus.FAILED
+    return ConnectionStatus.UNKNOWN
+
+
+def _set_stat_tooltip(label: object, text: str) -> None:
+    setter = getattr(label, "set_tooltip_text", None)
+    if callable(setter):
+        setter(text)
+
+
+_PANE_KEYS = {
+    Gdk.KEY_Left: "left", Gdk.KEY_Right: "right", Gdk.KEY_Up: "up", Gdk.KEY_Down: "down",
+    Gdk.KEY_KP_Left: "left", Gdk.KEY_KP_Right: "right", Gdk.KEY_KP_Up: "up", Gdk.KEY_KP_Down: "down",
+}
+
+
+class TerminalPaneContainer(Gtk.Box):
+    """Wrapper for a single terminal pane (prep for future splits)."""
+
+    def __init__(self, terminal: Vte.Terminal) -> None:
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.terminal = terminal
+        self.terminal.set_hexpand(True)
+        self.terminal.set_vexpand(True)
+        self.pack_start(self.terminal, True, True, 0)
+        self.show_all()
+
+
+# envv is the complete environment (terminal_env(os.environ)): NO_PARENT_ENVV, else VTE starts from the
+# app's own environment and its TERM (tmux-256color when started inside tmux) reaches the server.
+_SSH_SPAWN_FLAGS = GLib.SpawnFlags(int(GLib.SpawnFlags.SEARCH_PATH) | int(getattr(Vte, "SPAWN_NO_PARENT_ENVV", 0)))
+
+
+class TerminalTab(SessionPage):
+    """Single SSH session embedded inside a Vte.Terminal (its signals come from :class:`SessionPage`)."""
+
+    __gtype_name__ = "TerminalTab"
+    __gsignals__ = {
+        # ``q`` / the banner's Close on an ended session: the notebook may close its ended broadcast peers too.
+        "close-ended-requested": (GObject.SignalFlags.RUN_LAST, None, ()),
+        # ``r`` / the banner's Reconnect on an ended session: the notebook may reconnect its ended peers too.
+        "reconnect-requested": (GObject.SignalFlags.RUN_LAST, None, ()),
+    }
+    is_terminal = True
+    kind = "terminal"
+
+    def __init__(
+        self,
+        host: HostEntry,
+        log: LogFn,
+        font_scale: float = 1.0,
+        password_store: Optional[SecureStore] = None,
+        password_update_handler: Optional[PasswordUpdateFn] = None,
+        autostart: bool = True,
+        profile: Optional["SessionProfile"] = None,
+        appearance: Optional[TerminalAppearanceSettings] = None,
+        password_provider: Optional[PasswordProvider] = None,
+        password_service: Optional[PasswordService] = None,
+    ) -> None:
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._init_state(host, log, font_scale, password_store, password_update_handler, autostart, profile, appearance)
+        self._password_provider: Optional[PasswordProvider] = password_provider
+        # Names a rejected password, offers and saves a typed one; None = never offer (auxiliary sessions).
+        self._password_service: Optional[PasswordService] = password_service
+        self.set_hexpand(True)
+        self.set_vexpand(True)
+        self._build_infobar()
+        self._build_host_key_bar()
+        self._build_terminal_area()
+        self._build_statusbar()
+
+        self._terminal.connect("key-press-event", self._on_terminal_key_press)
+        self._terminal.connect("child-exited", self._on_child_exited)
+        self._terminal.connect("focus-in-event", self._on_terminal_focus)
+        self._terminal.connect("size-allocate", self._on_terminal_size_allocate)
+        self._panes.add(self._terminal)
+        self._terminal.connect("contents-changed", self._on_auth_output)
+        self._terminal.connect("contents-changed", self._on_host_key_output)
+        self._terminal.connect("contents-changed", self._on_passphrase_output)
+        self.connect("destroy", lambda *_a: self._on_tab_destroyed())
+        if autostart:
+            self._begin_connect()
+        else:
+            self._set_status("Connecting…", False)
+
+    def _init_state(
+        self,
+        host: HostEntry,
+        log: LogFn,
+        font_scale: float,
+        password_store: Optional[SecureStore],
+        password_update_handler: Optional[PasswordUpdateFn],
+        autostart: bool,
+        profile: Optional["SessionProfile"],
+        appearance: Optional[TerminalAppearanceSettings],
+    ) -> None:
+        """Initialise session, password-tracking and timer state."""
+
+        self._host = host
+        self._log = log
+        self._font_scale = max(0.5, min(3.0, font_scale))
+        self._session_active = False
+        self._stats_source_id = 0
+        self._stats_updating = False
+        self._stats_lock = threading.Lock()
+        self._secure_store = password_store
+        self._password_update_handler = password_update_handler
+        self._bridge: Optional[VTEBridge] = None
+        self._session_client = None
+        self._paramiko_mode = not autostart
+        self._password_provider = None
+        self._resolution: PasswordResolution = NO_PASSWORD  # the last resolution (for messages; never logged)
+        self._password_source: str = "none"  # credential | host | legacy | session | prompt | retry | manual | none
+        # Passwords live only in memory: the one sent in this attempt, and a typed one that worked in this tab.
+        self._attempt_password: Optional[str] = None
+        self._session_password: Optional[str] = None
+        # Attempts, the typed password and the once-per-tab save offer (per tab: never shared between tabs).
+        self._flow = PasswordFlow(host.alias)
+        self._password_dialog: Optional[PasswordRequestDialog] = None
+        self._save_dialog: Optional[SavePasswordDialog] = None
+        self._authenticated = False  # verified: LocalCommand sentinel, or the fallback heuristic
+        self._auth_method = "none"  # sentinel | heuristic
+        self._marker: Optional[Path] = None
+        self._auth_watch_source_id = 0
+        self._spawned_at = 0.0
+        self._output_events = 0
+        self._password_change_tracker = PasswordChangeTracker()
+        self._pending_detected_password_change: Optional[str] = None
+        self._password_change_source_id = 0
+        self._password_prompt_poll_source_id = 0
+        self._password_prompt_poll_deadline = 0.0
+        self._password_change_terminal: Optional[Vte.Terminal] = None
+        self._input_commit_handlers: Dict[Vte.Terminal, int] = {}
+        self._last_key_input: Tuple[Vte.Terminal, str, float] | None = None
+        self._child_pid: Optional[int] = None
+        self._auth_retry_pending = False
+        self._ever_connected = False  # = authenticated (kept for the existing call sites)
+        self._retry_timeout_id = 0
+        self._secondary_terminal: Optional[Vte.Terminal] = None
+        self._paned: Optional[Gtk.Paned] = None
+        # Split pane: one PaneFrame (+ footer) per terminal; None while there is one pane.
+        self._pane_frames: Dict[Vte.Terminal, PaneFrame] = {}
+        self._pane_footers: Dict[Vte.Terminal, PaneFooter] = {}
+        self._zoomed_pane: Optional[Vte.Terminal] = None
+        self._pane_label = host.alias
+        self.on_focus_neighbor: Optional[Callable[[str], bool]] = None  # Alt+arrow outside the split
+        # The active pane (exactly one); every change goes through activate_pane().
+        self._panes: ActivePane = ActivePane()
+        self.on_activated: Optional[Callable[["TerminalTab"], None]] = None  # a pane of this tab became active
+        self._input_observer: Optional[Callable[[TerminalTab, str], None]] = None
+        self._macro_feeding = False  # macro playback is writing: not user input (password heuristics, broadcast)
+        self._profile = profile
+        self._appearance = appearance
+
+        # Mouse and selection (gnome-terminal conventions; ``terminal_input.py``).
+        self._input_settings = TerminalInputSettings()
+        self._handled_buttons: set = set()  # (terminal, button) presses handled here: their release too
+        self._text_cursors: Dict[Vte.Terminal, Optional[Gdk.Cursor]] = {}
+        self.on_open_preferences: Optional[Callable[[], None]] = None  # the terminal menu's "Preferences…"
+
+        self._status = ConnectionStatus.UNKNOWN
+        self._stats_enabled = True
+        self._custom_title = ""
+        self._activity_callback: Optional[Callable[["TerminalTab"], None]] = None
+
+    # ------------------------------------------------------------------ building
+    def _build_infobar(self) -> None:
+        """Reconnect banner (``Gtk.InfoBar``) shown while the session is not connected."""
+
+        self._banner = Gtk.InfoBar()
+        self._banner.set_message_type(Gtk.MessageType.WARNING)
+        self._banner.set_show_close_button(False)
+        self._status_label = Gtk.Label()
+        self._status_label.set_xalign(0.0)
+        self._status_label.set_line_wrap(True)
+        self._banner.get_content_area().pack_start(self._status_label, True, True, 0)
+        self._reconnect_button = self._banner.add_button(_("_Reconnect"), _RESPONSE_RECONNECT)
+        self._banner.add_button(_("_Close Session"), _RESPONSE_CLOSE)
+        self._banner.connect("response", self._on_banner_response)
+        self._banner.set_revealed(False)
+        self._banner.set_no_show_all(True)
+        self._banner_alive = True
+        self._banner.connect("destroy", self._on_banner_destroy)
+        self.pack_start(self._banner, False, False, 0)
+
+    def attach_info_bar(self, bar: Gtk.Widget) -> None:
+        """Show ``bar`` (macro recording / playback) right below the connection banner."""
+
+        self.pack_start(bar, False, False, 0)
+        self.reorder_child(bar, self.get_children().index(self._banner) + 1)
+
+    def _build_terminal_area(self) -> None:
+        self._terminal = self._create_terminal()
+        self._pane_container = TerminalPaneContainer(self._terminal)
+        self._pane_holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._pane_holder.get_style_context().add_class("terminal-card")
+        self._card_css = Gtk.CssProvider()
+        self._pane_holder.get_style_context().add_provider(self._card_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        self._pane_holder.set_hexpand(True)
+        self._pane_holder.set_vexpand(True)
+        self._pane_holder.pack_start(self._pane_container, True, True, 0)
+        self.pack_start(self._pane_holder, True, True, 0)
+
+    @property
+    def statusbar(self) -> SessionStatusBar:
+        return self._statusbar
+
+    def release_statusbar(self) -> SessionStatusBar:
+        """Detach the status bar so the window can dock it (info bar)."""
+
+        if self._statusbar.get_parent() is self:
+            self.remove(self._statusbar)
+        return self._statusbar
+
+    def reclaim_statusbar(self) -> None:
+        parent = self._statusbar.get_parent()
+        if parent is self:
+            return
+        if parent is not None:
+            parent.remove(self._statusbar)
+        self.pack_start(self._statusbar, False, False, 0)
+        self._statusbar.show()
+
+    def _build_statusbar(self) -> None:
+        self._statusbar = SessionStatusBar()
+        # Attribute names kept so the stats helpers (and their tests) stay unchanged.
+        self._info_spinner = self._statusbar.spinner
+        self._cpu_label = self._statusbar.cpu_label
+        self._mem_label = self._statusbar.mem_label
+        self._disk_label = self._statusbar.disk_label
+        self.pack_start(self._statusbar, False, False, 0)
+        self._reset_stats_labels()
+
+    # ------------------------------------------------------------------ helpers
+    def _reset_stats_labels(self) -> None:
+        return _stats_of(self)._reset_stats_labels()
+
+    def _colors_from_appearance(self) -> Tuple[Gdk.RGBA, Gdk.RGBA, Gdk.RGBA, Gdk.RGBA, list[Gdk.RGBA]]:
+        profile_theme = self._profile.theme if self._profile and self._profile.theme else ""
+        colors = resolve_terminal_colors(self._appearance, profile_theme)
+
+        def rgba(hex_color: str) -> Gdk.RGBA:
+            color = Gdk.RGBA()
+            color.parse(hex_color)
+            return color
+
+        return (
+            rgba(colors.foreground),
+            rgba(colors.background),
+            rgba(colors.cursor),
+            rgba(colors.highlight),
+            [rgba(color) for color in colors.palette],
+        )
+
+    def _configure_terminal_appearance(self, term: Vte.Terminal) -> None:
+        if self._appearance:
+            desc = None
+            if not self._appearance.use_system_mono_font:
+                desc = Pango.FontDescription(self._appearance.custom_font or "Monospace")
+                if self._appearance.font_size:
+                    desc.set_size(int(self._appearance.font_size * Pango.SCALE))
+            if desc:
+                term.set_font(desc)
+            shape = self._appearance.cursor_shape.lower()
+            if shape == "ibeam":
+                term.set_cursor_shape(Vte.CursorShape.IBEAM)
+            elif shape == "underline":
+                term.set_cursor_shape(Vte.CursorShape.UNDERLINE)
+            else:
+                term.set_cursor_shape(Vte.CursorShape.BLOCK)
+            term.set_cursor_blink_mode(
+                Vte.CursorBlinkMode.ON if self._appearance.cursor_blink else Vte.CursorBlinkMode.OFF
+            )
+            term.set_bold_is_bright(self._appearance.bold_is_bright)
+        foreground, background, cursor, highlight, palette = self._colors_from_appearance()
+        term.set_colors(foreground, background, palette)
+        self._paint_card(background)
+        term.set_color_background(background)
+        term.set_color_foreground(foreground)
+        term.set_color_cursor(cursor)
+        try:
+            term.set_color_cursor_foreground(background)
+        except AttributeError:
+            pass
+        term.set_color_highlight(highlight)
+        try:
+            term.set_color_highlight_foreground(foreground)
+        except AttributeError:
+            pass
+
+    def _paint_card(self, background: Gdk.RGBA) -> None:
+        """The rounded card around the terminal takes the terminal's background."""
+
+        provider = getattr(self, "_card_css", None)
+        if provider is None:
+            return
+        # Split panes sit on the canvas gutter; only a single pane takes the terminal color.
+        css = ".terminal-card:not(.split) { background-color: %s; }" % background.to_string()
+        try:
+            provider.load_from_data(css.encode("utf-8"))
+        except GLib.Error:
+            pass
+
+    def _apply_terminal_theme(self) -> None:
+        for term in self._terminals():
+            self._configure_terminal_appearance(term)
+
+    def _terminals(self) -> list[Vte.Terminal]:
+        terms = [self._terminal]
+        if self._secondary_terminal:
+            terms.append(self._secondary_terminal)
+        return terms
+
+    @property
+    def _focused_terminal(self) -> Optional[Vte.Terminal]:
+        return self._panes.active
+
+    def _active_terminal(self) -> Optional[Vte.Terminal]:
+        return self._focused_terminal or self._terminal
+
+    @property
+    def active_terminal(self) -> Optional[Vte.Terminal]:
+        """The active pane's terminal (keyboard input, toolbar actions, broadcast source)."""
+
+        return self._active_terminal()
+
+    def _create_terminal(self) -> Vte.Terminal:
+        term = Vte.Terminal()
+        term.set_hexpand(True)
+        term.set_vexpand(True)
+        if self._profile and self._profile.scrollback_lines is not None:
+            term.set_scrollback_lines(self._profile.scrollback_lines)
+        else:
+            term.set_scrollback_lines(50_000)
+        term.set_cursor_blink_mode(Vte.CursorBlinkMode.SYSTEM)
+        term.set_font_scale(self._font_scale)
+        self._configure_terminal_appearance(term)
+        try:
+            handler_id = term.connect("commit", self._on_terminal_commit)
+            self._input_commit_handlers[term] = handler_id
+        except (TypeError, ValueError):
+            pass
+        self._connect_mouse(term)
+        return term
+
+    # ------------------------------------------------------------ mouse and clipboard
+    def set_input_settings(self, settings: TerminalInputSettings) -> None:
+        """Mouse / selection preferences (shared object: later changes apply at once)."""
+
+        self._input_settings = settings
+
+    def _connect_mouse(self, term: Vte.Terminal) -> None:
+        return _input_of(self)._connect_mouse(term)
+
+    @staticmethod
+    def _pointer_window(term: Vte.Terminal) -> Optional[Gdk.Window]:
+        window = term.get_window()
+        if window is None:
+            return None
+        children = [child for child in window.get_children() if child.is_input_only()]
+        return children[0] if children else window
+
+    def _remember_text_cursor(self, term: Vte.Terminal) -> None:
+        return _input_of(self)._remember_text_cursor(term)
+
+    def _mouse_reporting(self, term: Vte.Terminal) -> bool:
+        return _input_of(self)._mouse_reporting(term)
+
+    def _on_terminal_button_press(self, term: Vte.Terminal, event: Gdk.EventButton) -> bool:
+        return _input_of(self)._on_terminal_button_press(term, event)
+
+    def _on_terminal_button_press_after(self, term: Vte.Terminal, event: Gdk.EventButton) -> bool:
+        return _input_of(self)._on_terminal_button_press_after(term, event)
+
+    def _on_terminal_button_release(self, term: Vte.Terminal, event: Gdk.EventButton) -> bool:
+        return _input_of(self)._on_terminal_button_release(term, event)
+
+    def _perform_mouse_action(self, term: Vte.Terminal, action: MouseAction, event: Gdk.EventButton) -> bool:
+        return _input_of(self)._perform_mouse_action(term, action, event)
+
+    def _on_terminal_selection_changed(self, term: Vte.Terminal) -> None:
+        # VTE itself puts a mouse selection into PRIMARY; the clipboard only when asked, and never empty.
+        return _input_of(self)._on_terminal_selection_changed(term)
+
+    def select_all_terminal(self, term: Optional[Vte.Terminal] = None) -> None:
+        return _input_of(self).select_all_terminal(term)
+
+    def paste_primary(self, term: Optional[Vte.Terminal] = None) -> None:
+        return _input_of(self).paste_primary(term)
+
+    def clear_scrollback(self, term: Optional[Vte.Terminal] = None) -> None:
+        return _input_of(self).clear_scrollback(term)
+
+    def reset_terminal(self, term: Optional[Vte.Terminal] = None) -> None:
+        return _input_of(self).reset_terminal(term)
+
+    def show_terminal_menu(self, term: Optional[Vte.Terminal] = None, event: Optional[Gdk.Event] = None) -> None:
+        return _input_of(self).show_terminal_menu(term, event)
+
+    def terminal_menu_spec(self, term: Vte.Terminal, event: Optional[Gdk.Event] = None) -> list[MenuSection]:
+        return _input_of(self).terminal_menu_spec(term, event)
+
+    @property
+    def host(self) -> HostEntry:
+        return self._host
+
+    @property
+    def title(self) -> str:
+        return getattr(self, "_custom_title", "") or self._host.alias
+
+    @title.setter
+    def title(self, value: str) -> None:
+        text = (value or "").strip()
+        self._custom_title = "" if text == self._host.alias else text
+
+    @property
+    def terminal_size(self) -> Tuple[int, int]:
+        """``(columns, rows)`` of the main terminal (0, 0 before it is allocated)."""
+
+        return int(self._terminal.get_column_count() or 0), int(self._terminal.get_row_count() or 0)
+
+    @property
+    def custom_title(self) -> str:
+        """The name the user gave this tab (Rename), or ``""``."""
+
+        return getattr(self, "_custom_title", "")
+
+    @property
+    def is_split(self) -> bool:
+        return self._secondary_terminal is not None
+
+    def toggle_split(self) -> None:
+        if self._secondary_terminal is None:
+            self._duplicate_pane_once()
+        else:
+            self._close_duplicate_pane()
+
+    @property
+    def stats_visible(self) -> bool:
+        return getattr(self, "_stats_enabled", True)
+
+    def set_stats_visible(self, visible: bool) -> None:
+        return _stats_of(self).set_stats_visible(visible)
+
+    @property
+    def status(self) -> ConnectionStatus:
+        return getattr(self, "_status", ConnectionStatus.UNKNOWN)
+
+    @property
+    def profile(self):
+        return self._profile
+
+    def connect_activity(self, callback: Callable[["TerminalTab"], None]) -> None:
+        """Call ``callback(tab)`` whenever a terminal of this session produces output."""
+
+        self._activity_callback = callback
+        for term in self._terminals():
+            self._watch_activity(term)
+
+    def _watch_activity(self, term: Vte.Terminal) -> None:
+        if self._activity_callback is None:
+            return
+        term.connect("contents-changed", lambda *_: self._activity_callback and self._activity_callback(self))
+
+    def set_broadcast_highlight(self, active: bool) -> None:
+        return _broadcast_of(self).set_broadcast_highlight(active)
+
+    # ------------------------------------------------------------ panes
+    @property
+    def pane_frames(self) -> list:
+        """The PaneFrames of a split tab, in order (empty with one pane)."""
+
+        return [self._pane_frames[t] for t in self._terminals() if t in self._pane_frames]
+
+    def set_pane_label(self, label: str) -> None:
+        """The tab label (Phase 6 policy); split panes add ``· pane 1`` / ``· pane 2``."""
+
+        self._pane_label = label
+        self._sync_pane_frames()
+
+    def _pane_address(self) -> str:
+        try:
+            hostname, port, user = host_connection_params(self._host)
+        except Exception:
+            return ""
+        return f"{user}@{hostname}:{port}"
+
+    def _sync_pane_frames(self) -> None:
+        terms = [t for t in self._terminals() if t in self._pane_frames]
+        if not terms:
+            return
+        labels = pane_labels(self._pane_label, len(terms))
+        address = self._pane_address()
+        focused = self._focused_terminal if self._focused_terminal in terms else terms[0]
+        for term, label in zip(terms, labels):
+            frame = self._pane_frames[term]
+            frame.set_title(label, address)
+            frame.set_status(self._status)
+            frame.set_focused(term is focused)
+            footer = self._pane_footers.get(term)
+            if footer is not None:
+                footer.set_status(self._status, int(term.get_column_count() or 0), int(term.get_row_count() or 0))
+
+    def activate_pane(self, term: Optional[Vte.Terminal] = None, *, grab: bool = True) -> bool:
+        """The one activation path for this tab's panes.
+
+        A press anywhere in a pane, Alt+arrows, a new split, a closed pane and the
+        terminal's own focus-in all come here: the pane becomes the active one
+        (frames restyled once), the notebook hears about it (``on_activated``:
+        current tab, toolbar, host bar, status bar) and, with ``grab``, keyboard
+        focus moves to its terminal. Activating the active pane changes nothing.
+        Returns whether the active pane changed.
+        """
+
+        term = term or self._active_terminal()
+        if term not in self._terminals():
+            return False
+        changed = self._panes.activate(term)
+        if changed:
+            self._sync_pane_frames()
+        if self.on_activated is not None:
+            self.on_activated(self)
+        if grab and not term.is_focus():  # is_focus: also right while the window is inactive
+            self.focus_terminal()
+        return changed
+
+    def focus_pane(self, term: Vte.Terminal) -> None:
+        self.activate_pane(term)
+
+    def focus_neighbor(self, direction: str) -> bool:
+        """Alt+←/→/↑/↓: the other pane of a split, else the notebook's next tile."""
+
+        terms = self._terminals()
+        if len(terms) > 1 and self._paned is not None:
+            horizontal = self._paned.get_orientation() == Gtk.Orientation.HORIZONTAL
+            if (direction in ("left", "right")) == horizontal:
+                index = terms.index(self._active_terminal()) if self._active_terminal() in terms else 0
+                target = index + (1 if direction in ("right", "down") else -1)
+                if 0 <= target < len(terms):
+                    self.focus_pane(terms[target])
+                    return True
+        return bool(self.on_focus_neighbor and self.on_focus_neighbor(direction))
+
+    def toggle_pane_zoom(self, term: Optional[Vte.Terminal] = None) -> None:
+        """Show one pane alone (the layout stays; restore brings the other back)."""
+
+        if self._paned is None:
+            return
+        term = term or self._active_terminal()
+        zoom = self._zoomed_pane is None
+        self._zoomed_pane = term if zoom else None
+        for other, frame in self._pane_frames.items():
+            frame.set_visible(not zoom or other is term)
+            frame.set_zoomed(zoom)
+        if term is not None:
+            self.focus_pane(term)
+
+    @property
+    def zoomed_pane(self) -> Optional[Vte.Terminal]:
+        return self._zoomed_pane
+
+    def _frame_for(self, term: Vte.Terminal, container: Gtk.Widget, *, closable: bool) -> PaneFrame:
+        frame = PaneFrame(
+            self._pane_label,
+            on_focus=lambda t=term: self.focus_pane(t),
+            on_zoom=lambda t=term: self.toggle_pane_zoom(t),
+            on_close=self._close_duplicate_pane if closable else None,
+        )
+        frame.set_body(container)
+        footer = PaneFooter()
+        frame.set_footer(footer)
+        self._pane_frames[term] = frame
+        self._pane_footers[term] = footer
+        term.connect("size-allocate", lambda *_: self._sync_pane_frames())
+        return frame
+
+    def _on_paned_press(self, paned: Gtk.Paned, event: Gdk.EventButton) -> bool:
+        """Double-click on the divider: back to 50/50."""
+
+        if event.type == Gdk.EventType._2BUTTON_PRESS and event.window == paned.get_handle_window():
+            alloc = paned.get_allocation()
+            size = alloc.width if paned.get_orientation() == Gtk.Orientation.HORIZONTAL else alloc.height
+            paned.set_position(size // 2)
+            return True
+        return False
+
+    def copy_clipboard(self, term: Optional[Vte.Terminal] = None) -> None:
+        return _input_of(self).copy_clipboard(term)
+
+    def copy_as_plain_text(self, term: Optional[Vte.Terminal] = None) -> int:
+        return _input_of(self).copy_as_plain_text(term)
+
+    def set_appearance(self, appearance: TerminalAppearanceSettings) -> None:
+        self._appearance = appearance
+        self._apply_terminal_theme()
+
+    def paste_clipboard(self, term: Optional[Vte.Terminal] = None) -> None:
+        return _input_of(self).paste_clipboard(term)
+
+    def set_input_observer(self, observer: Optional[Callable[["TerminalTab", str], None]]) -> None:
+        return _broadcast_of(self).set_input_observer(observer)
+
+    def feed_input(self, data: str) -> None:
+        return _broadcast_of(self).feed_input(data)
+
+    @property
+    def session_ended(self) -> bool:
+        """Not connected and not connecting (the banner offers Reconnect / Close)."""
+
+        return not self._session_active and self._status is not ConnectionStatus.CONNECTING
+
+    def is_session_active(self) -> bool:
+        """The ssh process (or the local shell) runs."""
+
+        return bool(self._session_active)
+
+    def macro_send(self, term: Vte.Terminal, data: bytes = b"", paste: Optional[str] = None) -> None:
+        return _input_of(self).macro_send(term, data, paste)
+
+    def send_interrupt(self) -> None:
+        return _input_of(self).send_interrupt()
+
+    def focus_terminal(self) -> None:
+        term = self._active_terminal()
+        if term is None:
+            return
+
+        attempts = [0]
+
+        def _attempt_focus() -> bool:
+            if term is None:
+                return False
+            if not term.get_realized() or not term.get_mapped():
+                # Not shown yet (page switch, new tab): retry for a while, then give up
+                # (a terminal that is never shown, e.g. a closed tab, must not spin the loop).
+                attempts[0] += 1
+                return attempts[0] < FOCUS_RETRY_LIMIT
+            if term is self._active_terminal():  # not stale: another pane may be active by now
+                term.grab_focus()
+            return False
+
+        if _attempt_focus():
+            GLib.timeout_add(FOCUS_RETRY_MS, _attempt_focus)
+
+    def increase_font(self) -> None:
+        self.set_font_scale(self._font_scale + 0.1)
+
+    def decrease_font(self) -> None:
+        self.set_font_scale(self._font_scale - 0.1)
+
+    def reset_font(self, scale: Optional[float] = None) -> None:
+        base = 1.0 if scale is None else scale
+        self.set_font_scale(base)
+
+    def set_font_scale(self, scale: float) -> None:
+        self._font_scale = max(0.5, min(3.0, scale))
+        for term in self._terminals():
+            if self._profile and self._profile.font_size:
+                # Override with profile font size if provided
+                term.set_font_scale(self._profile.font_size)
+            else:
+                term.set_font_scale(self._font_scale)
+
+    def reconnect(self) -> None:
+        if self._session_active:
+            return
+        if self._paramiko_mode:
+            return
+        self._begin_connect()
+
+    def get_font_scale(self) -> float:
+        return self._font_scale
+
+    # ------------------------------------------------------------------ internal
+    def _on_reconnect_clicked(self, _button: Gtk.Button) -> None:
+        return _hostkeys_of(self)._on_reconnect_clicked(_button)
+
+    def _on_banner_response(self, _bar: Gtk.InfoBar, response: int) -> None:
+        return _hostkeys_of(self)._on_banner_response(_bar, response)
+
+    # --------------------------------------------------------- host key banner
+    def _build_host_key_bar(self) -> None:
+        return _hostkeys_of(self)._build_host_key_bar()
+
+    @property
+    def host_key_banner(self) -> str:
+        """``changed``, ``unknown`` or ``""`` (what the bar shows)."""
+
+        if not self._host_key_bar.get_visible():
+            return ""
+        return "changed" if self._host_key_change is not None else "unknown"
+
+    def _show_host_key_bar(self, kind: str, text: str) -> None:
+        return _hostkeys_of(self)._show_host_key_bar(kind, text)
+
+    def _hide_host_key_bar(self) -> None:
+        return _hostkeys_of(self)._hide_host_key_bar()
+
+    def _host_key_names(self, ssh_host: str = "") -> list:
+        return _hostkeys_of(self)._host_key_names(ssh_host)
+
+    def _check_host_key_changed(self, term: Vte.Terminal) -> bool:
+        return _hostkeys_of(self)._check_host_key_changed(term)
+
+    def _on_host_key_output(self, *_args) -> None:
+        return _hostkeys_of(self)._on_host_key_output(*_args)
+
+    def _check_host_key_prompt(self) -> bool:
+        return _hostkeys_of(self)._check_host_key_prompt()
+
+    def _on_host_key_response(self, _bar: Gtk.InfoBar, response: int) -> None:
+        return _hostkeys_of(self)._on_host_key_response(_bar, response)
+
+    # ------------------------------------------------- key passphrase prompt
+    passphrase_provider: Optional[Callable[[str], Optional[str]]] = None  # key path -> the saved passphrase
+    _passphrase_check_id = 0
+
+    def _on_passphrase_output(self, *_args) -> None:
+        return _hostkeys_of(self)._on_passphrase_output(*_args)
+
+    def _check_passphrase_prompt(self) -> bool:
+        return _hostkeys_of(self)._check_passphrase_prompt()
+
+    def remove_host_key(self, window: Optional[Gtk.Window], change: ChangedKey) -> bool:
+        return _hostkeys_of(self).remove_host_key(window, change)
+
+    def _on_banner_destroy(self, _banner) -> None:
+        return _hostkeys_of(self)._on_banner_destroy(_banner)
+
+    def _reveal_banner(self, reveal: bool) -> None:
+        # A destroyed GtkInfoBar has a NULL revealer: set_revealed() would log
+        # "gtk_revealer_get_reveal_child: assertion 'GTK_IS_REVEALER' failed"
+        # (the ssh child exits after its tab was closed).
+        return _hostkeys_of(self)._reveal_banner(reveal)
+
+    def _on_terminal_size_allocate(self, term: Vte.Terminal, _allocation) -> None:
+        self._statusbar.set_size(int(term.get_column_count() or 0), int(term.get_row_count() or 0))
+
+    def _set_status(self, message: str, connected: bool) -> None:
+        state = _status_for_message(message, connected)
+        self._status = state
+        self._status_label.set_text(message)
+        reveal = not connected and state is not ConnectionStatus.CONNECTING
+        self._banner.set_message_type(Gtk.MessageType.ERROR if state is ConnectionStatus.FAILED else Gtk.MessageType.WARNING)
+        self._reveal_banner(reveal)
+        self._reconnect_button.set_sensitive(not connected)
+        self._statusbar.set_status(state, message)
+        self._session_active = connected
+        if connected:
+            # "Connected" here means the process runs; authentication is verified separately.
+            self._start_password_prompt_poll()
+        self._sync_pane_frames()
+        self.emit("status-changed", self._host.alias, connected)
+        if connected:
+            self._start_stats_updates()
+        else:
+            self._stop_stats_updates()
+            self._stop_password_prompt_poll()
+
+    def _ssh_arguments(self) -> list[str]:
+        return _spawn_of(self)._ssh_arguments()
+
+    def _credential_components(self) -> Optional[Tuple[str, int, str]]:
+        return _auth_of(self)._credential_components()
+
+    @property
+    def _attempts(self) -> int:
+        """Password prompts shown in this user-initiated connect (max ``MAX_ATTEMPTS``)."""
+
+        return self._flow.attempts
+
+    @_attempts.setter
+    def _attempts(self, value: int) -> None:
+        self._flow.attempts = value
+
+    def _parent_window(self) -> Optional[Gtk.Window]:
+        return _auth_of(self)._parent_window()
+
+    def _ask_password(self, rejected: str = "") -> None:
+        return _auth_of(self)._ask_password(rejected)
+
+    def _on_password_answer(self, password: Optional[str], *, retry: bool) -> None:
+        return _auth_of(self)._on_password_answer(password, retry=retry)
+
+    def _rejected_phrase(self) -> str:
+        return _auth_of(self)._rejected_phrase()
+
+    def _close_password_dialog(self) -> None:
+        return _auth_of(self)._close_password_dialog()
+
+    def _on_tab_destroyed(self) -> None:
+        return _auth_of(self)._on_tab_destroyed()
+
+    def _schedule_retry_prompt(self) -> None:
+        return _auth_of(self)._schedule_retry_prompt()
+
+    def _prompt_retry_after_failure(self) -> bool:
+        return _auth_of(self)._prompt_retry_after_failure()
+
+    def _terminal_tail(self, term: Vte.Terminal, limit: int = 4096) -> str:
+        return _auth_of(self)._terminal_tail(term, limit)
+
+    def _auth_failure_output(self, term: Vte.Terminal) -> str:
+        return _auth_of(self)._auth_failure_output(term)
+
+    def _observe_terminal_input(self, term: Vte.Terminal, text: str) -> None:
+        return _auth_of(self)._observe_terminal_input(term, text)
+
+    def _on_terminal_commit(self, term: Vte.Terminal, text: str, _length: int) -> None:
+        return _auth_of(self)._on_terminal_commit(term, text, _length)
+
+    def _start_password_prompt_poll(self) -> None:
+        return _auth_of(self)._start_password_prompt_poll()
+
+    def _stop_password_prompt_poll(self) -> None:
+        return _auth_of(self)._stop_password_prompt_poll()
+
+    def _poll_password_change_output(self) -> bool:
+        return _auth_of(self)._poll_password_change_output()
+
+    _PASSWORD_SOURCES = {"credential", "host", "legacy", "session", "prompt", "retry", "stored"}
+
+    def _handle_auth_failure_retry(self) -> bool:
+        return _auth_of(self)._handle_auth_failure_retry()
+
+    def _terminate_current_child(self) -> None:
+        return _spawn_of(self)._terminate_current_child()
+
+    def _stage_detected_password_change(self, password: str, term: Vte.Terminal) -> None:
+        return _auth_of(self)._stage_detected_password_change(password, term)
+
+    def _finalize_detected_password_change(self) -> bool:
+        return _auth_of(self)._finalize_detected_password_change()
+
+    def _clear_detected_password_change(self) -> None:
+        return _auth_of(self)._clear_detected_password_change()
+
+    def _disconnect_input_commit_handler(self, term: Vte.Terminal) -> None:
+        return _auth_of(self)._disconnect_input_commit_handler(term)
+
+    def _save_password_secret(self, password: str) -> bool:
+        return _auth_of(self)._save_password_secret(password)
+
+    def _persist_detected_password_change(self, password: str) -> None:
+        return _auth_of(self)._persist_detected_password_change(password)
+
+    def _begin_connect(self) -> None:
+        return _auth_of(self)._begin_connect()
+
+    def _spawn(self, override_password: Optional[str] = None, *, password_origin: str = "prompt") -> None:
+        return _spawn_of(self)._spawn(override_password, password_origin=password_origin)
+
+    # ------------------------------------------------- host-key pre-flight (password sessions)
+    _preflight_generation = 0
+    _destroyed = False
+
+    def confirm_host_key(self, alias: str, key_type: str, fingerprint: str) -> bool:
+        return _auth_of(self).confirm_host_key(alias, key_type, fingerprint)
+
+    def _preflight_then_start(self, argv: List[str], envv: List[str]) -> None:
+        return _auth_of(self)._preflight_then_start(argv, envv)
+
+    def _on_preflight(self, generation: int, result, argv: List[str], envv: List[str]) -> bool:
+        return _auth_of(self)._on_preflight(generation, result, argv, envv)
+
+    def _resolve_password(self) -> PasswordResolution:
+        return _auth_of(self)._resolve_password()
+
+    def _reset_attempt_state(self) -> None:
+        return _auth_of(self)._reset_attempt_state()
+
+    def _password_for_attempt(self, override_password: Optional[str], password_origin: str) -> Tuple[bool, Optional[str]]:
+        return _auth_of(self)._password_for_attempt(override_password, password_origin)
+
+    def _spawn_command(self, password: Optional[str]) -> Tuple[List[str], List[str]]:
+        return _spawn_of(self)._spawn_command(password)
+
+    def _start_child(self, argv: List[str], envv: List[str]) -> None:
+        return _spawn_of(self)._start_child(argv, envv)
+
+    def _spawn_secondary(self, term: Vte.Terminal) -> None:
+        return _spawn_of(self)._spawn_secondary(term)
+
+    # --- BEGIN: PARAMIKO_VTE_ATTACH ---
+    def attach_session(self, session) -> None:
+        return _spawn_of(self).attach_session(session)
+
+    def _stop_paramiko_bridge(self) -> None:
+        return _spawn_of(self)._stop_paramiko_bridge()
+
+    def _on_paramiko_remote_closed(self) -> None:
+        return _spawn_of(self)._on_paramiko_remote_closed()
+    # --- END: PARAMIKO_VTE_ATTACH ---
+
+    def _on_child_exited(self, _term: Vte.Terminal, status: int) -> None:
+        return _auth_of(self)._on_child_exited(_term, status)
+
+    def _failure_message(self, outcome: AuthOutcome) -> str:
+        return _auth_of(self)._failure_message(outcome)
+
+    # ------------------------------------------------- verified authentication
+    def _on_auth_output(self, *_args) -> None:
+        return _auth_of(self)._on_auth_output(*_args)
+
+    def _watch_authentication(self) -> None:
+        return _auth_of(self)._watch_authentication()
+
+    def _check_marker_now(self) -> bool:
+        return _auth_of(self)._check_marker_now()
+
+    def _poll_marker(self) -> bool:
+        return _auth_of(self)._poll_marker()
+
+    def _poll_heuristic(self) -> bool:
+        return _auth_of(self)._poll_heuristic()
+
+    def _on_authenticated(self, method: str) -> None:
+        return _auth_of(self)._on_authenticated(method)
+
+    def offer_save_password(self, password: str, *, verified: bool = True) -> None:
+        return _auth_of(self).offer_save_password(password, verified=verified)
+
+    def _offer_save(self, method: str) -> None:
+        return _auth_of(self)._offer_save(method)
+
+    def _show_save_dialog(self, offer: SaveOffer, password: str) -> None:
+        return _auth_of(self)._show_save_dialog(offer, password)
+
+    def _on_save_decision(self, decision: Decision, *, password: str) -> Optional[str]:
+        return _auth_of(self)._on_save_decision(decision, password=password)
+
+    def _stop_auth_sources(self, keep_retry: bool = False) -> None:
+        return _auth_of(self)._stop_auth_sources(keep_retry)
+
+    @property
+    def authenticated(self) -> bool:
+        return self._authenticated
+
+    def _on_terminal_key_press(self, _term: Vte.Terminal, event: Gdk.EventKey) -> bool:
+        return _broadcast_of(self)._on_terminal_key_press(_term, event)
+
+    def do_key_press_event(self, event):  # type: ignore[override]
+        return Gtk.Box.do_key_press_event(self, event)
+
+    def _request_close(self) -> None:
+        return _broadcast_of(self)._request_close()
+
+    def _has_handler(self, signal: str) -> bool:  # noqa: F811 (the module is read by components as self._g)
+        return _broadcast_of(self)._has_handler(signal)
+
+    def _request_close_ended(self) -> None:
+        return _broadcast_of(self)._request_close_ended()
+
+    def _request_reconnect(self) -> None:
+        return _broadcast_of(self)._request_reconnect()
+
+    def destroy(self) -> None:
+        self._stop_stats_updates()
+        self._stop_password_prompt_poll()
+        self._clear_detected_password_change()
+        for term in list(self._input_commit_handlers):
+            self._disconnect_input_commit_handler(term)
+        self._stop_paramiko_bridge()
+        super().destroy()
+
+    def _start_stats_updates(self) -> None:
+        return _stats_of(self)._start_stats_updates()
+
+    def _stop_stats_updates(self) -> None:
+        return _stats_of(self)._stop_stats_updates()
+
+    def _duplicate_pane_once(self) -> None:
+        return _spawn_of(self)._duplicate_pane_once()
+
+    def _close_duplicate_pane(self) -> None:
+        return _spawn_of(self)._close_duplicate_pane()
+
+    def _on_terminal_focus(self, term: Vte.Terminal, _event=None) -> bool:
+        # Keyboard / programmatic focus: same path as a click, without re-grabbing.
+        self.activate_pane(term, grab=False)
+        return False
+
+    def _center_divider(self) -> bool:
+        return _spawn_of(self)._center_divider()
+
+    def _on_secondary_child_exited(self, term: Vte.Terminal, _status: int) -> None:
+        return _spawn_of(self)._on_secondary_child_exited(term, _status)
+
+    def save_transcript(self) -> None:
+        term = self._active_terminal()
+        if not term:
+            return
+        parent = self.get_toplevel()
+        target = choose_save_file(
+            parent if isinstance(parent, Gtk.Window) else None,
+            _("Save Transcript"),
+            current_name=f"{self.title}-{time.strftime('%Y%m%d-%H%M%S')}.txt",
+        )
+        if not target:
+            return
+        try:
+            cleaned = strip_ansi(terminal_text(term))
+            write_text_atomic(Path(target), cleaned)
+            self._log(_("Transcript saved to {path}").format(path=target), Level.SUCCESS)
+        except Exception as exc:
+            self._log(_("Transcript save failed: {error}").format(error=exc), Level.ERROR)
+
+    def _update_stats(self) -> bool:
+        return _stats_of(self)._update_stats()
+
+    def _fetch_stats_thread(self) -> None:
+        return _stats_of(self)._fetch_stats_thread()
+
+    def _fetch_stats_via_paramiko(self) -> Optional[Dict[str, object]]:
+        return _stats_of(self)._fetch_stats_via_paramiko()
+
+    def _stored_stats_password(self) -> Optional[str]:
+        return _stats_of(self)._stored_stats_password()
+
+    def _fetch_stats_via_ssh_command(self) -> Optional[Dict[str, object]]:
+        return _stats_of(self)._fetch_stats_via_ssh_command()
+
+    def _show_stats_once(self) -> None:
+        return _stats_of(self)._show_stats_once()
+
+    def _stats_host_key_changed(self) -> None:
+        return _stats_of(self)._stats_host_key_changed()
+
+    def _stats_host_key_untrusted(self) -> None:
+        return _stats_of(self)._stats_host_key_untrusted()
+
+    def _apply_stats_result(self, data: Optional[Dict[str, float]]) -> bool:
+        return _stats_of(self)._apply_stats_result(data)
+
+
+class TerminalNotebook(Gtk.Box):
+    """Session workspace: one toolbar, the broadcast strip and tabs or tiles."""
+
+    def __init__(
+        self,
+        log: LogFn,
+        default_font_scale: float = 1.0,
+        password_store: Optional[SecureStore] = None,
+        password_update_handler: Optional[PasswordUpdateFn] = None,
+        appearance: Optional[TerminalAppearanceSettings] = None,
+    ) -> None:
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.set_hexpand(True)
+        self.set_vexpand(True)
+        # Idle callbacks queued before a destroy still run after it: they skip a destroyed notebook
+        # (its toolbar toggles have lost their handlers by then).
+        self._destroyed = False
+        self.connect("destroy", lambda *_a: setattr(self, "_destroyed", True))
+
+        self._log = log
+        self._default_font_scale = default_font_scale
+        self._tab_labels: Dict[TerminalTab, SessionTab] = {}
+        self._label_mode = TabLabelMode.NAME
+        self._open_order: List[TerminalTab] = []  # label counters follow opening order
+        self._label_counters: Dict[TerminalTab, int] = {}
+        self._labels: Dict[TerminalTab, str] = {}
+        self._tab_status: Dict[TerminalTab, bool] = {}
+        self._tabs: List[TerminalTab] = []
+        self._tile_wrappers: Dict[TerminalTab, TileFrame] = {}
+        self._tile_mode = False
+        self._rebuilding_layout = False  # tile ↔ tabs: re-attaching pages must not change the current session
+        self._user_layout_change = False  # the user's own toggle: the current session gets the keyboard after
+        self._zoomed_tile: Optional[TerminalTab] = None
+        self._broadcast_mode = False
+        self._broadcast_included: Dict[TerminalTab, bool] = {}
+        self._last_current_tab: Optional[TerminalTab] = None
+        self._secure_store = password_store
+        self._password_update_handler = password_update_handler
+        self._appearance = appearance
+        self.on_quick_connect: Optional[Callable[[], None]] = None
+        self.on_new_host: Optional[Callable[[], None]] = None
+        self.input_settings = TerminalInputSettings()  # the window passes AppSettings.terminal_input (shared)
+        self.local_shell_settings = LocalShellSettings()  # … and AppSettings.local_shell
+        self.on_terminal_preferences: Optional[Callable[[], None]] = None  # terminal menu → Preferences
+        self.on_duplicate_session: Optional[Callable[[TerminalTab], None]] = None
+        self.on_sessions_changed: Optional[Callable[[], None]] = None
+        self.on_strip_changed: Optional[Callable[[], None]] = None  # session strip shown/hidden
+        self.on_toggle_focus_mode: Optional[Callable[[], None]] = None
+        self._status_dock: Optional[Gtk.Box] = None
+        # Terminal macros (gtkui/controllers/macro_controller.py): the toolbar's Record button and the
+        # macro entries of the "More session actions" menu.
+        self.on_record_clicked: Optional[Callable[[], None]] = None
+        self.macro_menu: Optional[Callable[[], List[MenuSection]]] = None
+
+        self._build_toolbar()
+        self._build_strip()
+        self._broadcast_strip = BroadcastStrip(lambda: self._as_user(lambda: self.set_broadcast_mode(False)))
+        self.pack_start(self._broadcast_strip, False, False, 0)
+        self._build_stack()
+        self._sync_toolbar()
+
+    # ------------------------------------------------------------ building
+    def _build_toolbar(self) -> None:
+        return _toolbar_of(self)._build_toolbar()
+
+    def _build_strip(self) -> None:
+        return _toolbar_of(self)._build_strip()
+
+    def _build_stack(self) -> None:
+        self._notebook = Gtk.Notebook()
+        self._notebook.set_scrollable(True)
+        self._notebook.set_show_border(False)
+        self._notebook.set_hexpand(True)
+        self._notebook.set_vexpand(True)
+        self._notebook.get_style_context().add_class("session-tabs")
+        self._notebook.connect("switch-page", self._on_switch_page)
+        self._notebook.connect("page-reordered", lambda *_: self._sync_tab_order())
+        self._notebook.set_show_tabs(False)  # SessionStrip shows the tabs
+
+        self._tile_grid = Gtk.Grid()
+        self._tile_grid.set_row_homogeneous(True)
+        self._tile_grid.set_column_homogeneous(True)
+        self._tile_grid.set_hexpand(True)
+        self._tile_grid.set_vexpand(True)
+        self._tile_grid.get_style_context().add_class("pane-gutter")
+        self._tile_scroller = Gtk.ScrolledWindow()
+        self._tile_scroller.get_style_context().add_class("pane-gutter")
+        # Tiles shrink to the workspace width; only scroll vertically when there are many.
+        self._tile_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._tile_scroller.add(self._tile_grid)
+
+        self._placeholder = EmptyState(
+            Icons.TERMINAL,
+            _("No open sessions"),
+            _(
+                "Double-click a host or press Enter to connect. Ctrl+T opens the selected host, "
+                "Ctrl+Shift+T a local terminal and Ctrl+Alt+T Quick Connect."
+            ),
+            action_label=_("New _Local Terminal"),
+            on_action=self.new_local_terminal,
+            secondary_label=_("_Quick Connect…"),
+            on_secondary=self._request_quick_connect,
+        )
+
+        self._stack = Gtk.Stack()
+        self._stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._stack.set_hhomogeneous(False)
+        self._stack.set_transition_duration(get_theme_manager().motion_ms(Motion.FAST))
+        self._stack.add_named(self._placeholder, "placeholder")
+        self._stack.add_named(self._notebook, "tabs")
+        self._stack.add_named(self._tile_scroller, "tiles")
+        self._stack.set_visible_child_name("placeholder")
+        self.pack_start(self._stack, True, True, 0)
+        self.apply_density()
+
+    # ------------------------------------------------------------- density
+    def apply_density(self) -> None:
+        """Spacing of the strip and the tile grid from the active density preset."""
+
+        self._strip_separator.set_margin_top(Space.S)
+        self._strip_separator.set_margin_bottom(Space.S)
+        self._strip_separator.set_margin_start(Space.XS)
+        self._strip_separator.set_margin_end(Space.XS)
+        self._tile_grid.set_row_spacing(Size.PANE_GUTTER)
+        self._tile_grid.set_column_spacing(Size.PANE_GUTTER)
+        self._tile_grid.set_border_width(Size.PANE_GUTTER)
+        self._placeholder.apply_density()
+
+    @property
+    def strip_visible(self) -> bool:
+        """The session tabs are on screen (tabs mode with at least one session)."""
+
+        return self._stack.get_visible_child_name() == "tabs"
+
+    # ---------------------------------------------------------- tab labels
+    @property
+    def label_mode(self) -> TabLabelMode:
+        return self._label_mode
+
+    def set_label_mode(self, mode: object) -> None:
+        return _labels_of(self).set_label_mode(mode)
+
+    def label_for(self, tab: TerminalTab) -> str:
+        return _labels_of(self).label_for(tab)
+
+    def labels(self) -> List[str]:
+        return _labels_of(self).labels()
+
+    def _label_info(self, tab: TerminalTab) -> SessionLabelInfo:
+        return _labels_of(self)._label_info(tab)
+
+    def _refresh_labels(self) -> None:
+        return _labels_of(self)._refresh_labels()
+
+    def tab_tooltip(self, tab: TerminalTab) -> str:
+        return _labels_of(self).tab_tooltip(tab)
+
+    def _on_strip_reorder(self, widget: SessionTab, index: int) -> None:
+        return _toolbar_of(self)._on_strip_reorder(widget, index)
+
+    def _sync_strip(self) -> None:
+        return _toolbar_of(self)._sync_strip()
+
+    def _overflow_menu_spec(self):
+        return _toolbar_of(self)._overflow_menu_spec()
+
+    def refresh_overflow_menu(self) -> None:
+        return _toolbar_of(self).refresh_overflow_menu()
+
+    def set_macro_recording(self, tab: Optional[TerminalTab], recording: bool, status: str = "") -> None:
+        """The toolbar's Record / Stop state and the red dot on the recorded tab's label."""
+
+        self._toolbar.set_recording(recording, status)
+        label = self._tab_labels.get(tab) if tab is not None else None
+        if label is not None:
+            label.set_recording(recording)
+
+    # ----------------------------------------------------------------- tab api
+    @property
+    def default_font_scale(self) -> float:
+        return self._default_font_scale
+
+    def set_default_font_scale(self, scale: float) -> None:
+        self._default_font_scale = max(0.5, min(3.0, scale))
+
+    def apply_font_scale_to_all(self, scale: float) -> None:
+        for tab in list(self._tabs):
+            tab.set_font_scale(scale)
+
+    def new_terminal(self, host: HostEntry, *, autostart: bool = True, profile: Optional["SessionProfile"] = None,
+                     password_provider: Optional[PasswordProvider] = None,
+                     password_service: Optional[PasswordService] = None) -> TerminalTab:
+        return _pages_of(self).new_terminal(host, autostart=autostart, profile=profile, password_provider=password_provider, password_service=password_service)
+
+    def new_local_terminal(self, cwd: Optional[str] = None) -> "TerminalTab":
+        """A new tab with the user's shell (``local_shell``), focused; not part of broadcast by default."""
+
+        from ophion.gtkui.local_terminal import LocalTerminalTab
+
+        if cwd is None and self.local_shell_settings.start_in == "current":
+            current = self._current_tab()
+            if getattr(current, "is_local", False):
+                cwd = current.current_directory()
+        tab = LocalTerminalTab(self._log, self._default_font_scale, settings=self.local_shell_settings, cwd=cwd,
+                               appearance=self._appearance)
+        tab.on_title_changed = self._refresh_labels
+        self.add_page(tab)
+        self._broadcast_included[tab] = False
+        self._update_broadcast_ui()
+        return tab
+
+    def add_page(self, tab: SessionPage) -> SessionPage:
+        return _pages_of(self).add_page(tab)
+
+    def _append_tab_to_notebook(self, tab: TerminalTab) -> int:
+        return _pages_of(self)._append_tab_to_notebook(tab)
+
+    def set_appearance(self, appearance: TerminalAppearanceSettings) -> None:
+        self._appearance = appearance
+        for tab in list(self._tabs):
+            tab.set_appearance(appearance)
+
+    def close_tab(self, tab: Optional[TerminalTab] = None) -> None:
+        return _pages_of(self).close_tab(tab)
+
+    def close_current(self) -> None:
+        self.close_tab()
+
+    def close_others(self, keep: Optional[TerminalTab]) -> None:
+        return _pages_of(self).close_others(keep)
+
+    def close_to_right(self, tab: TerminalTab) -> None:
+        return _pages_of(self).close_to_right(tab)
+
+    def copy_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.copy_clipboard()
+
+    def paste_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.paste_clipboard()
+
+    def interrupt_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.send_interrupt()
+
+    def save_current_transcript(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.save_transcript()
+
+    def copy_current_as_plain_text(self) -> None:
+        """The current session's selection, else all its text, as plain text (toolbar, action)."""
+
+        tab = self._current_tab()
+        if tab:
+            tab.copy_as_plain_text()
+
+    def focus_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.focus_terminal()
+
+    def increase_font(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.increase_font()
+
+    def decrease_font(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.decrease_font()
+
+    def reset_font(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.reset_font(self._default_font_scale)
+
+    def tab_count(self) -> int:
+        return len(self._tabs)
+
+    # ------------------------------------------------------- session commands
+    def current_tab(self) -> Optional[TerminalTab]:
+        return self._current_tab()
+
+    def tabs(self) -> List[TerminalTab]:
+        return list(self._tabs)
+
+    def find_tab(self, host: HostEntry) -> Optional[TerminalTab]:
+        """Return the first open session for ``host`` (matched by group path and alias)."""
+
+        for tab in self._tabs:
+            other = tab.host
+            if (other.parent_group, other.child_group, other.alias) == (host.parent_group, host.child_group, host.alias):
+                return tab
+        return None
+
+    def focus_tab(self, tab: TerminalTab) -> None:
+        if tab in self._tabs:
+            self._focus_tab(tab)
+
+    def activate_pane(self, tab: TerminalTab, terminal: Optional[Vte.Terminal] = None) -> bool:
+        return _tiles_of(self).activate_pane(tab, terminal)
+
+    def _focus_tab(self, tab: TerminalTab) -> None:
+        self.activate_pane(tab)
+
+    def _on_tab_activated(self, tab: TerminalTab) -> None:
+        return _pages_of(self)._on_tab_activated(tab)
+
+    def _ordered_tabs(self) -> List[TerminalTab]:
+        if self._tile_mode:
+            return list(self._tabs)
+        pages = [self._notebook.get_nth_page(i) for i in range(self._notebook.get_n_pages())]
+        return [page for page in pages if isinstance(page, SessionPage)]
+
+    def _sync_tab_order(self) -> None:
+        ordered = self._ordered_tabs()
+        if len(ordered) == len(self._tabs):
+            self._tabs = ordered
+        if not self._tile_mode:
+            self._sync_strip()
+
+    def _step_tab(self, delta: int) -> None:
+        ordered = self._ordered_tabs()
+        if not ordered:
+            return
+        current = self._current_tab()
+        index = ordered.index(current) if current in ordered else 0
+        self._focus_tab(ordered[(index + delta) % len(ordered)])
+
+    def next_tab(self) -> None:
+        self._step_tab(1)
+
+    def prev_tab(self) -> None:
+        self._step_tab(-1)
+
+    def goto_tab(self, number: int) -> None:
+        """Focus session ``number`` (1-based, in tab order)."""
+
+        ordered = self._ordered_tabs()
+        if 1 <= number <= len(ordered):
+            self._focus_tab(ordered[number - 1])
+
+    def terminal_action(self, name: str, focus: Optional[Gtk.Widget]) -> bool:
+        return _pages_of(self).terminal_action(name, focus)
+
+    def reconnect_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            self.reconnect_with_broadcast_peers(tab)
+
+    def duplicate_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            self.duplicate_tab(tab)
+
+    def duplicate_tab(self, tab: TerminalTab) -> None:
+        return _pages_of(self).duplicate_tab(tab)
+
+    def toggle_split_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.toggle_split()
+            self._sync_toolbar()
+
+    def toggle_stats_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            tab.set_stats_visible(not tab.stats_visible)
+            self._sync_toolbar()
+
+    def rename_current(self) -> None:
+        tab = self._current_tab()
+        if tab:
+            self.rename_tab(tab)
+
+    def rename_tab(self, tab: TerminalTab) -> None:
+        return _pages_of(self).rename_tab(tab)
+
+    # ------------------------------------------------------- tiles/broadcast
+    @property
+    def tile_mode(self) -> bool:
+        return self._tile_mode
+
+    def set_tile_mode(self, active: bool) -> None:
+        return _tiles_of(self).set_tile_mode(active)
+
+    def toggle_tile_mode(self) -> None:
+        return _tiles_of(self).toggle_tile_mode()
+
+    def _as_user(self, change: Callable[[], None]) -> None:
+        """A toggle by the user (button, menu, shortcut): the current session gets the keyboard afterwards.
+
+        Also when the layout stays (broadcast off keeps the tile view): a click on the toolbar button
+        would otherwise leave the keyboard on the button.
+        """
+
+        self._user_layout_change = True
+        try:
+            change()
+        finally:
+            self._user_layout_change = False
+        current = self._current_tab()
+        if current is not None:
+            GLib.idle_add(self._focus_after_layout, current)
+
+    @property
+    def broadcast_active(self) -> bool:
+        return self._broadcast_mode
+
+    def set_broadcast_mode(self, active: bool) -> None:
+        return _nb_broadcast_of(self).set_broadcast_mode(active)
+
+    def toggle_broadcast(self) -> None:
+        return _nb_broadcast_of(self).toggle_broadcast()
+
+    def _terminal_tabs(self) -> List[SessionPage]:
+        return _nb_broadcast_of(self)._terminal_tabs()
+
+    def _update_broadcast_ui(self) -> None:
+        return _nb_broadcast_of(self)._update_broadcast_ui()
+
+    def _on_broadcast_include_toggled(self, tab: TerminalTab, active: bool) -> None:
+        return _nb_broadcast_of(self)._on_broadcast_include_toggled(tab, active)
+
+    def macro_targets(self, source: TerminalTab) -> List[TerminalTab]:
+        return _nb_broadcast_of(self).macro_targets(source)
+
+    def macro_unreachable(self, source: TerminalTab) -> List[TerminalTab]:
+        return _nb_broadcast_of(self).macro_unreachable(source)
+
+    def _in_tab_order(self, tabs: List[TerminalTab], source: TerminalTab) -> List[TerminalTab]:
+        return _nb_broadcast_of(self)._in_tab_order(tabs, source)
+
+    def _on_tab_input(self, source: TerminalTab, data: str) -> None:
+        return _nb_broadcast_of(self)._on_tab_input(source, data)
+
+    def _create_tile_wrapper(self, tab: TerminalTab) -> TileFrame:
+        return _tiles_of(self)._create_tile_wrapper(tab)
+
+    def _rebuild_tile_grid(self) -> None:
+        return _tiles_of(self)._rebuild_tile_grid()
+
+    def _sync_tile_frames(self) -> None:
+        return _tiles_of(self)._sync_tile_frames()
+
+    def toggle_tile_zoom(self, tab: Optional[TerminalTab] = None) -> None:
+        return _tiles_of(self).toggle_tile_zoom(tab)
+
+    def _focus_neighbor_tile(self, tab: TerminalTab, direction: str) -> bool:
+        return _tiles_of(self)._focus_neighbor_tile(tab, direction)
+
+    def _set_tile_mode(self, active: bool) -> None:
+        return _tiles_of(self)._set_tile_mode(active)
+
+    def _focus_in_sessions(self) -> bool:
+        return _tiles_of(self)._focus_in_sessions()
+
+    def _focus_after_layout(self, tab: TerminalTab) -> bool:
+        return _tiles_of(self)._focus_after_layout(tab)
+
+    # ----------------------------------------------------------------- helpers
+    def _tab_label_text(self, tab: TerminalTab) -> str:
+        return _labels_of(self)._tab_label_text(tab)
+
+    def _set_tab_label_text(self, tab: TerminalTab) -> None:
+        return _labels_of(self)._set_tab_label_text(tab)
+
+    def _detach_tab(self, tab: TerminalTab) -> None:
+        return _pages_of(self)._detach_tab(tab)
+
+    def _current_tab(self) -> Optional[TerminalTab]:
+        if self._tile_mode:
+            if self._last_current_tab in self._tabs:
+                return self._last_current_tab
+            return self._tabs[0] if self._tabs else None
+        index = self._notebook.get_current_page()
+        if index < 0:
+            return None
+        child = self._notebook.get_nth_page(index)
+        if isinstance(child, SessionPage):
+            self._last_current_tab = child
+            return child
+        return None
+
+    def _on_close_button_clicked(self, _button: Gtk.Button, tab: TerminalTab) -> None:
+        self.close_tab(tab)
+
+    def _on_switch_page(self, _notebook: Gtk.Notebook, page: Gtk.Widget, _num: int) -> None:
+        if self._rebuilding_layout:  # pages removed / re-added by _set_tile_mode: not the user's choice
+            return
+        if isinstance(page, SessionPage):
+            self._last_current_tab = page
+        for tab, label in self._tab_labels.items():
+            label.set_current(tab is page)
+        current = self._tab_labels.get(page)
+        if current is not None:
+            self._strip.scroll_to(current)
+        GLib.idle_add(self._sync_toolbar_idle)
+        GLib.idle_add(self._emit_sessions_changed_idle)
+
+    def _emit_sessions_changed_idle(self) -> bool:
+        if not self._destroyed:
+            self._emit_sessions_changed()
+        return GLib.SOURCE_REMOVE
+
+    def _sync_toolbar_idle(self) -> bool:
+        return _toolbar_of(self)._sync_toolbar_idle()
+
+    def _on_tab_activity(self, tab: TerminalTab) -> None:
+        current = self._current_tab()
+        if tab is current or self._tile_mode:
+            return
+        label = self._tab_labels.get(tab)
+        if label:
+            label.set_activity(True)
+
+    def _on_tab_status_changed(self, tab: TerminalTab, alias: str, connected: bool) -> None:
+        self._tab_status[tab] = connected
+        self._set_tab_label_text(tab)
+        self._update_broadcast_ui()
+        if tab is self._current_tab():
+            self._sync_toolbar()
+        self._emit_sessions_changed()
+
+    def _emit_sessions_changed(self) -> None:
+        self._dock_statusbar()
+        if self.on_sessions_changed is not None:
+            self.on_sessions_changed()
+
+    # ------------------------------------------------------- status docking
+    def set_status_dock(self, dock: Optional[Gtk.Box]) -> None:
+        return _pages_of(self).set_status_dock(dock)
+
+    def _dock_statusbar(self) -> None:
+        return _pages_of(self)._dock_statusbar()
+
+    def has_session_for(self, host) -> bool:
+        return any(self._same_host(tab.host, host) for tab in self._tabs)
+
+    def focus_session_for(self, host) -> bool:
+        for tab in self._ordered_tabs():
+            if self._same_host(tab.host, host):
+                self.focus_tab(tab)
+                return True
+        return False
+
+    @staticmethod
+    def _same_host(a, b) -> bool:
+        if a is None or b is None:
+            return False
+        return (a.parent_group, a.child_group, a.alias) == (b.parent_group, b.child_group, b.alias)
+
+    def session_states(self) -> List[ConnectionStatus]:
+        return [tab.status for tab in self._tabs]
+
+    def _on_tab_session_closed(self, tab: TerminalTab, alias: str, exited_normally: bool) -> None:
+        status = _("Session ended cleanly") if exited_normally else _("Session terminated unexpectedly")
+        self._log(_("{alias}: {status}").format(alias=alias, status=status), exited_normally)
+        self._set_tab_label_text(tab)
+
+    def _on_tab_close_requested(self, tab: TerminalTab) -> None:
+        GLib.idle_add(self._close_tab_after_idle, tab)
+
+    def ended_broadcast_peers(self, tab: SessionPage) -> List[SessionPage]:
+        return _nb_broadcast_of(self).ended_broadcast_peers(tab)
+
+    def close_with_broadcast_peers(self, tab: SessionPage) -> None:
+        return _nb_broadcast_of(self).close_with_broadcast_peers(tab)
+
+    def reconnect_with_broadcast_peers(self, tab: SessionPage) -> None:
+        return _nb_broadcast_of(self).reconnect_with_broadcast_peers(tab)
+
+    def _reconnect_peer(self, tab: SessionPage) -> bool:
+        return _nb_broadcast_of(self)._reconnect_peer(tab)
+
+    def _close_tab_after_idle(self, tab: TerminalTab) -> bool:
+        return _nb_broadcast_of(self)._close_tab_after_idle(tab)
+
+    def _toggle_focus_mode(self) -> None:
+        if self.on_toggle_focus_mode is not None:
+            self.on_toggle_focus_mode()
+
+    def _request_quick_connect(self) -> None:
+        if self.on_quick_connect is not None:
+            self.on_quick_connect()
+
+    def _show_tab_menu(self, tab: TerminalTab, event: Gdk.EventButton) -> None:
+        return _toolbar_of(self)._show_tab_menu(tab, event)
+
+    def _on_tabs_menu_toggled(self, button: Gtk.MenuButton) -> None:
+        return _toolbar_of(self)._on_tabs_menu_toggled(button)
+
+    def _update_placeholder(self) -> None:
+        return _toolbar_of(self)._update_placeholder()
+
+    # ------------------------------------------------------------- toolbar
+    def _place_toolbar(self, *, in_strip: bool) -> None:
+        return _toolbar_of(self)._place_toolbar(in_strip=in_strip)
+
+    @property
+    def toolbar_in_strip(self) -> bool:
+        return self._toolbar.get_parent() is self._toolbar_slot
+
+    def _set_toggle(self, button: Gtk.ToggleButton, active: bool) -> None:
+        return _toolbar_of(self)._set_toggle(button, active)
+
+    def _sync_toolbar(self) -> None:
+        return _toolbar_of(self)._sync_toolbar()
+
+    def _on_split_toggled(self, button: Gtk.ToggleButton) -> None:
+        return _toolbar_of(self)._on_split_toggled(button)
+
+    def _on_tile_toggled(self, button: Gtk.ToggleButton) -> None:
+        return _toolbar_of(self)._on_tile_toggled(button)
+
+    def _on_broadcast_toggled(self, button: Gtk.ToggleButton) -> None:
+        return _toolbar_of(self)._on_broadcast_toggled(button)
+
+    def _on_stats_toggled(self, button: Gtk.ToggleButton) -> None:
+        return _toolbar_of(self)._on_stats_toggled(button)

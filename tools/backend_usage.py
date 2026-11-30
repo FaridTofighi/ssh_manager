@@ -33,7 +33,7 @@ TUNNEL_FILES = {"gtkui/controllers/tunnels.py", "gtkui/dialogs/tunnels.py"}
 def _files():
     yield from sorted((PACKAGE / "gtkui").rglob("*.py"))
     yield PACKAGE / "gtk_app.py"
-    yield PACKAGE / "gtk_terminal.py"
+    yield PACKAGE / "gtkui" / "gtk_terminal.py"
 
 
 def _is_manager(node: ast.AST, relative: str) -> bool:

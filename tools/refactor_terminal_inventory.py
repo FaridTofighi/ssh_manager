@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Dict, List, Set
 
 ROOT = Path(__file__).resolve().parents[1]
-FILE = "ophion/gtk_terminal.py"
+FILE = "ophion/gtkui/gtk_terminal.py"
 CLASSES = ("TerminalTab", "TerminalNotebook")
 
 COMPONENTS: Dict[str, Dict[str, List[str]]] = {

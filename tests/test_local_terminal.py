@@ -172,7 +172,7 @@ class LocalTerminalTests(unittest.TestCase):
     def test_the_local_tab_has_everything_the_workspace_calls(self) -> None:
         from ophion.gtk_terminal import TerminalTab
 
-        source = (ROOT / "ophion" / "gtk_terminal.py").read_text()
+        source = (ROOT / "ophion" / "gtkui" / "gtk_terminal.py").read_text()  # moved in phase 4.3
         notebook = source[source.index("class TerminalNotebook"):]
         # Refactor phase 3 moved notebook code into ophion/gtkui/terminal/ (the Notebook* classes); it calls the
         # tabs as before, so it is read too (docs/refactor/test-edits.md).
