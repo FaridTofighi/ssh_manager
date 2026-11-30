@@ -17,6 +17,7 @@ from . import Component
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
     from gi.repository import Vte  # type: ignore
+    from ophion.auth_flow import AuthOutcome
     from ophion.auth_flow import PasswordResolution
 
 
@@ -27,15 +28,19 @@ class AuthHost(Protocol):
     _ask_password: Any
     _attempt_password: Any
     _attempts: Any
+    _auth_failure_output: Any
     _auth_method: Any
     _auth_retry_pending: Any
     _authenticated: Any
+    _check_host_key_changed: Any
+    _check_marker_now: Any
     _child_pid: Any
     _clear_detected_password_change: Any
     _close_password_dialog: Any
     _credential_components: Any
     _destroyed: Any
     _ever_connected: Any
+    _failure_message: Any
     _finalize_detected_password_change: Any
     _flow: Any
     _focused_terminal: Any
@@ -75,6 +80,7 @@ class AuthHost(Protocol):
     _secure_store: Any
     _session_password: Any
     _set_status: Any
+    _show_host_key_bar: Any
     _spawn: Any
     _ssh_arguments: Any
     _stage_detected_password_change: Any
@@ -504,3 +510,41 @@ class TabAuth(Component):
             return False, None
         self._tab._ask_password()  # non-blocking: its answer spawns with password_origin="prompt"
         return False, None
+
+    def _on_child_exited(self, _term: Vte.Terminal, status: int) -> None:
+        exited_normally = bool(self._g.os.WIFEXITED(status))
+        exit_code = self._g.os.WEXITSTATUS(status) if exited_normally else -1
+        self._tab._child_pid = None
+        self._tab._check_marker_now()  # a short session may end before the next poll
+        self._tab._stop_auth_sources(keep_retry=True)
+        if self._tab._auth_retry_pending:  # handled while the child was still running
+            self._tab._set_status("Authentication failed", False)
+            self._g.GLib.idle_add(self._tab.emit, "session-closed", self._tab._host.alias, False)
+            return
+        if not self._tab._authenticated and hasattr(self._tab, "_host_key_bar") and self._tab._check_host_key_changed(_term):
+            self._tab._set_status("Host key changed", False)
+            self._g.GLib.idle_add(self._tab.emit, "session-closed", self._tab._host.alias, exited_normally)
+            return
+        if not self._tab._authenticated:
+            outcome = self._g.classify_exit(exit_code, self._tab._auth_failure_output(_term))
+            if outcome is self._g.AuthOutcome.AUTH_FAILED and self._tab._handle_auth_failure_retry():
+                return
+            if outcome is self._g.AuthOutcome.HOSTKEY_UNKNOWN and hasattr(self._tab, "_host_key_bar"):
+                self._tab._show_host_key_bar("untrusted", self._g.GLib.markup_escape_text(self._tab._failure_message(outcome)))
+            message = self._tab._failure_message(outcome)
+            if message:
+                self._tab._log(message, self._g.Level.ERROR)
+        self._tab._set_status("Disconnected", False)
+        self._g.GLib.idle_add(self._tab.emit, "session-closed", self._tab._host.alias, exited_normally)
+
+    def _failure_message(self, outcome: AuthOutcome) -> str:
+        alias = self._tab._host.alias
+        return {
+            self._g.AuthOutcome.AUTH_FAILED: self._g._("Authentication failed for {alias}.").format(alias=alias),
+            self._g.AuthOutcome.NO_PASSWORD_METHOD: self._g._(self._g.NO_PASSWORD_METHOD_MESSAGE) + f" ({alias}).",
+            self._g.AuthOutcome.HOSTKEY: self._g._("Host key verification failed for {alias}; check the server's key.").format(alias=alias),
+            self._g.AuthOutcome.HOSTKEY_UNKNOWN: self._g._("Host key for {alias} is not trusted yet. Click to review it.").format(
+                alias=alias),
+            self._g.AuthOutcome.NETWORK: self._g._("Could not reach {alias}.").format(alias=alias),
+            self._g.AuthOutcome.OTP_REQUIRED: self._g._("{alias} asks for a one-time code; type it in the terminal.").format(alias=alias),
+        }.get(outcome, "")

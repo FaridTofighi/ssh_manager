@@ -3,7 +3,7 @@ from __future__ import annotations
 import functools
 import logging
 import math
-import os
+import os  # noqa: F401 (components read it as self._g)
 import signal  # noqa: F401 (components read it as self._g)
 import shutil  # noqa: F401 (components read it as self._g)
 import sys
@@ -26,7 +26,7 @@ from ophion.auth_flow import (
     HEURISTIC_DELAY_S,
     MAX_ATTEMPTS,  # noqa: F401 (components read it as self._g)
     NO_PASSWORD,
-    NO_PASSWORD_METHOD_MESSAGE,
+    NO_PASSWORD_METHOD_MESSAGE,  # noqa: F401 (components read it as self._g)
     RETRY_DELAY_S,  # noqa: F401 (components read it as self._g)
     SOURCE_PROMPTED,
     AuthOutcome,
@@ -37,7 +37,7 @@ from ophion.auth_flow import (
     SaveOffer,
     PassphraseFill,  # noqa: F401 (components read it as self._g)
     passphrase_prompt,  # noqa: F401 (components read it as self._g)
-    classify_exit,
+    classify_exit,  # noqa: F401 (components read it as self._g)
     new_marker_path,  # noqa: F401 (components read it as self._g)
     probably_authenticated,
     sentinel_options,  # noqa: F401 (components read it as self._g)
@@ -1174,42 +1174,10 @@ class TerminalTab(SessionPage):
     # --- END: PARAMIKO_VTE_ATTACH ---
 
     def _on_child_exited(self, _term: Vte.Terminal, status: int) -> None:
-        exited_normally = bool(os.WIFEXITED(status))
-        exit_code = os.WEXITSTATUS(status) if exited_normally else -1
-        self._child_pid = None
-        self._check_marker_now()  # a short session may end before the next poll
-        self._stop_auth_sources(keep_retry=True)
-        if self._auth_retry_pending:  # handled while the child was still running
-            self._set_status("Authentication failed", False)
-            GLib.idle_add(self.emit, "session-closed", self._host.alias, False)
-            return
-        if not self._authenticated and hasattr(self, "_host_key_bar") and self._check_host_key_changed(_term):
-            self._set_status("Host key changed", False)
-            GLib.idle_add(self.emit, "session-closed", self._host.alias, exited_normally)
-            return
-        if not self._authenticated:
-            outcome = classify_exit(exit_code, self._auth_failure_output(_term))
-            if outcome is AuthOutcome.AUTH_FAILED and self._handle_auth_failure_retry():
-                return
-            if outcome is AuthOutcome.HOSTKEY_UNKNOWN and hasattr(self, "_host_key_bar"):
-                self._show_host_key_bar("untrusted", GLib.markup_escape_text(self._failure_message(outcome)))
-            message = self._failure_message(outcome)
-            if message:
-                self._log(message, Level.ERROR)
-        self._set_status("Disconnected", False)
-        GLib.idle_add(self.emit, "session-closed", self._host.alias, exited_normally)
+        return _auth_of(self)._on_child_exited(_term, status)
 
     def _failure_message(self, outcome: AuthOutcome) -> str:
-        alias = self._host.alias
-        return {
-            AuthOutcome.AUTH_FAILED: _("Authentication failed for {alias}.").format(alias=alias),
-            AuthOutcome.NO_PASSWORD_METHOD: _(NO_PASSWORD_METHOD_MESSAGE) + f" ({alias}).",
-            AuthOutcome.HOSTKEY: _("Host key verification failed for {alias}; check the server's key.").format(alias=alias),
-            AuthOutcome.HOSTKEY_UNKNOWN: _("Host key for {alias} is not trusted yet. Click to review it.").format(
-                alias=alias),
-            AuthOutcome.NETWORK: _("Could not reach {alias}.").format(alias=alias),
-            AuthOutcome.OTP_REQUIRED: _("{alias} asks for a one-time code; type it in the terminal.").format(alias=alias),
-        }.get(outcome, "")
+        return _auth_of(self)._failure_message(outcome)
 
     # ------------------------------------------------- verified authentication
     def _on_auth_output(self, *_args) -> None:
