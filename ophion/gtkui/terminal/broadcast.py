@@ -112,11 +112,15 @@ class NotebookBroadcastHost(Protocol):
     _broadcast_included: Any
     _broadcast_mode: Any
     _broadcast_strip: Any
+    _current_tab: Any
     _has_handler: Any
+    _in_tab_order: Any
     _input_observer: Any
     _last_key_input: Any
     _log: Any
     _observe_terminal_input: Any
+    _on_tab_activated: Any
+    _ordered_tabs: Any
     _pane_frames: Any
     _pane_holder: Any
     _request_close: Any
@@ -180,3 +184,46 @@ class NotebookBroadcast(Component):
     def _on_broadcast_include_toggled(self, tab: TerminalTab, active: bool) -> None:
         self._tab._broadcast_included[tab] = active
         self._tab._update_broadcast_ui()
+
+    def macro_targets(self, source: TerminalTab) -> List[TerminalTab]:
+        """Sessions a macro run from ``source`` types into: ``source`` first, then what typed input reaches.
+
+        The same rule as typed input (:func:`broadcast_target_tabs`): with broadcast on and ``source``
+        included, every other included, connected terminal session (in tab order); otherwise only
+        ``source``. ``[]`` when ``source`` is not a connected terminal session.
+        """
+
+        if source not in self._tab._tabs or not getattr(source, "is_terminal", False) \
+                or not self._tab._tab_status.get(source, False):
+            return []
+        if not self._tab._broadcast_mode:
+            return [source]
+        others = self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included, self._tab._tab_status)
+        return [source] + self._tab._in_tab_order(others, source)
+
+    def macro_unreachable(self, source: TerminalTab) -> List[TerminalTab]:
+        """Sessions included in the broadcast that a macro from ``source`` skips because they are not connected."""
+
+        if not self._tab._broadcast_mode or source not in self._tab._tabs:
+            return []
+        everyone = {tab: True for tab in self._tab._terminal_tabs()}
+        reachable = set(self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included,
+                                              self._tab._tab_status))
+        if not self._tab._tab_status.get(source, False):
+            return []
+        wanted = self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included, everyone)
+        return self._tab._in_tab_order([tab for tab in wanted if tab not in reachable], source)
+
+    def _in_tab_order(self, tabs: List[TerminalTab], source: TerminalTab) -> List[TerminalTab]:
+        order = {tab: index for index, tab in enumerate(self._tab._ordered_tabs())}
+        unique = [tab for tab in dict.fromkeys(tabs) if tab is not source]
+        return sorted(unique, key=lambda tab: order.get(tab, len(order)))
+
+    def _on_tab_input(self, source: TerminalTab, data: str) -> None:
+        if source is not self._tab._current_tab():
+            self._tab._on_tab_activated(source)  # typing into a pane makes it the broadcast source
+        if not self._tab._broadcast_mode or not data:
+            return
+        for target in self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included,
+                                            self._tab._tab_status):
+            target.feed_input(data)
