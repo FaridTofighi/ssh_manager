@@ -26,7 +26,10 @@ class LabelHost(Protocol):
     _ordered_tabs: Any
     _refresh_labels: Any
     _set_tab_label_text: Any
+    _tab_labels: Any
+    _tab_status: Any
     _tabs: Any
+    _tile_wrappers: Any
     label_for: Any
 
 
@@ -65,3 +68,41 @@ class NotebookLabels(Component):
         self._tab._labels = dict(zip(order, labels))
         for tab in order:
             self._tab._set_tab_label_text(tab)
+
+    def tab_tooltip(self, tab: TerminalTab) -> str:
+        """``alias`` / ``user@host:port`` / ``Connected · 121×38`` (+ duplicate hint)."""
+
+        if getattr(tab, "is_local", False):
+            details = [tab.title, self._g._("Local terminal: {shell}").format(shell=tab.shell_path)]
+            folder = tab.current_directory()
+            if folder:
+                details.append(folder)
+            return "\n".join(details)
+        lines = [tab.custom_title or tab.host.alias]
+        if tab.custom_title:
+            lines.append(tab.host.alias)
+        try:
+            hostname, port, user = self._g.host_connection_params(tab.host)
+            lines.append(f"{user}@{hostname}:{port}")
+        except Exception:
+            self._g.LOGGER.debug("tab tooltip: no connection parameters", exc_info=True)
+        status = self._g.status_text(tab.status)
+        columns, rows = tab.terminal_size
+        lines.append(f"{status} · {columns}×{rows}" if columns and rows else status)
+        if self._g.is_duplicate(self._tab._label_counters.get(tab, 1)):
+            lines.append(self._g._("Duplicate session"))
+        return "\n".join(lines)
+
+    def _tab_label_text(self, tab: TerminalTab) -> str:
+        connected = self._tab._tab_status.get(tab, False)
+        indicator = "●" if connected else "○"
+        return f"{indicator} {self._tab.label_for(tab)}"
+
+    def _set_tab_label_text(self, tab: TerminalTab) -> None:
+        label = self._tab._tab_labels.get(tab)
+        if label:
+            label.set_title(self._tab.label_for(tab), tab.status)
+        frame = self._tab._tile_wrappers.get(tab)
+        if frame:
+            frame.set_title(self._tab.label_for(tab), tab.status)
+        tab.set_pane_label(self._tab.label_for(tab))

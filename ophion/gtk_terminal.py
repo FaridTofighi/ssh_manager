@@ -82,7 +82,7 @@ from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.gtkui.terminal.stats import TabStats
 from ophion.gtkui.menu_spec import MenuItemSpec, MenuSection
 from ophion.gtkui.controllers.shortcuts import accel_label  # noqa: E402, F401 (components read it as self._g)
-from ophion.gtkui.view_models import status_text
+from ophion.gtkui.view_models import status_text  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.theme.loader import get_theme_manager
 from ophion.gtkui.theme.tokens import ConnectionStatus, Level, Motion, Size, Space
 from ophion.gtkui.views.statusbar import SessionStatusBar, apply_stat_level, set_spinner_busy  # noqa: F401 (components read it as self._g)
@@ -1511,28 +1511,7 @@ class TerminalNotebook(Gtk.Box):
         return _labels_of(self)._refresh_labels()
 
     def tab_tooltip(self, tab: TerminalTab) -> str:
-        """``alias`` / ``user@host:port`` / ``Connected · 121×38`` (+ duplicate hint)."""
-
-        if getattr(tab, "is_local", False):
-            details = [tab.title, _("Local terminal: {shell}").format(shell=tab.shell_path)]
-            folder = tab.current_directory()
-            if folder:
-                details.append(folder)
-            return "\n".join(details)
-        lines = [tab.custom_title or tab.host.alias]
-        if tab.custom_title:
-            lines.append(tab.host.alias)
-        try:
-            hostname, port, user = host_connection_params(tab.host)
-            lines.append(f"{user}@{hostname}:{port}")
-        except Exception:
-            LOGGER.debug("tab tooltip: no connection parameters", exc_info=True)
-        status = status_text(tab.status)
-        columns, rows = tab.terminal_size
-        lines.append(f"{status} · {columns}×{rows}" if columns and rows else status)
-        if is_duplicate(self._label_counters.get(tab, 1)):
-            lines.append(_("Duplicate session"))
-        return "\n".join(lines)
+        return _labels_of(self).tab_tooltip(tab)
 
     def _on_strip_reorder(self, widget: SessionTab, index: int) -> None:
         tab = next((t for t, label in self._tab_labels.items() if label is widget), None)
@@ -2022,18 +2001,10 @@ class TerminalNotebook(Gtk.Box):
 
     # ----------------------------------------------------------------- helpers
     def _tab_label_text(self, tab: TerminalTab) -> str:
-        connected = self._tab_status.get(tab, False)
-        indicator = "●" if connected else "○"
-        return f"{indicator} {self.label_for(tab)}"
+        return _labels_of(self)._tab_label_text(tab)
 
     def _set_tab_label_text(self, tab: TerminalTab) -> None:
-        label = self._tab_labels.get(tab)
-        if label:
-            label.set_title(self.label_for(tab), tab.status)
-        frame = self._tile_wrappers.get(tab)
-        if frame:
-            frame.set_title(self.label_for(tab), tab.status)
-        tab.set_pane_label(self.label_for(tab))
+        return _labels_of(self)._set_tab_label_text(tab)
 
     def _detach_tab(self, tab: TerminalTab) -> None:
         page_num = self._notebook.page_num(tab)
