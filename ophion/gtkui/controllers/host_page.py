@@ -43,6 +43,7 @@ from ..views.host_page import HostPageContent, HostPageView, PanelPage, latency_
 from ..widgets.menus import build_menu, popup_menu  # noqa: E402
 from ..widgets.ready_state import ReadyState  # noqa: E402
 from .shortcuts import accel_label, accel_tooltip  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -77,7 +78,7 @@ class TerminalPage(Gtk.Stack):
         self.set_visible_child_name(name)
 
 
-class HostPageController:
+class HostPageController(ControllerBase):
     def __init__(self, win: "SSHManagerWindow", *, history_path: Optional[Path] = None) -> None:
         self.win = win
         self.history = HostHistory(history_path)
@@ -392,7 +393,7 @@ class HostPageController:
         if not credential:
             try:
                 hostname, port, user = host_connection_params(host)
-                has_password = bool(self.win._secure_store.get(hostname, port, user))
+                has_password = bool(self.secure_store.get(hostname, port, user))
             except Exception:  # locked store, keyring errors
                 has_password = False
         private = bool(credential and credential.private)
@@ -562,7 +563,7 @@ class HostPageController:
             return
         clipboard = Gtk.Clipboard.get_default(self.win.get_display())
         clipboard.set_text(text, -1)
-        self.win._notify(_("Copied “{command}”.").format(command=text), Level.SUCCESS)
+        self.notify(_("Copied “{command}”.").format(command=text), Level.SUCCESS)
 
     # ------------------------------------------------------------- history
     def on_host_status(self, key: str, old: str, new: str) -> None:
