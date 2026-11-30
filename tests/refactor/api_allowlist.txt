@@ -38,4 +38,3 @@ ophion.gtk_terminal:TerminalNotebook._toggle_handlers  # phase 3 (3.7f): assigne
 ophion.gtk_terminal:TerminalNotebook._toolbar  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar in gtkui/terminal/): the same attribute of the same object
 ophion.gtk_terminal:TerminalNotebook._toolbar_row  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar_row in gtkui/terminal/): the same attribute of the same object
 ophion.gtk_terminal:TerminalNotebook._toolbar_slot  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar_slot in gtkui/terminal/): the same attribute of the same object
-ophion.gtkui.controllers.tree.is_favorite_key  # step 4.2: moved to ophion.gtkui.shortcut_keys and re-exported here (the same function); it broke a runtime import cycle

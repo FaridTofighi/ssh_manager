@@ -19,7 +19,6 @@ from ..i18n import _  # noqa: E402
 from . import context_menus, details_presenter  # noqa: E402
 from ..views.sidebar import TreePage  # noqa: E402
 from ..widgets.menus import build_context_menu, popup_menu  # noqa: E402
-from ..shortcut_keys import is_favorite_key  # noqa: E402 (moved there in phase 4.2)
 from .shortcuts import accel_label  # noqa: E402
 from .tree_controller import (  # noqa: E402
     FilterTerms, TreeCallbacks, TreeRow, build_tree_rows, filter_host, host_tooltip, parse_filter, search_text_for_host,
@@ -601,6 +600,13 @@ class TreeController(ControllerBase):
                 read_only=parent.startswith("[Shared] "),
             )
         return details_presenter.empty_detail()
+
+
+def is_favorite_key(event: Gdk.EventKey) -> bool:
+    """Ctrl+D: handled by the tree and the Favorites list only (in a terminal it is end-of-input)."""
+
+    modifiers = event.state & Gtk.accelerator_get_default_mod_mask()
+    return modifiers == Gdk.ModifierType.CONTROL_MASK and Gdk.keyval_to_lower(event.keyval) == Gdk.KEY_d
 
 
 def search_reveal_keys(rows: Iterable[TreeRow], query: str, terms: Optional[FilterTerms],
