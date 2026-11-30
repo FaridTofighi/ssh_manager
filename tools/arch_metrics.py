@@ -268,8 +268,8 @@ def measure(root: Path = ROOT) -> dict:
         thread_refs += refs
         if uses_thread:
             thread_modules.append(name)
-        if name.startswith(f"{PACKAGE}.gtkui.controllers"):
-            win_private.update(_win_private(tree))
+        if name.startswith(f"{PACKAGE}.gtkui.controllers") and name != f"{PACKAGE}.gtkui.controllers.base":
+            win_private.update(_win_private(tree))  # (base.py is the seam that forwards to the window itself)
         store_getattr += _store_getattr(tree)
 
     runtime = {module: {t for t, kind in targets.items() if kind != "type_checking"}
