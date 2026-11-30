@@ -83,6 +83,9 @@ def factories(win, tmp: Path) -> Dict[str, Callable[[], Gtk.Dialog]]:
             win, _env_settings(), _env_settings().items[0], host_count=12),
         "EnvironmentRemoveDialog": lambda: _environments().EnvironmentRemoveDialog(
             win, _env_settings().items[0], _env_settings().items[1:], 362),
+        "MatchDialog": lambda: _environments().MatchDialog(win, [_environment_change(n) for n in range(12)]),
+        "SetEnvironmentDialog": lambda: _environment_actions().SetEnvironmentDialog(win, "prod/" + "x" * 40,
+                                                                                     lambda _sub: 362),
         "FoundInHostsDialog": lambda: _environments().FoundInHostsDialog(
             win, [("x" * 32, 3), ("Disaster Recovery", 1)], _env_settings().items),
         "HostKeyDetailsDialog": lambda: host_key.HostKeyDetailsDialog(win, change),
@@ -97,6 +100,18 @@ def _environments():
     from ophion.gtkui.dialogs import environments_page
 
     return environments_page
+
+
+def _environment_actions():
+    from ophion.gtkui.controllers import environment_actions
+
+    return environment_actions
+
+
+def _environment_change(n):
+    from ophion.environment_hosts import Change
+
+    return Change(("p", "c", f"h{n}"), "x" * 32 if n % 2 else "prod", "Production")
 
 
 def _env_settings():

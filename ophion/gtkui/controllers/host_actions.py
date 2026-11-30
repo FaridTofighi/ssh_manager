@@ -18,6 +18,7 @@ from ...secure_store import SecureStoreError  # noqa: E402
 from ...host_utils import host_option  # noqa: E402
 from ...templates import HostTemplate, built_in_templates  # noqa: E402
 from ..dialogs.base import is_accept  # noqa: E402
+from . import environment_actions  # noqa: E402
 from ..dialogs.bulk_tag import BulkTagDialog  # noqa: E402
 from ..dialogs.group_picker import GroupPickerDialog  # noqa: E402
 from ..dialogs.host_dialog import HostDialog  # noqa: E402
@@ -410,6 +411,8 @@ class HostActions(ControllerBase):
                 ok, msg = self.win.manager.update_host(h.parent_group, h.child_group, h.alias, h)
                 if not ok:
                     self.log_event(msg, False)
+        if getattr(result, "environment", None) is not None:  # one transaction (environment_actions.write)
+            environment_actions.write(self, hosts, result.environment)
 
         self.win.tree.rebuild(refresh=True)
         tree_view = getattr(self.win, "tree_view", None)

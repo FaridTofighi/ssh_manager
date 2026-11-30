@@ -99,6 +99,13 @@ class WindowActions:
     def run_command_on_group(self) -> None:
         self.win.multirun.open_for_group()
 
+    def set_group_environment(self) -> None:
+        from .environment_actions import set_folder_environment
+
+        _kind, data = self.win.tree.current_item()
+        if data.get("parent"):
+            set_folder_environment(self.win.hosts, data["parent"], data.get("child", "") or "")
+
     def install_key_on_selection(self) -> None:
         self.win.ssh_keys.deploy_to_selection()
 

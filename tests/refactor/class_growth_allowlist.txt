@@ -12,3 +12,6 @@ ophion.gtkui.views.host_page.HostPageContent 23  # environments feature: environ
 ophion.gtkui.controllers.app_dialogs.AppDialogs 286  # environments feature: attach the Settings page, pass its values, apply them (thin calls into controllers/environment_settings.py)
 ophion.gtkui.dialogs.preferences.PreferencesValues 34  # environments feature: environments field
 ophion.gtkui.dialogs.settings_layout.SettingsPageLayout 96  # environments feature: move_page (the Environments page goes after Appearance)
+ophion.gtkui.controllers.actions.WindowActions 148  # environments feature: set_group_environment (the folder menu item; logic in environment_actions.py)
+ophion.gtkui.controllers.host_actions.HostActions 466  # environments feature: the bulk dialog's environment (one call into environment_actions.write)
+ophion.gtkui.dialogs.bulk_tag.BulkTagDialog 44  # environments feature: "Set environment" check and drop-down

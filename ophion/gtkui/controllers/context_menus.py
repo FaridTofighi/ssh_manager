@@ -161,6 +161,8 @@ def group_menu(
         MenuItemSpec(_("Change Group _Color…"), cb.change_group_color, Icons.COLOR),
         MenuItemSpec(_("Use Default Colour"), cb.clear_color, Icons.CLEAR,
                      tooltip=_("Remove this group's own colour: its parent group's, else the default, is used")),
+        *([MenuItemSpec(_("Set _Environment for All Hosts…"), cb.set_group_environment, Icons.TAG,
+                        sensitive=editable and has_hosts)] if hasattr(cb, "set_group_environment") else []),
         MenuItemSpec(_("E_xport Group…"), cb.export_group, Icons.SAVE,
                      tooltip=_("This group and its subgroups as an Ophion file (.ophion); no passwords")),
     ]))

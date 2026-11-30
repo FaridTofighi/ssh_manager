@@ -18,7 +18,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore  # noqa: E402
 
-from ...environment_hosts import Change, HostKey, HostValue, counts, rewrite, unlisted  # noqa: E402
+from ...environment_hosts import Change, HostKey, HostValue, canonical, counts, rewrite, unlisted  # noqa: E402
 from ...environments import (  # noqa: E402
     DEFAULT_ENVIRONMENTS,
     MAX_ENVIRONMENTS,
@@ -214,7 +214,7 @@ class EnvironmentRemoveDialog(BaseDialog):
 class FoundInHostsDialog(BaseDialog):
     """Unlisted values found in the hosts: add each as a new environment or as an alias of one."""
 
-    NEW = "\x00new"
+    NEW = "\x01new"  # not a valid name (control character); GTK ids cannot hold NUL
 
     def __init__(self, parent: Optional[Gtk.Window], found: Sequence[Tuple[str, int]],
                  environments: Sequence[Environment]) -> None:
@@ -266,6 +266,54 @@ class FoundInHostsDialog(BaseDialog):
         self.show_all()
         try:
             return self.choices() if is_accept(self.run()) else None
+        finally:
+            self.destroy()
+
+
+class MatchDialog(BaseDialog):
+    """"Match environments to the list": hosts whose text resolves (case, spaces, alias) but is not the exact name.
+
+    One row per spelling (``old → new``, with its host count), ticked; nothing is written until Settings is
+    applied."""
+
+    def __init__(self, parent: Optional[Gtk.Window], changes: Sequence[Change]) -> None:
+        BaseDialog.__init__(self, parent, _("Match Environments to the List"), size=DialogSize.MEDIUM, height=420)
+        self.add_body(wrapped_label(_("These hosts use another spelling of an environment. Ticked rows are changed to "
+                                      "the environment's name when you apply the settings.")))
+        groups: Dict[Tuple[str, str], List[Change]] = {}
+        for change in changes:
+            groups.setdefault((change.old, change.new), []).append(change)
+        grid = Gtk.Grid(column_spacing=12, row_spacing=6)
+        self.rows: List[Tuple[Gtk.CheckButton, List[Change]]] = []
+        for index, ((old, new), items) in enumerate(sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0]))):
+            check = Gtk.CheckButton()
+            text = Gtk.Label(label=f"{old} → {new}")
+            text.set_ellipsize(Pango.EllipsizeMode.END)
+            text.set_max_width_chars(36)
+            text.set_xalign(0.0)
+            check.add(text)
+            check.set_active(True)
+            set_accessible_name(check, _("{old} to {new}").format(old=old, new=new))
+            hosts = Gtk.Label(label=ngettext("{n} host", "{n} hosts", len(items)).format(n=len(items)))
+            hosts.get_style_context().add_class("dim-label")
+            grid.attach(check, 0, index, 1, 1)
+            grid.attach(hosts, 1, index, 1, 1)
+            self.rows.append((check, items))
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        scroller.add(grid)
+        self.add_body(scroller, expand=True)
+        self.add_cancel()
+        self.add_primary(_("_Match"))
+
+    def chosen(self) -> List[Change]:
+        return [change for check, items in self.rows if check.get_active() for change in items]
+
+    def ask(self) -> Optional[List[Change]]:
+        self.show_all()
+        try:
+            return self.chosen() if is_accept(self.run()) else None
         finally:
             self.destroy()
 
@@ -349,12 +397,16 @@ class EnvironmentsPage:
             buttons.pack_start(button, False, False, 0)
         section.add_widget(buttons, full_width=True)
 
-        more = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        more.set_halign(Gtk.Align.START)
         self.found_button = Gtk.Button.new_with_mnemonic(_("Add environments _found in hosts…"))
         self.found_button.connect("clicked", lambda *_a: self.add_found_in_hosts())
         self.reset_button = Gtk.Button.new_with_mnemonic(_("Reset to _defaults"))
         self.reset_button.connect("clicked", lambda *_a: self.reset())
+        self.match_button = Gtk.Button.new_with_mnemonic(_("_Match hosts to the list…"))
+        self.match_button.connect("clicked", lambda *_a: self.match_hosts())
         more.pack_start(self.found_button, False, False, 0)
+        more.pack_start(self.match_button, False, False, 0)
         more.pack_start(self.reset_button, False, False, 0)
         section.add_widget(more, full_width=True)
         self.page.append(section)
@@ -456,6 +508,7 @@ class EnvironmentsPage:
         self.down_button.set_sensitive(0 <= index < len(self.settings.items) - 1)
         self.add_button.set_sensitive(len(self.settings.items) < MAX_ENVIRONMENTS)
         self.found_button.set_sensitive(bool(self._hosts))
+        self.match_button.set_sensitive(bool(self._hosts))
 
     # --------------------------------------------------------------- actions
     def add(self, dialog_factory: Callable[..., EnvironmentEditDialog] = EnvironmentEditDialog) -> None:
@@ -529,6 +582,21 @@ class EnvironmentsPage:
             self.settings = add_found(self.settings, choices)
             self._refresh()
 
+    def match_hosts(self, dialog_factory: Callable[..., MatchDialog] = MatchDialog) -> None:
+        """Offer the canonical names (computed with ``run_task``); the rows chosen are written on Apply."""
+
+        hosts, registry = list(self._hosts), self._registry()
+        run_task(canonical, hosts, registry, name="sshm-env-match",
+                 on_result=lambda changes: self._matched(changes, dialog_factory))
+
+    def _matched(self, changes: Sequence[Change], dialog_factory: Callable[..., MatchDialog] = MatchDialog) -> None:
+        if not changes:
+            self._message(_("Every host already uses the exact name of its environment."))
+            return
+        chosen = dialog_factory(self._parent, changes).ask()
+        if chosen:
+            self._record(chosen)
+
     def _record(self, changes: Sequence[Change]) -> None:
         for change in changes:
             previous = self.changes.get(change.key)
@@ -561,5 +629,5 @@ class EnvironmentsPage:
         return [change for change in self.changes.values() if change.old != change.new]
 
 
-__all__ = ["EnvironmentEditDialog", "EnvironmentRemoveDialog", "EnvironmentsPage", "FoundInHostsDialog",
+__all__ = ["EnvironmentEditDialog", "EnvironmentRemoveDialog", "EnvironmentsPage", "FoundInHostsDialog", "MatchDialog",
            "PAGE_ID", "add_found"]

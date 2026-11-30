@@ -41,6 +41,7 @@ from ...profiles import SessionProfile  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
 from ..validation import validate_alias, validate_hostname, validate_port  # noqa: E402
+from ..widgets.environment_combo import environment_combo  # noqa: E402
 from ..widgets.forms import FormRow, FormSection, entry  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
@@ -310,7 +311,7 @@ class HostDialog(BaseDialog):
         self.forward_agent_check.connect(
             "toggled", lambda button: self.forward_agent_warning.set_visible(button.get_active()))
         self.tags_entry = entry(placeholder=_("production, web, eu"))
-        self.environment_entry = entry(str(meta.get("environment", "") or ""), _("prod / staging"))
+        self.environment_entry = environment_combo(self.get_transient_for(), meta.get("environment", ""))
         self.owner_entry = entry(str(meta.get("owner", "") or ""), _("team or person"))
         self.service_entry = entry(str(meta.get("service", "") or ""), _("service or component"))
         self.notes_entry = entry(str(meta.get("notes", "") or ""), _("Notes"))
