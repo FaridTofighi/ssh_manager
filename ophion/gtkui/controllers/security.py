@@ -19,6 +19,7 @@ from ...unlock import Startup, decide, forget_remembered, inspect, is_remembered
 from ..dialogs.confirm import confirm
 from ..i18n import _, ngettext
 from ..theme.tokens import Level
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -39,7 +40,7 @@ class SecurityState:
     keyring_leftovers: bool = False
 
 
-class SecurityActions:
+class SecurityActions(ControllerBase):
     def __init__(self, win: "SSHManagerWindow") -> None:
         self.win = win
         self.keyring_factory: Callable[[], object] = usable_keyring
@@ -49,7 +50,7 @@ class SecurityActions:
 
     @property
     def config_dir(self) -> Path:
-        return Path(self.win._settings.config_path).parent
+        return Path(self.settings.config_path).parent
 
     @property
     def keybox(self) -> Optional[Keybox]:
@@ -60,10 +61,10 @@ class SecurityActions:
         keybox = self.keybox
         keyring = self.keyring_factory()
         state = SecurityState(keyring_available=keyring is not None)
-        backend = self.win._secure_store.backend
-        state.passwords_off = getattr(self.win._secure_store, "reason", "") == "off"
+        backend = self.secure_store.backend
+        state.passwords_off = getattr(self.secure_store, "reason", "") == "off"
         state.migration_pending = bool(getattr(self.win, "migration_pending", False)) or (
-            decide(inspect(self.config_dir, self.win._settings)) is Startup.RESUME)
+            decide(inspect(self.config_dir, self.settings)) is Startup.RESUME)
         if keybox is not None and not getattr(self.win, "migration_pending", False):
             state.has_keybox = True
             state.has_recovery = keybox.has_recovery
@@ -101,7 +102,7 @@ class SecurityActions:
             remember(keyring, keybox)
         except Exception as exc:
             LOGGER.warning("security: the key could not be stored in the system keyring (%s)", type(exc).__name__)
-            self.win._notify_error(_("The system keyring did not accept the key. Ophion keeps asking for the "
+            self.notify_error(_("The system keyring did not accept the key. Ophion keeps asking for the "
                                      "master password."))
             return False
         return True
@@ -120,10 +121,10 @@ class SecurityActions:
             confirmed = offer_recovery_key(self.win, keybox, show=self.show_recovery)
         except KeyboxError as exc:
             LOGGER.warning("security: recovery key not saved (%s)", exc.code)
-            self.win._notify_error(_("The recovery key could not be saved. Nothing was changed."))
+            self.notify_error(_("The recovery key could not be saved. Nothing was changed."))
             return False
         if not confirmed:
-            self.win._notify(_("No recovery key is set up."), Level.WARNING)
+            self.notify(_("No recovery key is set up."), Level.WARNING)
         return confirmed
 
     def set_passwords_off(self, off: bool) -> bool:
@@ -132,11 +133,11 @@ class SecurityActions:
     def _turn_saving_on(self) -> bool:
         from ..unlock_flow import set_master_password
 
-        keybox = set_master_password(self.win, self.win._settings, self.config_dir, show_recovery=self.show_recovery)
+        keybox = set_master_password(self.win, self.settings, self.config_dir, show_recovery=self.show_recovery)
         if keybox is None:
             return False
         self.win.adopt_keybox(keybox)
-        self.win._settings.passwords_off = False
+        self.settings.passwords_off = False
         macros = getattr(self.win, "macros", None)
         if macros is not None:
             macros.start()
@@ -162,16 +163,16 @@ class SecurityActions:
         keybox.forget()
         self.win.keybox = None
         self.win._secure_store = DisabledSecureStore()
-        self.win._credential_store._secure_store = self.win._secure_store
-        self.win._settings.passwords_off = True
-        self.win._settings.save()  # no key file now: "Don't save passwords" is remembered
+        self.credential_store._secure_store = self.secure_store
+        self.settings.passwords_off = True
+        self.settings.save()  # no key file now: "Don't save passwords" is remembered
         if macros is not None:
             macros.start()
         return True
 
     def remove_keyring_copies(self) -> int:
         keybox, keyring = self.keybox, self.keyring_factory()
-        backend = self.win._secure_store.backend
+        backend = self.secure_store.backend
         if keybox is None or keyring is None or not isinstance(backend, EncryptedFileKeyring):
             return 0
         moved = backend.items()
@@ -181,7 +182,7 @@ class SecurityActions:
             keybox.record_migration(dict(keybox.migrated or {}, keyring_removed=removed))
         except KeyboxError:
             pass
-        self.win._notify(ngettext("Removed {n} old copy from the system keyring.",
+        self.notify(ngettext("Removed {n} old copy from the system keyring.",
                                   "Removed {n} old copies from the system keyring.", removed).format(n=removed),
                          Level.SUCCESS)
         return removed
