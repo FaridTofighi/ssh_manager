@@ -54,6 +54,45 @@ def module_files(root: Path = ROOT) -> Dict[str, Path]:
     return found
 
 
+def alias_target(source: str, module: str, is_package: bool = False) -> Optional[str]:
+    """The module an alias shim stands for (``sys.modules[__name__] = <module>``, R6), else ``None``.
+
+    A shim is a module whose code (after an optional docstring) is only ``import sys``, one
+    ``from X import Y as _impl`` (or ``import X as _impl``) and ``sys.modules[__name__] = _impl``."""
+
+    body = ast.parse(source).body
+    if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant):
+        body = body[1:]
+    body = [s for s in body if not (isinstance(s, ast.ImportFrom) and s.module == "__future__")]
+    if len(body) != 3:
+        return None
+    first, second, third = body
+    if not (isinstance(first, ast.Import) and [a.name for a in first.names] == ["sys"]):
+        return None
+    target = None
+    if isinstance(second, ast.ImportFrom) and len(second.names) == 1 and second.names[0].asname == "_impl":
+        base = _resolve(module, is_package, second.level, second.module)
+        target = f"{base}.{second.names[0].name}" if base else second.names[0].name
+    elif isinstance(second, ast.Import) and len(second.names) == 1 and second.names[0].asname == "_impl":
+        target = second.names[0].name
+    if target is None or not (isinstance(third, ast.Assign) and len(third.targets) == 1
+                              and ast.unparse(third.targets[0]) == "sys.modules[__name__]"
+                              and ast.unparse(third.value) == "_impl"):
+        return None
+    return target
+
+
+def alias_shims(root: Path = ROOT) -> Dict[str, str]:
+    """``{old dotted name: new dotted name}`` of every alias shim of the package (modules moved in phase 4)."""
+
+    found: Dict[str, str] = {}
+    for name, path in module_files(root).items():
+        target = alias_target(path.read_text(encoding="utf-8"), name, path.name == "__init__.py")
+        if target is not None:
+            found[name] = target
+    return found
+
+
 def _resolve(module: str, is_package: bool, level: int, target: Optional[str]) -> str:
     """The absolute name of a relative import (``from ..x import y`` in ``module``)."""
 
@@ -219,8 +258,15 @@ def _store_getattr(tree: ast.Module) -> int:
 
 # ------------------------------------------------------------------ measure
 def measure(root: Path = ROOT) -> dict:
+    """Metrics of the tree. A module moved behind an alias shim (phase 4) is measured where it lives now, but
+    named by its old dotted name, so it compares with its baseline entry; the shim itself is not measured, and an
+    import of the shim counts as an import of the module."""
+
     files = module_files(root)
-    known = set(files)
+    aliases = alias_shims(root)
+    canonical = {new: old for old, new in aliases.items()}
+    files = {name: path for name, path in files.items() if name not in aliases}
+    known = set(files) | set(aliases)
     loc: Dict[str, int] = {}
     classes: Dict[str, dict] = {}
     long_functions: List[dict] = []
@@ -233,19 +279,21 @@ def measure(root: Path = ROOT) -> dict:
     store_getattr = 0
     strength = {"type_checking": 0, "function": 1, "module": 2}
 
-    for name, path in files.items():
+    for real_name, path in files.items():
+        name = canonical.get(real_name, real_name)  # a moved module keeps its old name in the metrics
         source = path.read_text(encoding="utf-8")
         tree = ast.parse(source, filename=str(path))
         loc[name] = source.count("\n") + (0 if source.endswith("\n") or not source else 1)
         is_package = path.name == "__init__.py"
-        for target, kind in _imports(tree, name, is_package, known):
+        for target, kind in _imports(tree, real_name, is_package, known):
             owner = _owner(target, known)
+            owner = canonical.get(aliases.get(owner, owner), aliases.get(owner, owner)) if owner else owner
             if owner and owner != name:
                 previous = edges[name].get(owner)
                 if previous is None or strength[kind] > strength[previous]:
                     edges[name][owner] = kind
             gtk = target == "gi" or target.startswith("gi.") or target.startswith(f"{PACKAGE}.gtkui")
-            if gtk and not name.startswith(f"{PACKAGE}.gtkui"):
+            if gtk and not real_name.startswith(f"{PACKAGE}.gtkui"):  # where it lives now
                 core_gtk_any.add(name)
                 if kind == "module":
                     core_gtk.setdefault(name, [])

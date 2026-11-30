@@ -149,12 +149,26 @@ def module_files(root: Path = ROOT) -> Dict[str, Path]:
 
 
 def surface(root: Path = ROOT) -> dict:
+    """Every module's surface; an alias shim's old name has its target module's surface (phase 4: the old import
+    path gives the very same module object)."""
+
+    from arch_metrics import alias_target
+
     result: Dict[str, dict] = {}
+    shims: Dict[str, str] = {}
     for name, path in module_files(root).items():
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        source = path.read_text(encoding="utf-8")
+        target = alias_target(source, name, path.name == "__init__.py")
+        if target is not None:
+            shims[name] = target
+            continue
+        tree = ast.parse(source, filename=str(path))
         classes = {node.name: _class_surface(node) for node in ast.walk(tree)
                    if isinstance(node, ast.ClassDef) and _is_top_level(tree, node)}
         result[name] = {"names": dict(sorted(_bound_names(tree.body).items())), "classes": dict(sorted(classes.items()))}
+    for name, target in shims.items():
+        if target in result:
+            result[name] = result[target]
     return dict(sorted(result.items()))
 
 
