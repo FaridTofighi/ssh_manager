@@ -1,11 +1,7 @@
-"""Reusable GTK password dialog for SSH authentication.
+"""Moved to :mod:`ophion.gtkui.password_dialog` (refactor phase 4.3): this path is the same module (R6)."""
 
-Implementation lives in :mod:`ophion.gtkui.dialogs.password`; this module
-re-exports it for existing imports.
-"""
+import sys
 
-from __future__ import annotations
+from ophion.gtkui import password_dialog as _impl
 
-from ophion.gtkui.dialogs.password import HostDetails, PasswordDialog
-
-__all__ = ["HostDetails", "PasswordDialog"]
+sys.modules[__name__] = _impl
