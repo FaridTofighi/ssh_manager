@@ -1536,55 +1536,10 @@ class TerminalNotebook(Gtk.Box):
         return tab
 
     def add_page(self, tab: SessionPage) -> SessionPage:
-        """Add any session page (terminal, file browser …) to the tabs / tile grid."""
-
-        tab.connect("status-changed", self._on_tab_status_changed)
-        tab.connect("session-closed", self._on_tab_session_closed)
-        tab.connect("close-requested", self._on_tab_close_requested)
-        if tab.is_terminal:
-            tab.connect("close-ended-requested", lambda t: self.close_with_broadcast_peers(t))
-            tab.connect("reconnect-requested", lambda t: self.reconnect_with_broadcast_peers(t))
-        tab.on_activated = self._on_tab_activated
-        tab.on_focus_neighbor = lambda direction, t=tab: self._focus_neighbor_tile(t, direction)
-        tab.set_input_observer(self._on_tab_input)
-        tab.connect_activity(self._on_tab_activity)
-        if hasattr(tab, "set_input_settings"):  # terminals (file browsers have none)
-            tab.set_input_settings(self.input_settings)
-            tab.on_open_preferences = lambda: self.on_terminal_preferences() if self.on_terminal_preferences else None
-
-        self._tabs.append(tab)
-        self._open_order.append(tab)
-        self._tab_status[tab] = False
-        self._broadcast_included[tab] = True
-        self._last_current_tab = tab
-
-        if self._tile_mode:
-            self._rebuild_tile_grid()
-        else:
-            self._append_tab_to_notebook(tab)
-        self._refresh_labels()
-        self._update_placeholder()
-        self._update_broadcast_ui()
-        self._emit_sessions_changed()
-        GLib.idle_add(tab.focus_terminal)
-        return tab
+        return _pages_of(self).add_page(tab)
 
     def _append_tab_to_notebook(self, tab: TerminalTab) -> int:
-        self._detach_tab(tab)
-        label = SessionTab(
-            self.label_for(tab),
-            on_activate=lambda t=tab: self._focus_tab(t),
-            on_close=lambda t=tab: self.close_tab(t),
-            on_context_menu=lambda event, t=tab: self._show_tab_menu(t, event),
-            tooltip_text=lambda t=tab: self.tab_tooltip(t),
-        )
-        label.set_title(self.label_for(tab), tab.status)
-        self._tab_labels[tab] = label
-        page_num = self._notebook.append_page(tab, None)
-        tab.show_all()
-        self._sync_strip()
-        self._notebook.set_current_page(page_num)
-        return page_num
+        return _pages_of(self)._append_tab_to_notebook(tab)
 
     def set_appearance(self, appearance: TerminalAppearanceSettings) -> None:
         self._appearance = appearance
