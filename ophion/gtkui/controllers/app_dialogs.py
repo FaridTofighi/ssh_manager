@@ -27,6 +27,7 @@ from ..theme.loader import get_theme_manager  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..widgets.icons import APP_ICON_NAME  # noqa: E402
 from .shortcuts import build_shortcuts_window, refresh_shortcuts_window  # noqa: E402
+from . import environment_settings  # noqa: E402
 from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -63,10 +64,13 @@ class AppDialogs(ControllerBase):
             ssh_keys=getattr(self.win, "ssh_keys", None),
             tree_colors=getattr(self.win, "colors", None),
         )
+        self._environments_page = environment_settings.attach_page(self.win, dialog)
         if page:
             dialog.layout.show_page(page)
         try:
             values = dialog.values() if is_accept(dialog.run()) else None
+            if values is not None and self._environments_page is not None:
+                values.environments = self._environments_page.values()
         finally:
             initial_accent = dialog.initial_accent
             initial_tree_colors = dialog.initial_tree_colors
@@ -139,7 +143,10 @@ class AppDialogs(ControllerBase):
             settings.remote_desktop = values.remote_desktop
             if changed:
                 self.win.sessions.refresh_rdp_engines()
+        if values.environments is not None:
+            settings.environments = values.environments
         settings.save()
+        environment_settings.apply(self, values, getattr(self, "_environments_page", None))
         self.save_ui_state()
         self.win.terminal_tabs.set_appearance(values.terminal_appearance)
         self.win.inventory.refresh_git_watch()

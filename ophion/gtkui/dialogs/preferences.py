@@ -89,6 +89,7 @@ class PreferencesValues:
     accent_color: Optional[str] = None  # a preset id or #RRGGBB; None: unchanged
     shortcuts: Optional[Dict[str, List[str]]] = None  # the user's shortcut changes (only differences)
     local_shell: Optional[LocalShellSettings] = None
+    environments: Optional[Any] = None  # EnvironmentSettings when changed (Settings → Environments)
 
     @property
     def prefer_dark(self) -> bool:

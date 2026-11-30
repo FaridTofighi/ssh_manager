@@ -108,6 +108,18 @@ class SettingsPageLayout(Gtk.Box):
     def new_page(self, page_id: str, title: str, description: str = "") -> SettingsPage:
         return self.add_page(SettingsPage(page_id, title, description))
 
+    def move_page(self, page_id: str, after: str) -> None:
+        """Put ``page_id``'s navigation row right after ``after``'s (pages added later than the built-in ones)."""
+
+        row, anchor = self._rows.get(page_id), self._rows.get(after)
+        if row is None or anchor is None or page_id == after:
+            return
+        self._sidebar.remove(row)
+        self._order.remove(page_id)
+        index = self._order.index(after) + 1
+        self._sidebar.insert(row, index)
+        self._order.insert(index, page_id)
+
     def show_page(self, page_id: str) -> None:
         row = self._rows.get(page_id)
         if row is not None:

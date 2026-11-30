@@ -79,12 +79,30 @@ def factories(win, tmp: Path) -> Dict[str, Callable[[], Gtk.Dialog]]:
         "GenerateKeyDialog": lambda: ssh_keys.GenerateKeyDialog(win, win.ssh_keys),
         "SshKeysDialog": lambda: ssh_keys.SshKeysDialog(win, win.ssh_keys),
         "BulkTagDialog": lambda: bulk_tag.BulkTagDialog(win, 3),
+        "EnvironmentEditDialog": lambda: _environments().EnvironmentEditDialog(
+            win, _env_settings(), _env_settings().items[0], host_count=12),
+        "EnvironmentRemoveDialog": lambda: _environments().EnvironmentRemoveDialog(
+            win, _env_settings().items[0], _env_settings().items[1:], 362),
+        "FoundInHostsDialog": lambda: _environments().FoundInHostsDialog(
+            win, [("x" * 32, 3), ("Disaster Recovery", 1)], _env_settings().items),
         "HostKeyDetailsDialog": lambda: host_key.HostKeyDetailsDialog(win, change),
         "GroupPickerDialog": lambda: group_picker.GroupPickerDialog(win, win.manager, "Choose a group"),
         "HostDialog": lambda: win.hosts.host_dialog(),
         "MultiRunDialog": lambda: _multirun(win),
         "PreferencesDialog": lambda: _preferences(win),
     }
+
+
+def _environments():
+    from ophion.gtkui.dialogs import environments_page
+
+    return environments_page
+
+
+def _env_settings():
+    from ophion.environments import EnvironmentSettings
+
+    return EnvironmentSettings()
 
 
 def _multirun(win):

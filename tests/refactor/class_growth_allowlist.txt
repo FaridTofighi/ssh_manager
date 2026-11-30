@@ -9,3 +9,6 @@ ophion.settings.AppSettings 202  # environments feature: the environments field,
 ophion.gtk_app.SSHManagerWindow 728  # environments feature: creates the EnvironmentController (one line)
 ophion.gtkui.controllers.host_page.HostPageController 501  # environments feature: the badge class from the registry (one line)
 ophion.gtkui.views.host_page.HostPageContent 23  # environments feature: environment_class field
+ophion.gtkui.controllers.app_dialogs.AppDialogs 286  # environments feature: attach the Settings page, pass its values, apply them (thin calls into controllers/environment_settings.py)
+ophion.gtkui.dialogs.preferences.PreferencesValues 34  # environments feature: environments field
+ophion.gtkui.dialogs.settings_layout.SettingsPageLayout 96  # environments feature: move_page (the Environments page goes after Appearance)
