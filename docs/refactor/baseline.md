@@ -165,3 +165,12 @@ Gate run times on the mutations: 644 s, 518 s and 517 s (steps 9 and 10 skipped:
   the same commit passed all 1886. The gate did not keep the failing test's name, so it cannot be
   named. Per R13 the commit was reverted (af3f18a) and retried in two smaller steps, not rerun until green.
   Since then the gate prints the names of failing tests (`pytest -rfE`), so a recurrence will be named here.
+* **Phase 3, commit 90f93f0 (3.7a):
+  `tests/test_gtkui_pane_clicks.py::PaneClickTests::test_split_middle_and_right_click_activate_and_reach_vte`.**
+  It failed once in the gate's full suite (1 failed, 1885 passed). 3.7a only moved notebook broadcast methods.
+  * Alone, the test passed 25 of 25 times on `refactor-phase-2-done` and 25 of 25 on 90f93f0.
+  * The full suite passed with no failure in 3 alternating runs on each of the two trees.
+
+  So it is rare and order- or timing-dependent. In Phases 0–2 (about 30 gates) it never failed; in Phase 3 two
+  gates failed with one test each (this one and the unnamed one above, possibly the same). Per R13, 3.7a was
+  reverted (21f14b2) and retried in two smaller steps; a second failure on that step stops the phase.
