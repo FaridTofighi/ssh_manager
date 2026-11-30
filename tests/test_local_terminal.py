@@ -1,5 +1,6 @@
 """The local shell tab ("New tab"): opening, the shell itself, exit / close behaviour, no leftovers."""
 
+import ast
 import os
 import re
 import time
@@ -173,6 +174,13 @@ class LocalTerminalTests(unittest.TestCase):
 
         source = (ROOT / "ophion" / "gtk_terminal.py").read_text()
         notebook = source[source.index("class TerminalNotebook"):]
+        # Refactor phase 3 moved notebook code into ophion/gtkui/terminal/ (the Notebook* classes); it calls the
+        # tabs as before, so it is read too (docs/refactor/test-edits.md).
+        for path in sorted((ROOT / "ophion" / "gtkui" / "terminal").glob("*.py")):
+            text = path.read_text()
+            for node in ast.parse(text).body:
+                if isinstance(node, ast.ClassDef) and node.name.startswith("Notebook"):
+                    notebook += "\n" + (ast.get_source_segment(text, node) or "")
         used = set(re.findall(r"\btab\.([a-zA-Z_][a-zA-Z0-9_]*)", notebook))
         host = self.win.tree.find_host_by_alias("web-01")
         ssh_tab = TerminalTab(host, lambda *_a: None, autostart=False)

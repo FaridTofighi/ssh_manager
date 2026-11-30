@@ -29,3 +29,9 @@ is left as written.
 | Commit | Edit | Kind | Justification |
 |---|---|---|---|
 | `refactor(1.2a.1)` | `tests/test_architecture_boundaries.py`: the class-size ratchet (d) also reads `tests/refactor/class_growth_allowlist.txt` (a class may exceed its baseline size only to exactly its allowlisted size); four new non-vacuity cases | owner's decision | Step 1.2 must add fields to `UiState` and code to `ColorController`, which the ratchet forbade (1.2a failed the gate on it and was reverted, R13). The owner chose a justified per-class allowlist over loosening the rule; every other class keeps the strict ratchet, and an exceeded, oversized or stale entry fails. The same rule is in `tools/arch_metrics.py --check` (gate step 4). |
+
+## Phase 3 (terminal split)
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(3.7j.0)` | `tests/test_local_terminal.py::test_the_local_tab_has_everything_the_workspace_calls` also reads the `Notebook*` classes of `ophion/gtkui/terminal/` (one loop added; the assertions are unchanged) | R4 (b), the owner's decision | The test scans the notebook's *source* in `gtk_terminal.py` for `tab.<name>` and checks that a local tab has each name. Phase 3 moved notebook code (verbatim) into `gtkui/terminal/`, out of the test's sight. Before Phase 3 it checked 45 names; after 3.7i only 36, so 3.6a–3.7i had weakened it without failing. 3.7j made it fail (`25 not greater than 30`) and was reverted (R13). With the moved code read as well, it checks exactly the same 45 names as before Phase 3 (none missing, none extra). |
