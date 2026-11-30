@@ -81,13 +81,13 @@ def rewrite(path: Path, classes: List[str]) -> Tuple[int, int]:
         line = lines[lineno - 1]
         lines[lineno - 1] = line[:col] + new + line[col + length:]
     out = "".join(lines)
-    if IMPORT not in out:
-        anchors = [l for l in out.splitlines(keepends=True) if l.startswith("from ..") or l.startswith("from .")]
-        anchor = anchors[-1] if anchors else None
-        if anchor is None:
+    if IMPORT not in out:  # after the last top-level relative import statement (its last line: it may be wrapped)
+        relative = [n for n in ast.parse(out).body if isinstance(n, ast.ImportFrom) and n.level]
+        if not relative:
             raise SystemExit("refused: no relative import to put the ControllerBase import after")
-        i = out.index(anchor) + len(anchor)
-        out = out[:i] + IMPORT + out[i:]
+        out_lines = out.splitlines(keepends=True)
+        out_lines.insert(relative[-1].end_lineno, IMPORT)
+        out = "".join(out_lines)
     path.write_text(out, encoding="utf-8")
     return len([e for e in edits if e[3] != "(ControllerBase):"]), len(classes)
 
