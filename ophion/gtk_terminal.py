@@ -2181,41 +2181,19 @@ class TerminalNotebook(Gtk.Box):
         GLib.idle_add(self._close_tab_after_idle, tab)
 
     def ended_broadcast_peers(self, tab: SessionPage) -> List[SessionPage]:
-        """The other ended terminal sessions in the broadcast, in tab order; ``[]`` unless broadcast is on and
-        ``tab`` is an included, ended terminal session (sessions still connected are never included)."""
-
-        def ended(page: SessionPage) -> bool:
-            return bool(page.is_terminal and self._broadcast_included.get(page, True)
-                        and getattr(page, "session_ended", False))
-
-        if not self._broadcast_mode or tab not in self._tabs or not ended(tab):
-            return []
-        return [page for page in self._ordered_tabs() if page is not tab and ended(page)]
+        return _nb_broadcast_of(self).ended_broadcast_peers(tab)
 
     def close_with_broadcast_peers(self, tab: SessionPage) -> None:
-        """Close ``tab`` and its ended broadcast peers, each through :meth:`close_tab` (asks, cleans up)."""
-
-        for target in [tab, *self.ended_broadcast_peers(tab)]:
-            GLib.idle_add(self._close_tab_after_idle, target)
+        return _nb_broadcast_of(self).close_with_broadcast_peers(tab)
 
     def reconnect_with_broadcast_peers(self, tab: SessionPage) -> None:
-        """Reconnect ``tab`` at once, then its ended broadcast peers 150 ms apart (in tab order), each on its own."""
-
-        for index, peer in enumerate(self.ended_broadcast_peers(tab), start=1):
-            GLib.timeout_add(RECONNECT_STAGGER_MS * index, self._reconnect_peer, peer)
-        self._reconnect_peer(tab)
+        return _nb_broadcast_of(self).reconnect_with_broadcast_peers(tab)
 
     def _reconnect_peer(self, tab: SessionPage) -> bool:
-        if tab in self._tabs:  # closed meanwhile: nothing to do
-            try:
-                tab.reconnect()
-            except Exception as exc:  # one session failing never stops the others
-                LOGGER.warning("reconnecting %s failed: %s", getattr(tab, "title", "a session"), type(exc).__name__)
-        return GLib.SOURCE_REMOVE
+        return _nb_broadcast_of(self)._reconnect_peer(tab)
 
     def _close_tab_after_idle(self, tab: TerminalTab) -> bool:
-        self.close_tab(tab)
-        return GLib.SOURCE_REMOVE
+        return _nb_broadcast_of(self)._close_tab_after_idle(tab)
 
     def _toggle_focus_mode(self) -> None:
         if self.on_toggle_focus_mode is not None:

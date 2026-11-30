@@ -112,6 +112,7 @@ class NotebookBroadcastHost(Protocol):
     _broadcast_included: Any
     _broadcast_mode: Any
     _broadcast_strip: Any
+    _close_tab_after_idle: Any
     _current_tab: Any
     _has_handler: Any
     _in_tab_order: Any
@@ -123,6 +124,7 @@ class NotebookBroadcastHost(Protocol):
     _ordered_tabs: Any
     _pane_frames: Any
     _pane_holder: Any
+    _reconnect_peer: Any
     _request_close: Any
     _request_close_ended: Any
     _request_reconnect: Any
@@ -135,7 +137,9 @@ class NotebookBroadcastHost(Protocol):
     _terminal_tabs: Any
     _tile_mode: Any
     _update_broadcast_ui: Any
+    close_tab: Any
     emit: Any
+    ended_broadcast_peers: Any
     focus_neighbor: Any
     reconnect: Any
     set_broadcast_mode: Any
@@ -227,3 +231,40 @@ class NotebookBroadcast(Component):
         for target in self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included,
                                             self._tab._tab_status):
             target.feed_input(data)
+
+    def ended_broadcast_peers(self, tab: SessionPage) -> List[SessionPage]:
+        """The other ended terminal sessions in the broadcast, in tab order; ``[]`` unless broadcast is on and
+        ``tab`` is an included, ended terminal session (sessions still connected are never included)."""
+
+        def ended(page: self._g.SessionPage) -> bool:
+            return bool(page.is_terminal and self._tab._broadcast_included.get(page, True)
+                        and getattr(page, "session_ended", False))
+
+        if not self._tab._broadcast_mode or tab not in self._tab._tabs or not ended(tab):
+            return []
+        return [page for page in self._tab._ordered_tabs() if page is not tab and ended(page)]
+
+    def close_with_broadcast_peers(self, tab: SessionPage) -> None:
+        """Close ``tab`` and its ended broadcast peers, each through :meth:`close_tab` (asks, cleans up)."""
+
+        for target in [tab, *self._tab.ended_broadcast_peers(tab)]:
+            self._g.GLib.idle_add(self._tab._close_tab_after_idle, target)
+
+    def reconnect_with_broadcast_peers(self, tab: SessionPage) -> None:
+        """Reconnect ``tab`` at once, then its ended broadcast peers 150 ms apart (in tab order), each on its own."""
+
+        for index, peer in enumerate(self._tab.ended_broadcast_peers(tab), start=1):
+            self._g.GLib.timeout_add(self._g.RECONNECT_STAGGER_MS * index, self._tab._reconnect_peer, peer)
+        self._tab._reconnect_peer(tab)
+
+    def _reconnect_peer(self, tab: SessionPage) -> bool:
+        if tab in self._tab._tabs:  # closed meanwhile: nothing to do
+            try:
+                tab.reconnect()
+            except Exception as exc:  # one session failing never stops the others
+                self._g.LOGGER.warning("reconnecting %s failed: %s", getattr(tab, "title", "a session"), type(exc).__name__)
+        return self._g.GLib.SOURCE_REMOVE
+
+    def _close_tab_after_idle(self, tab: TerminalTab) -> bool:
+        self._tab.close_tab(tab)
+        return self._g.GLib.SOURCE_REMOVE
