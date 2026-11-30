@@ -290,7 +290,7 @@ class FavoritesSection(Gtk.Box):
         return True
 
     def _on_key_press(self, view: Gtk.TreeView, event: Gdk.EventKey) -> bool:
-        from ..controllers.tree import is_favorite_key
+        from ..shortcut_keys import is_favorite_key
 
         if is_favorite_key(event):
             index = self.list.selected_index()
