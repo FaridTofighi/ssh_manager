@@ -30,6 +30,7 @@ from ..dialogs.native_export import NativeExportDialog  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -78,7 +79,7 @@ def show_text(parent: Optional[Gtk.Window], title: str, text: str) -> None:
     dialog.run_and_destroy()
 
 
-class NativeTransferController:
+class NativeTransferController(ControllerBase):
     """``win.export-native`` / ``win.import-native`` and the tree's "Export Group…" / "Export Selected Hosts…"."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -93,7 +94,7 @@ class NativeTransferController:
     def _store(self):
         store = getattr(self.win.manager, "store", None)
         if store is None:
-            self.win._notify_info(_("Ophion exports are made from the Ophion inventory; this window shows a "
+            self.notify_info(_("Ophion exports are made from the Ophion inventory; this window shows a "
                                     "folder inventory. Use Export → To OpenSSH Config instead."))
         return store
 
@@ -145,7 +146,7 @@ class NativeTransferController:
                 credential_for=self._credential_for,
                 smart_groups=[{"name": g.name, "query": g.query} for g in smart], app_version=app_version())
         except LookupError as exc:
-            self.win._notify_error(str(exc))
+            self.notify_error(str(exc))
             return
         plain = dump_document(document)
         self.last_report = report
@@ -171,7 +172,7 @@ class NativeTransferController:
 
     def _credential_for(self, host_id: str):
         try:
-            return self.win._credential_store.credential_for_host(host_id)
+            return self.credential_store.credential_for_host(host_id)
         except Exception:  # a locked keyring: no reference
             return None
 
@@ -200,12 +201,12 @@ class NativeTransferController:
         if error is not None:
             reason = error.strerror if isinstance(error, OSError) and error.strerror else str(error)
             LOGGER.warning("Ophion export failed (%s)", type(error).__name__)
-            self.win._notify_error(_("The export could not be written: {reason}").format(reason=reason))
+            self.notify_error(_("The export could not be written: {reason}").format(reason=reason))
             return
         LOGGER.info("Ophion export: %d group(s), %d host(s)", report.groups, report.hosts)
         text = ngettext("Exported {n} host to {file}.", "Exported {n} hosts to {file}.", report.hosts).format(
             n=report.hosts, file=target.name)
-        self.win._notify(text, Level.SUCCESS, action_label=_("_Details"),
+        self.notify(text, Level.SUCCESS, action_label=_("_Details"),
                          action=lambda: show_text(self.win, _("Export Report"), render_export_report(report)))
 
 
@@ -221,13 +222,13 @@ class NativeTransferController:
             self.wizard.present()
             return
         if getattr(self.win.manager, "store", None) is None:
-            self.win._notify_info(_("Ophion exports are imported into the Ophion inventory; this window "
+            self.notify_info(_("Ophion exports are imported into the Ophion inventory; this window "
                                     "shows a folder inventory."))
             return
         if self.win.manager.read_only:
             self.win.ensure_editable_inventory()  # explains why
             return
-        self.wizard = NativeImportDialog(self.win, self.win.manager, self.win._credential_store,
+        self.wizard = NativeImportDialog(self.win, self.win.manager, self.credential_store,
                                          report_dir=import_report_dir(), group_colors=self.win.colors.group_colors,
                                          host_colors=self.win.colors.host_colors)
         try:
@@ -248,13 +249,13 @@ class NativeTransferController:
             warnings = self.apply_after_commit(report)
             self.win.tree.rebuild()
             self.win.tree.reveal_imported(report.parents)
-            self.win._notify(ngettext("Imported {n} host from the Ophion export.",
+            self.notify(ngettext("Imported {n} host from the Ophion export.",
                                       "Imported {n} hosts from the Ophion export.", report.hosts).format(
                 n=report.hosts), Level.SUCCESS)
             for warning in warnings + list(report.warnings):
-                self.win._notify_warning(warning)
+                self.notify_warning(warning)
         elif report.status is ImportStatus.FAILED:
-            self.win._notify(_("The import failed; no changes were made."), Level.ERROR)
+            self.notify(_("The import failed; no changes were made."), Level.ERROR)
 
     def apply_after_commit(self, report) -> List[str]:
         """Colours (one UI-state save) and smart groups, after the database commit. Returns warnings."""
@@ -263,7 +264,7 @@ class NativeTransferController:
         if report.group_colors or report.host_colors:
             self.win.colors.apply_imported(report.group_colors, report.host_colors)
             try:
-                self.win._save_ui_state()
+                self.save_ui_state()
             except Exception as exc:  # the inventory import itself stays committed
                 LOGGER.warning("Ophion import: the colours could not be saved (%s)", type(exc).__name__)
                 warnings.append(_("The hosts were imported, but their colours could not be saved."))
