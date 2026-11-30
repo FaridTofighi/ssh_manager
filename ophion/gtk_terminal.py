@@ -68,7 +68,7 @@ from ophion.gtkui.theme.terminal_schemes import resolve_terminal_colors
 from ophion.gtkui.constants import Icons
 from ophion.gtkui.dialogs.files import choose_save_file
 from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDialog
-from ophion.gtkui.dialogs.prompt import prompt_text
+from ophion.gtkui.dialogs.prompt import prompt_text  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
 from ophion.gtkui.terminal.pages import NotebookPages
@@ -1547,47 +1547,16 @@ class TerminalNotebook(Gtk.Box):
             tab.set_appearance(appearance)
 
     def close_tab(self, tab: Optional[TerminalTab] = None) -> None:
-        target = tab or self._current_tab()
-        if not target or target not in self._tabs:
-            return
-        if not target.confirm_close():  # e.g. "3 transfers are in progress. Cancel them and close?"
-            return
-        restore = self._focus_in_sessions()  # before: the closed session may hold the keyboard
-        self._detach_tab(target)
-        self._tabs.remove(target)
-        if target in self._open_order:
-            self._open_order.remove(target)
-        self._tab_status.pop(target, None)
-        self._tab_labels.pop(target, None)
-        self._refresh_labels()
-        self._tile_wrappers.pop(target, None)
-        self._broadcast_included.pop(target, None)
-        target.set_input_observer(None)
-        if self._last_current_tab is target:
-            self._last_current_tab = self._tabs[0] if self._tabs else None
-        target.destroy()
-        if self._tile_mode:
-            self._rebuild_tile_grid()  # re-parents every tile: GTK drops the keyboard focus
-        self._update_placeholder()
-        self._update_broadcast_ui()
-        self._emit_sessions_changed()
-        current = self._current_tab()
-        if restore and current is not None:
-            GLib.idle_add(self._focus_after_layout, current)
+        return _pages_of(self).close_tab(tab)
 
     def close_current(self) -> None:
         self.close_tab()
 
     def close_others(self, keep: Optional[TerminalTab]) -> None:
-        for tab in [t for t in self._tabs if t is not keep]:
-            self.close_tab(tab)
+        return _pages_of(self).close_others(keep)
 
     def close_to_right(self, tab: TerminalTab) -> None:
-        ordered = self._ordered_tabs()
-        if tab not in ordered:
-            return
-        for other in ordered[ordered.index(tab) + 1:]:
-            self.close_tab(other)
+        return _pages_of(self).close_to_right(tab)
 
     def copy_current(self) -> None:
         tab = self._current_tab()
@@ -1765,13 +1734,7 @@ class TerminalNotebook(Gtk.Box):
             self.duplicate_tab(tab)
 
     def duplicate_tab(self, tab: TerminalTab) -> None:
-        if getattr(tab, "is_local", False):  # another shell in the same folder
-            self.new_local_terminal(cwd=tab.current_directory())
-            return
-        if self.on_duplicate_session is not None:
-            self.on_duplicate_session(tab)
-        else:
-            self.new_terminal(tab.host, profile=tab.profile)
+        return _pages_of(self).duplicate_tab(tab)
 
     def toggle_split_current(self) -> None:
         tab = self._current_tab()
@@ -1791,17 +1754,7 @@ class TerminalNotebook(Gtk.Box):
             self.rename_tab(tab)
 
     def rename_tab(self, tab: TerminalTab) -> None:
-        toplevel = self.get_toplevel()
-        title = prompt_text(
-            toplevel if isinstance(toplevel, Gtk.Window) else None,
-            _("Rename Session"),
-            _("Tab title for {alias} (enter the host alias to reset):").format(alias=tab.host.alias),
-            tab.title,
-            accept_label=_("_Rename"),
-        )
-        if title:
-            tab.title = title
-            self._refresh_labels()
+        return _pages_of(self).rename_tab(tab)
 
     # ------------------------------------------------------- tiles/broadcast
     @property
@@ -1893,17 +1846,7 @@ class TerminalNotebook(Gtk.Box):
         return _labels_of(self)._set_tab_label_text(tab)
 
     def _detach_tab(self, tab: TerminalTab) -> None:
-        page_num = self._notebook.page_num(tab)
-        if page_num != -1:
-            self._notebook.remove_page(page_num)
-        parent = tab.get_parent()
-        if parent and hasattr(parent, "remove"):
-            parent.remove(tab)
-        wrapper = self._tile_wrappers.pop(tab, None)
-        if wrapper and wrapper.get_parent() is self._tile_grid:
-            self._tile_grid.remove(wrapper)
-        self._tab_labels.pop(tab, None)
-        self._sync_strip()
+        return _pages_of(self)._detach_tab(tab)
 
     def _current_tab(self) -> Optional[TerminalTab]:
         if self._tile_mode:

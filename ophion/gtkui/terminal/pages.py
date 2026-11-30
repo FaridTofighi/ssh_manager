@@ -26,9 +26,12 @@ class PagesHost(Protocol):
     _appearance: Any
     _append_tab_to_notebook: Any
     _broadcast_included: Any
+    _current_tab: Any
     _default_font_scale: Any
     _detach_tab: Any
     _emit_sessions_changed: Any
+    _focus_after_layout: Any
+    _focus_in_sessions: Any
     _focus_neighbor_tile: Any
     _focus_tab: Any
     _last_current_tab: Any
@@ -41,6 +44,7 @@ class PagesHost(Protocol):
     _on_tab_session_closed: Any
     _on_tab_status_changed: Any
     _open_order: Any
+    _ordered_tabs: Any
     _password_update_handler: Any
     _rebuild_tile_grid: Any
     _refresh_labels: Any
@@ -50,14 +54,20 @@ class PagesHost(Protocol):
     _tab_labels: Any
     _tab_status: Any
     _tabs: Any
+    _tile_grid: Any
     _tile_mode: Any
+    _tile_wrappers: Any
     _update_broadcast_ui: Any
     _update_placeholder: Any
     add_page: Any
     close_tab: Any
     close_with_broadcast_peers: Any
+    get_toplevel: Any
     input_settings: Any
     label_for: Any
+    new_local_terminal: Any
+    new_terminal: Any
+    on_duplicate_session: Any
     on_terminal_preferences: Any
     reconnect_with_broadcast_peers: Any
     tab_tooltip: Any
@@ -134,3 +144,78 @@ class NotebookPages(Component):
         self._tab._sync_strip()
         self._tab._notebook.set_current_page(page_num)
         return page_num
+
+    def close_tab(self, tab: Optional[TerminalTab] = None) -> None:
+        target = tab or self._tab._current_tab()
+        if not target or target not in self._tab._tabs:
+            return
+        if not target.confirm_close():  # e.g. "3 transfers are in progress. Cancel them and close?"
+            return
+        restore = self._tab._focus_in_sessions()  # before: the closed session may hold the keyboard
+        self._tab._detach_tab(target)
+        self._tab._tabs.remove(target)
+        if target in self._tab._open_order:
+            self._tab._open_order.remove(target)
+        self._tab._tab_status.pop(target, None)
+        self._tab._tab_labels.pop(target, None)
+        self._tab._refresh_labels()
+        self._tab._tile_wrappers.pop(target, None)
+        self._tab._broadcast_included.pop(target, None)
+        target.set_input_observer(None)
+        if self._tab._last_current_tab is target:
+            self._tab._last_current_tab = self._tab._tabs[0] if self._tab._tabs else None
+        target.destroy()
+        if self._tab._tile_mode:
+            self._tab._rebuild_tile_grid()  # re-parents every tile: GTK drops the keyboard focus
+        self._tab._update_placeholder()
+        self._tab._update_broadcast_ui()
+        self._tab._emit_sessions_changed()
+        current = self._tab._current_tab()
+        if restore and current is not None:
+            self._g.GLib.idle_add(self._tab._focus_after_layout, current)
+
+    def close_others(self, keep: Optional[TerminalTab]) -> None:
+        for tab in [t for t in self._tab._tabs if t is not keep]:
+            self._tab.close_tab(tab)
+
+    def close_to_right(self, tab: TerminalTab) -> None:
+        ordered = self._tab._ordered_tabs()
+        if tab not in ordered:
+            return
+        for other in ordered[ordered.index(tab) + 1:]:
+            self._tab.close_tab(other)
+
+    def _detach_tab(self, tab: TerminalTab) -> None:
+        page_num = self._tab._notebook.page_num(tab)
+        if page_num != -1:
+            self._tab._notebook.remove_page(page_num)
+        parent = tab.get_parent()
+        if parent and hasattr(parent, "remove"):
+            parent.remove(tab)
+        wrapper = self._tab._tile_wrappers.pop(tab, None)
+        if wrapper and wrapper.get_parent() is self._tab._tile_grid:
+            self._tab._tile_grid.remove(wrapper)
+        self._tab._tab_labels.pop(tab, None)
+        self._tab._sync_strip()
+
+    def duplicate_tab(self, tab: TerminalTab) -> None:
+        if getattr(tab, "is_local", False):  # another shell in the same folder
+            self._tab.new_local_terminal(cwd=tab.current_directory())
+            return
+        if self._tab.on_duplicate_session is not None:
+            self._tab.on_duplicate_session(tab)
+        else:
+            self._tab.new_terminal(tab.host, profile=tab.profile)
+
+    def rename_tab(self, tab: TerminalTab) -> None:
+        toplevel = self._tab.get_toplevel()
+        title = self._g.prompt_text(
+            toplevel if isinstance(toplevel, self._g.Gtk.Window) else None,
+            self._g._("Rename Session"),
+            self._g._("Tab title for {alias} (enter the host alias to reset):").format(alias=tab.host.alias),
+            tab.title,
+            accept_label=self._g._("_Rename"),
+        )
+        if title:
+            tab.title = title
+            self._tab._refresh_labels()
