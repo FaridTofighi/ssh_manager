@@ -33,6 +33,7 @@ from ..constants import RowKind  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from . import details_presenter  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -77,7 +78,7 @@ for _transfer_protocol in ("ftp", "ftps", "sftp"):
     protocols.set_opener(_transfer_protocol, lambda win, host: win.sessions.open_transfer_host(host))
 
 
-class SessionController:
+class SessionController(ControllerBase):
     """Opening, connecting and auditing terminal sessions."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -92,7 +93,7 @@ class SessionController:
         from ..rdp.runtime import RdpRuntime
 
         if self._rdp_runtime is None:
-            self._rdp_runtime = RdpRuntime(max_sessions=self.win._settings.remote_desktop.max_sessions)
+            self._rdp_runtime = RdpRuntime(max_sessions=self.settings.remote_desktop.max_sessions)
         return self._rdp_runtime
 
     def bind_tab_status(self, tab, host: HostEntry) -> None:
@@ -124,28 +125,28 @@ class SessionController:
     def open_hosts(self, hosts: List[HostEntry], source: Optional[str] = None) -> None:
         if not hosts:
             if source:
-                self.win._notify(_("No hosts found in {source}.").format(source=source), Level.INFO)
+                self.notify(_("No hosts found in {source}.").format(source=source), Level.INFO)
             else:
-                self.win._notify(_("No hosts to connect."), Level.INFO)
+                self.notify(_("No hosts to connect."), Level.INFO)
             return
 
         opened: List[str] = []
         for host in hosts:
             host_obj = self.win.tree.coerce_host(host)
             if not host_obj:
-                self.win._notify(_("Selected item is not a host; skipping."), Level.INFO)
+                self.notify(_("Selected item is not a host; skipping."), Level.INFO)
                 continue
             # Each host opens in its own kind of tab (terminal for SSH, file browser for FTP/SFTP …).
             protocol = protocols.protocol_of(host_obj)
             kind = protocols.kind_for(host_obj)
             opener = protocols.opener_for(protocol)
             if kind is None or opener is None:
-                self.win._notify(_("“{alias}” uses a protocol this version cannot open ({protocol}).").format(
+                self.notify(_("“{alias}” uses a protocol this version cannot open ({protocol}).").format(
                     alias=host_obj.alias, protocol=kind.label if kind else protocol), Level.WARNING)
                 continue
             problems = kind.validate(host_obj) if not kind.terminal else []
             if problems:
-                self.win._notify(_("Cannot open “{alias}”: {problem}").format(alias=host_obj.alias,
+                self.notify(_("Cannot open “{alias}”: {problem}").format(alias=host_obj.alias,
                                                                               problem=_(problems[0])), Level.WARNING)
                 continue
             self.audit_log("connect", host_obj)
@@ -166,10 +167,10 @@ class SessionController:
         if not opened:
             return
         if len(opened) == 1:
-            self.win._notify(_("Opened {alias}.").format(alias=opened[0]), Level.SUCCESS)
+            self.notify(_("Opened {alias}.").format(alias=opened[0]), Level.SUCCESS)
         else:
             suffix = f" from {source}" if source else ""
-            self.win._notify(_("Opened {count} connections{suffix}.").format(count=len(opened), suffix=suffix), Level.SUCCESS)
+            self.notify(_("Opened {count} connections{suffix}.").format(count=len(opened), suffix=suffix), Level.SUCCESS)
 
     def open_ssh_host(self, host_obj: HostEntry) -> Optional[str]:
         """The SSH opener (protocol registry): a terminal tab; returns the alias, or ``None``."""
@@ -177,13 +178,13 @@ class SessionController:
         resolved, _resolution = self.win.creds.resolve_host_credentials(host_obj)
         provider = partial(self.win.creds.resolve_password, host_obj)  # re-resolved at every (re)connect
         if not isinstance(resolved, HostEntry):
-            self.win._notify(_("Unable to resolve host entry; skipping."), Level.WARNING)
+            self.notify(_("Unable to resolve host entry; skipping."), Level.WARNING)
             return None
         profile = self.win.creds.profile_for_host(resolved)
-        if self.win._settings.use_paramiko_vte:
+        if self.settings.use_paramiko_vte:
             tab = self.open_host_paramiko(resolved, profile=profile, password_provider=provider)
         else:
-            self.win._notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
+            self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
             tab = self.win.terminal_tabs.new_terminal(resolved, profile=profile, password_provider=provider,
                                                       password_service=self.win.creds)
             self.bind_tab_status(tab, resolved)
@@ -225,9 +226,9 @@ class SessionController:
         creds = self.win.creds
         resolved = creds.host_with_resolved_identity(host_obj)
         read_only = not creds.permissions_for_host(host_obj).get("can_edit", True) or creds.host_is_read_only(host_obj)
-        self.win._notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
+        self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
         tab = FileBrowserTab(resolved, self.win._log_event, password_provider=partial(creds.resolve_password, host_obj),
-                             password_service=creds, app_settings=self.win._settings, read_only=read_only)
+                             password_service=creds, app_settings=self.settings, read_only=read_only)
         self.win.terminal_tabs.add_page(tab)
         if bind_status:
             self.bind_tab_status(tab, resolved)
@@ -239,7 +240,7 @@ class SessionController:
 
         from ...rdp.engines import discover_async
 
-        prefs = self.win._settings.remote_desktop
+        prefs = self.settings.remote_desktop
         self.rdp_discovery = discover_async(lambda _report: None, preference=prefs.preferred_engine,
                                             override=prefs.binary_path)
         self.rdp_runtime.set_limit(prefs.max_sessions)
@@ -252,13 +253,13 @@ class SessionController:
 
         report = cached_report()
         if report is not None and not report.any_available:
-            self.win._notify(_("“{alias}” cannot be opened: no FreeRDP client was found. {hint}").format(
+            self.notify(_("“{alias}” cannot be opened: no FreeRDP client was found. {hint}").format(
                 alias=host_obj.alias, hint=install_hint(report.platform)), Level.WARNING)
             return None
         creds = self.win.creds
         resolved = creds.host_with_resolved_identity(host_obj)
-        self.win._notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
-        tab = RdpSessionTab(resolved, self.win._log_event, runtime=self.rdp_runtime, app_settings=self.win._settings,
+        self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
+        tab = RdpSessionTab(resolved, self.win._log_event, runtime=self.rdp_runtime, app_settings=self.settings,
                             password_provider=partial(creds.resolve_password, host_obj), password_service=creds,
                             tunnel_factory=self.rdp_tunnel_backend, gateway_password_provider=self.credential_password)
         tab.on_fullscreen = self.win.layout.set_maximized
@@ -286,7 +287,7 @@ class SessionController:
         resolved = creds.host_with_resolved_identity(host)
         resolution = creds.resolve_password(host)
         return backend_for(resolved, resolved.option("user") or "", resolution.password or "",
-                           host_key_policy=getattr(self.win._settings, "host_key_policy", "reject"),
+                           host_key_policy=getattr(self.settings, "host_key_policy", "reject"),
                            passphrase=self.saved_key_passphrase(resolved))
 
     def saved_key_passphrase(self, host) -> str:
@@ -296,7 +297,7 @@ class SessionController:
         return keys.passphrase_for_host(host) if keys is not None else ""
 
     def credential_password(self, credential_id: str) -> Optional[str]:
-        return self.win._credential_store.get_password(credential_id) or None
+        return self.credential_store.get_password(credential_id) or None
 
     def open_host_paramiko(self, host: HostEntry, profile: Optional[SessionProfile] = None,
                            password_provider=None):
@@ -307,15 +308,15 @@ class SessionController:
         state_machine = ConnectionStateMachine()
         connector = Connector(
             self.win._password_dialog,
-            self.win._secure_store,
-            self.win._settings,
+            self.secure_store,
+            self.settings,
             state_machine,
         )
         self.paramiko_connectors[tab] = connector
         connector.add_connect_success_callback(lambda session, tab=tab: self.on_paramiko_success(tab, session))
         connector.add_aborted_callback(lambda reason, tab=tab: self.on_paramiko_aborted(tab, reason))
-        connector.add_error_callback(lambda message, tab=tab: self.win._notify_error(message))
-        connector.add_warning_callback(lambda message, tab=tab: self.win._notify_warning(message))
+        connector.add_error_callback(lambda message, tab=tab: self.notify_error(message))
+        connector.add_warning_callback(lambda message, tab=tab: self.notify_warning(message))
         # A typed password that logged in: the tab asks "Save this password for this host?" (nothing auto-saved).
         connector.add_password_verified_callback(tab.offer_save_password)
         tab.connect("destroy", lambda *_: self.cleanup_paramiko_connector(tab))
@@ -342,7 +343,7 @@ class SessionController:
 
     def on_paramiko_aborted(self, tab, reason: str) -> None:
         self.cleanup_paramiko_connector(tab)
-        self.win._log_event(reason or "Authentication cancelled.", False)
+        self.log_event(reason or "Authentication cancelled.", False)
         try:
             self.win.tree.set_host_status(tab.host, "failed")
         except Exception:
@@ -355,7 +356,7 @@ class SessionController:
             host=hostname,
             port=port,
             username=username,
-            timeout=self.win._settings.connect_timeout,
+            timeout=self.settings.connect_timeout,
             parent_window=self.win,
             options=dict(host.options),
             alias=host.alias,
@@ -369,12 +370,12 @@ class SessionController:
             notification.set_body(message)
             app.send_notification(f"ssh-manager-connected-{self.win.creds.host_key(host)}", notification)
             return
-        self.win._log_event(message, True)
+        self.log_event(message, True)
 
     def audit_log(self, action: str, host: HostEntry, *, extra: Optional[Dict[str, str]] = None) -> None:
-        if not getattr(self.win._settings, "enable_audit_logging", False):
+        if not getattr(self.settings, "enable_audit_logging", False):
             return
-        path_text = getattr(self.win._settings, "audit_log_path", "")
+        path_text = getattr(self.settings, "audit_log_path", "")
         if not path_text:
             return
         now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)  # utcnow() is deprecated
@@ -406,14 +407,14 @@ class SessionController:
         if not hosts:
             host = self.win.tree.selected_host()
             if not host:
-                self.win._notify(_("Select a host to connect."), Level.INFO)
+                self.notify(_("Select a host to connect."), Level.INFO)
                 return
             hosts = [host]
         self.open_hosts(hosts)
 
     def connect_selected(self) -> None:
         if self.win.tree.current_item_is_read_only():
-            self.win._notify(_("Shared hosts are read-only; connect is allowed."), Level.INFO)
+            self.notify(_("Shared hosts are read-only; connect is allowed."), Level.INFO)
         self.open_selected_host()
 
     def connect_child_group(self) -> None:
@@ -454,7 +455,7 @@ class SessionController:
     def duplicate_current_session(self) -> None:
         tab = self.win.terminal_tabs.current_tab()
         if tab is None:
-            self.win._notify_info(_("Open a session first."))
+            self.notify_info(_("Open a session first."))
             return
         if getattr(tab, "is_local", False):
             self.win.terminal_tabs.duplicate_tab(tab)
@@ -500,14 +501,14 @@ class SessionController:
         """Open a host that is not in the inventory (Quick Connect, --rdp) and offer to save it."""
 
         self.open_hosts([adhoc])
-        self.win._notify(_("“{alias}” is not saved.").format(alias=adhoc.alias), Level.INFO,
+        self.notify(_("“{alias}” is not saved.").format(alias=adhoc.alias), Level.INFO,
                          action_label=_("Save to Inventory…"),
                          action=lambda host=adhoc: self.win.hosts.save_to_inventory(host))
 
     def open_files_selected(self) -> None:
         host = self.win.tree.selected_host()
         if not host:
-            self.win._notify_info(_("Select an SSH host to browse its files."))
+            self.notify_info(_("Select an SSH host to browse its files."))
             return
         self.open_files_for_host(host)
 
@@ -534,34 +535,34 @@ class SessionController:
     def copy_ssh_command(self) -> None:
         host = self.win.tree.selected_host()
         if not host:
-            self.win._notify_info(_("Select a host to copy its SSH command."))
+            self.notify_info(_("Select a host to copy its SSH command."))
             return
         resolved = self.win.creds.host_with_resolved_identity(host)
         if not protocols.is_ssh(resolved):  # an FTP / SFTP host: its address (never a password)
             user = self.win.creds.display_username_for_host(host)
             Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(ssh_command_text(resolved, user), -1)
-            self.win._notify(_("Address copied to the clipboard."), Level.SUCCESS)
+            self.notify(_("Address copied to the clipboard."), Level.SUCCESS)
             return
         command = shlex.join(build_ssh_command(resolved))
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(command, -1)
-        self.win._notify(_("SSH command copied to the clipboard."), Level.SUCCESS)
+        self.notify(_("SSH command copied to the clipboard."), Level.SUCCESS)
 
     def copy_scp_command(self) -> None:
         host = self.win.tree.selected_host()
         if not host:
-            self.win._notify(_("Select a host to copy SCP command."), Level.INFO)
+            self.notify(_("Select a host to copy SCP command."), Level.INFO)
             return
         if not protocols.is_ssh(host):
-            self.win._notify(_("“{alias}” is not an SSH host; there is no SCP command.").format(alias=host.alias),
+            self.notify(_("“{alias}” is not an SSH host; there is no SCP command.").format(alias=host.alias),
                              Level.INFO)
             return
         command = shlex.join(build_scp_command(host))
         try:
             clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
             clipboard.set_text(command, -1)
-            self.win._notify(_("SCP command copied to clipboard."), Level.SUCCESS)
+            self.notify(_("SCP command copied to clipboard."), Level.SUCCESS)
         except Exception as exc:
-            self.win._notify(_("Unable to copy command: {error}").format(error=exc), Level.ERROR)
+            self.notify(_("Unable to copy command: {error}").format(error=exc), Level.ERROR)
 
     def bulk_connect_selected(self) -> None:
         hosts = self.win.tree.selected_hosts()
