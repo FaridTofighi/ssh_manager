@@ -27,6 +27,7 @@ from ..theme.tokens import Level  # noqa: E402
 from ..validation import validators_for  # noqa: E402
 from .guards import requires_editable_inventory  # noqa: E402
 from .tree_controller import SHARED_PREFIX  # noqa: E402
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -35,7 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover
 LOGGER = logging.getLogger(__name__)
 
 
-class HostActions:
+class HostActions(ControllerBase):
     """Create, edit, duplicate, move, tag and delete hosts."""
 
     def __init__(self, win: "SSHManagerWindow") -> None:
@@ -67,7 +68,7 @@ class HostActions:
     def host_dialog(self, host: Optional[HostEntry] = None, *, for_copy: bool = False, **kwargs) -> HostDialog:
         """The host dialog; ``for_copy`` (duplicate) starts from the shared credential, never the private one."""
 
-        store = self.win._credential_store
+        store = self.credential_store
         key = self.win.creds.credential_key(host) if host else ""
         private = store.private_for_host(key) if host and not for_copy else None
         if private is not None:
@@ -100,7 +101,7 @@ class HostActions:
             alias_validator=validators_for(self.win.manager)["alias"],
             # Asked only when the RDP pages are built (an RDP host, or RDP chosen): thousands of rows otherwise.
             rdp_ssh_hosts=lambda exclude=getattr(host, "id", "") if host else "": self.tunnel_hosts(exclude=exclude),
-            rdp_engine_preference=self.win._settings.remote_desktop.preferred_engine,
+            rdp_engine_preference=self.settings.remote_desktop.preferred_engine,
             forwards_host_id=self.win.creds.credential_key(host) if host else "",
             forwards_others=self.win.tunnels.all_forwards if getattr(self.win, "tunnels", None) else (),
             identity_keys=(lambda: [(str(info.path), f"{info.name} — {info.type_label} — {info.path}")
@@ -124,7 +125,7 @@ class HostActions:
 
         from ...transfer.factory import make_backend
 
-        store = self.win._credential_store
+        store = self.credential_store
         user, password = host.option("user") or "", ""
         if cred_id:
             credential = store.get(cred_id)
@@ -133,7 +134,7 @@ class HostActions:
         elif original is not None:
             password = self.win.creds.resolve_password(original).password or ""
         return make_backend(host, user, password,
-                            host_key_policy=getattr(self.win._settings, "host_key_policy", "reject"),
+                            host_key_policy=getattr(self.settings, "host_key_policy", "reject"),
                             passphrase=self.win.sessions.saved_key_passphrase(host))
 
     def holds_hosts_directly(self, parent: str) -> bool:
@@ -193,11 +194,11 @@ class HostActions:
             return
         if create_child:
             ok, msg = self.win.manager.create_child_group(parent, child)
-            self.win._log_event(msg, ok)
+            self.log_event(msg, ok)
             if not ok:
                 return
         success, msg = self.win.manager.add_host(parent, child, host)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.apply_host_credentials(host, cred_id, choice)
             self.win.tree.rebuild(refresh=True)
@@ -218,11 +219,11 @@ class HostActions:
     @requires_editable_inventory
     def edit_selected(self) -> None:
         if self.win.tree.current_item_is_read_only():
-            self.win._notify(_("Editing this host is disabled by local permissions."), Level.INFO)
+            self.notify(_("Editing this host is disabled by local permissions."), Level.INFO)
             return
         hosts = self.win.tree.selected_hosts()
         if len(hosts) > 1:
-            self.win._notify(_("Select a single host to edit."), Level.INFO)
+            self.notify(_("Select a single host to edit."), Level.INFO)
             return
         host = self.win.tree.selected_host()
         if not host:
@@ -239,7 +240,7 @@ class HostActions:
             if old_value != new_value and "password" not in key:
                 changed.append(key)
         success, msg = self.win.manager.update_host(host.parent_group, host.child_group, host.alias, updated)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.colors.move_host((host.parent_group, host.child_group, host.alias),
                                       (host.parent_group, host.child_group, updated.alias))
@@ -256,11 +257,11 @@ class HostActions:
     @requires_editable_inventory
     def duplicate_selected(self) -> None:
         if self.win.tree.current_item_is_read_only():
-            self.win._notify(_("Editing this host is disabled by local permissions."), Level.INFO)
+            self.notify(_("Editing this host is disabled by local permissions."), Level.INFO)
             return
         hosts = self.win.tree.selected_hosts()
         if len(hosts) > 1:
-            self.win._notify(_("Select a single host to duplicate."), Level.INFO)
+            self.notify(_("Select a single host to duplicate."), Level.INFO)
             return
         host = self.win.tree.selected_host()
         if not host:
@@ -274,12 +275,12 @@ class HostActions:
         if not self.win.creds.check_secrets_policy(clone):
             return
         success, msg = self.win.manager.add_host(host.parent_group, host.child_group, clone)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.apply_host_credentials(clone, cred_id, choice)
             if self.win.creds.private_credential_for_host(host) and not (choice and choice.host_specific):
-                shared = self.win._credential_store.get(cred_id or "")
-                self.win._notify(
+                shared = self.credential_store.get(cred_id or "")
+                self.notify(
                     _("“{alias}” uses the credential ‘{name}’; the host-specific password was not copied.").format(
                         alias=clone.alias, name=shared.name) if shared else
                     _("“{alias}” has no saved password; the host-specific password was not copied.").format(alias=clone.alias),
@@ -292,11 +293,11 @@ class HostActions:
     @requires_editable_inventory
     def move_selected(self) -> None:
         if self.win.tree.current_item_is_read_only():
-            self.win._notify(_("Editing this host is disabled by local permissions."), Level.INFO)
+            self.notify(_("Editing this host is disabled by local permissions."), Level.INFO)
             return
         hosts = self.win.tree.selected_hosts()
         if len(hosts) > 1:
-            self.win._notify(_("Select a single host to move."), Level.INFO)
+            self.notify(_("Select a single host to move."), Level.INFO)
             return
         host = self.win.tree.selected_host()
         if not host:
@@ -311,14 +312,14 @@ class HostActions:
         if not selection:
             return
         target_parent, target_child, create_child = selection
-        binding = self.win._credential_store.binding_for_host(self.win.creds.credential_key(host))
+        binding = self.credential_store.binding_for_host(self.win.creds.credential_key(host))
         success, msg = self.win.manager.move_hosts(
             [(host.parent_group, host.child_group, host.alias)],
             target_parent,
             target_child,
             create_child=create_child,
         )
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.colors.move_host((host.parent_group, host.child_group, host.alias),
                                       (target_parent, target_child, host.alias))
@@ -336,11 +337,11 @@ class HostActions:
     @requires_editable_inventory
     def delete_selected(self) -> None:
         if self.win.tree.current_item_is_read_only():
-            self.win._notify(_("Editing this host is disabled by local permissions."), Level.INFO)
+            self.notify(_("Editing this host is disabled by local permissions."), Level.INFO)
             return
         hosts = self.win.tree.selected_hosts()
         if len(hosts) > 1:
-            self.win._notify(_("Select a single item to delete."), Level.INFO)
+            self.notify(_("Select a single item to delete."), Level.INFO)
             return
         host = self.win.tree.selected_host()
         if not host:
@@ -352,7 +353,7 @@ class HostActions:
         ):
             return
         success, msg = self.win.manager.delete_host(host.parent_group, host.child_group, host.alias)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.bind_credential(self.win.creds.credential_key(host), None)
             self.win.colors.forget_host(host.parent_group, host.child_group, host.alias)
@@ -370,7 +371,7 @@ class HostActions:
         target_parent, target_child, create_child = selection
         key_list = [(h.parent_group, h.child_group, h.alias) for h in hosts]
         ok, msg = self.win.manager.move_hosts(key_list, target_parent, target_child, create_child=create_child)
-        self.win._log_event(msg, ok)
+        self.log_event(msg, ok)
         if ok:
             for parent, child, alias in key_list:
                 self.win.creds.rebind_credential(
@@ -408,7 +409,7 @@ class HostActions:
                 h.options["tags"] = ",".join(new_tags)
                 ok, msg = self.win.manager.update_host(h.parent_group, h.child_group, h.alias, h)
                 if not ok:
-                    self.win._log_event(msg, False)
+                    self.log_event(msg, False)
 
         self.win.tree.rebuild(refresh=True)
         tree_view = getattr(self.win, "tree_view", None)
@@ -440,7 +441,7 @@ class HostActions:
             create_child = child not in self.win.manager.tree.get(parent, {})
             if create_child:
                 ok, msg = self.win.manager.create_child_group(parent, child)
-                self.win._log_event(msg, ok)
+                self.log_event(msg, ok)
                 if not ok:
                     return
             self.create_host_in_group(parent, child)
@@ -456,7 +457,7 @@ class HostActions:
             child, create_child = choice
             if create_child:
                 ok, msg = self.win.manager.create_child_group(parent, child)
-                self.win._log_event(msg, ok)
+                self.log_event(msg, ok)
                 if not ok:
                     return
             self.create_host_in_group(parent, child)
@@ -469,7 +470,7 @@ class HostActions:
         if not self.win.creds.check_secrets_policy(host):
             return
         success, msg = self.win.manager.add_host(parent, child, host)
-        self.win._log_event(msg, success)
+        self.log_event(msg, success)
         if success:
             self.win.creds.apply_host_credentials(host, cred_id, choice)
             self.win.sessions.audit_log("edit", host, extra={"fields": "new"})
