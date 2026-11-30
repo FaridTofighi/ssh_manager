@@ -41,3 +41,4 @@ is left as written.
 | Commit | Edit | Kind | Justification |
 |---|---|---|---|
 | `refactor(4.3.5)` | `tests/test_local_terminal.py::test_the_local_tab_has_everything_the_workspace_calls` reads `ophion/gtkui/gtk_terminal.py` instead of `ophion/gtk_terminal.py` | R4 (b) | The module moved (4.3.5). Its old path is an alias shim, which keeps every import and patch working, but a shim cannot keep the *file's text* at the old path, and this test scans the file's text. The path is the only change. |
+| `refactor(4.3.6r)` | `tests/rename_allowlist.txt`: the row for `ssh-manager-window` names `ophion/gtkui/gtk_app.py` (was `ophion/gtk_app.py`) | R4 (b) | The module moved (4.3.6; that commit failed the gate on this and was reverted, R13). The CSS widget name is the same literal with the same reason; only the file it lives in changed. `tests/test_rename_guard.py` itself is unchanged. |
