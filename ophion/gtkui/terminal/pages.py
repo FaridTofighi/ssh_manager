@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Optional, Protocol
 from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
+    from gi.repository import Gtk  # type: ignore
     from ophion.config import HostEntry
     from ophion.gtk_terminal import PasswordProvider  # defined there; for annotations only
     from ophion.gtk_terminal import PasswordService  # defined there; for annotations only
@@ -29,6 +30,7 @@ class PagesHost(Protocol):
     _current_tab: Any
     _default_font_scale: Any
     _detach_tab: Any
+    _dock_statusbar: Any
     _emit_sessions_changed: Any
     _focus_after_layout: Any
     _focus_in_sessions: Any
@@ -50,7 +52,10 @@ class PagesHost(Protocol):
     _refresh_labels: Any
     _secure_store: Any
     _show_tab_menu: Any
+    _status_dock: Any
     _sync_strip: Any
+    _sync_tile_frames: Any
+    _sync_toolbar: Any
     _tab_labels: Any
     _tab_status: Any
     _tabs: Any
@@ -219,3 +224,85 @@ class NotebookPages(Component):
         if title:
             tab.title = title
             self._tab._refresh_labels()
+
+    def terminal_action(self, name: str, focus: Optional[Gtk.Widget]) -> bool:
+        """Run terminal action ``name`` on the focused terminal (``True`` when something handled it).
+
+        Terminal shortcuts (copy, paste, Shift+Insert …) must never reach a terminal in the background:
+        in a text field they do the field's own copy / paste / select all, anywhere else nothing.
+        """
+
+        if isinstance(focus, self._g.Vte.Terminal):
+            tab = next((t for t in self._tab._tabs if getattr(t, "is_terminal", False) and focus in t._terminals()), None)
+            if tab is None:
+                return False
+            run = {
+                "copy": lambda: tab.copy_clipboard(focus),
+                "paste": lambda: tab.paste_clipboard(focus),
+                "paste-primary": lambda: tab.paste_primary(focus),
+                "select-all-terminal": lambda: tab.select_all_terminal(focus),
+                "clear-scrollback": lambda: tab.clear_scrollback(focus),
+                "reset-terminal": lambda: tab.reset_terminal(focus),
+                "terminal-menu": lambda: tab.show_terminal_menu(focus),
+            }.get(name)
+            if run is None:
+                return False
+            run()
+            return True
+        if isinstance(focus, (self._g.Gtk.Editable, self._g.Gtk.TextView)):
+            signal = {"copy": "copy-clipboard", "paste": "paste-clipboard", "paste-primary": "paste-clipboard"}.get(name)
+            if signal is not None:
+                focus.emit(signal)  # what Ctrl+Insert / Shift+Insert do in the field itself
+            elif name == "select-all-terminal":
+                if isinstance(focus, self._g.Gtk.TextView):
+                    focus.emit("select-all", True)
+                else:
+                    focus.select_region(0, -1)
+            return True
+        return False
+
+    def _dock_statusbar(self) -> None:
+        dock = self._tab._status_dock
+        if dock is None:
+            return
+        current = None if self._tab._tile_mode else self._tab._current_tab()
+        for tab in self._tab._tabs:
+            if tab is not current:
+                tab.reclaim_statusbar()
+        for child in list(dock.get_children()):
+            if current is None or child is not current.statusbar:
+                if isinstance(child, self._g.SessionStatusBar):
+                    owner = next((t for t in self._tab._tabs if t.statusbar is child), None)
+                    if owner is not None:
+                        owner.reclaim_statusbar()
+                    else:
+                        dock.remove(child)
+        if current is not None and current.statusbar.get_parent() is not dock:
+            bar = current.release_statusbar()
+            dock.pack_start(bar, True, True, 0)
+            bar.show()
+
+    def set_status_dock(self, dock: Optional[Gtk.Box]) -> None:
+        """Show the current session's status bar in ``dock`` (tabs mode only)."""
+
+        self._tab._status_dock = dock
+        self._tab._dock_statusbar()
+
+    def _on_tab_activated(self, tab: TerminalTab) -> None:
+        """A pane of ``tab`` became active: it is the current session (no-op if it already is)."""
+
+        if tab not in self._tab._tabs:
+            return
+        if self._tab._tile_mode:
+            if self._tab._last_current_tab is tab:
+                return
+            self._tab._last_current_tab = tab
+            self._tab._sync_tile_frames()
+            self._tab._sync_toolbar()
+            self._tab._emit_sessions_changed()  # host bar, status bar, health
+            return
+        self._tab._last_current_tab = tab
+        page = self._tab._notebook.page_num(tab)
+        if page != -1 and page != self._tab._notebook.get_current_page():
+            self._tab._notebook.set_current_page(page)  # _on_switch_page: strip, host bar, status bar
+            self._tab._sync_toolbar()
