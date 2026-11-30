@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional
 from ... import ssh_keys as K
 from ..i18n import _
 from ..theme.tokens import Level
+from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -36,7 +37,7 @@ def identity_path(host) -> str:
     return os.path.realpath(os.path.expanduser(value)) if value else ""
 
 
-class SshKeysController:
+class SshKeysController(ControllerBase):
     def __init__(self, win: "SSHManagerWindow", ssh_dir: Optional[Path] = None) -> None:
         self.win = win
         self.ssh_dir = Path(ssh_dir) if ssh_dir is not None else K.default_ssh_dir()
@@ -44,7 +45,7 @@ class SshKeysController:
     # --------------------------------------------------------------- keys
     @property
     def _extra_path(self) -> Path:
-        return Path(self.win._settings.config_path).parent / EXTRA_FILE
+        return Path(self.settings.config_path).parent / EXTRA_FILE
 
     def extra_paths(self) -> List[str]:
         try:
@@ -83,7 +84,7 @@ class SshKeysController:
 
     # -------------------------------------------------------- passphrases
     def _store(self):
-        return self.win._secure_store
+        return self.secure_store
 
     def saved_passphrase(self, path: Path) -> Optional[str]:
         try:
@@ -94,14 +95,14 @@ class SshKeysController:
 
     def remember_passphrase(self, path: Path, passphrase: str) -> bool:
         if getattr(self._store(), "saving_disabled", False):
-            self.win._notify(_("Saving passphrases is turned off (Settings → Security)."), Level.WARNING)
+            self.notify(_("Saving passphrases is turned off (Settings → Security)."), Level.WARNING)
             return False
         try:
             self._store().backend.set_password(SERVICE, passphrase_key(path), passphrase)
             return True
         except Exception as exc:
             LOGGER.warning("ssh keys: the passphrase was not saved (%s)", type(exc).__name__)
-            self.win._notify(_("The passphrase could not be saved."), Level.WARNING)
+            self.notify(_("The passphrase could not be saved."), Level.WARNING)
             return False
 
     def forget_passphrase(self, path: Path) -> None:
