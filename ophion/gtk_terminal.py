@@ -71,6 +71,7 @@ from ophion.gtkui.dialogs.password import PasswordRequestDialog, SavePasswordDia
 from ophion.gtkui.dialogs.prompt import prompt_text
 from ophion.gtkui.i18n import _, ngettext  # noqa: F401 (components read it as self._g)
 from ophion.gtkui.terminal import component_accessor
+from ophion.gtkui.terminal.pages import NotebookPages
 from ophion.gtkui.terminal.toolbar import NotebookToolbar
 from ophion.gtkui.terminal.labels import NotebookLabels
 from ophion.gtkui.terminal.broadcast import NotebookBroadcast
@@ -120,6 +121,7 @@ class PasswordService(Protocol):
 
     def save_host_password(self, host: HostEntry, password: str) -> Tuple[str, str]: ...
 LOGGER = logging.getLogger(__name__)
+_pages_of = component_accessor(NotebookPages, sys.modules[__name__])  # TerminalNotebook's pages (gtkui/terminal/pages.py)
 _toolbar_of = component_accessor(NotebookToolbar, sys.modules[__name__])  # TerminalNotebook's toolbar (gtkui/terminal/toolbar.py)
 _labels_of = component_accessor(NotebookLabels, sys.modules[__name__])  # TerminalNotebook's labels (gtkui/terminal/labels.py)
 _nb_broadcast_of = component_accessor(NotebookBroadcast, sys.modules[__name__])  # TerminalNotebook's broadcast (gtkui/terminal/broadcast.py)
@@ -1514,20 +1516,7 @@ class TerminalNotebook(Gtk.Box):
     def new_terminal(self, host: HostEntry, *, autostart: bool = True, profile: Optional["SessionProfile"] = None,
                      password_provider: Optional[PasswordProvider] = None,
                      password_service: Optional[PasswordService] = None) -> TerminalTab:
-        tab = TerminalTab(
-            host,
-            self._log,
-            self._default_font_scale,
-            password_store=self._secure_store,
-            password_update_handler=self._password_update_handler,
-            autostart=autostart,
-            profile=profile,
-            appearance=self._appearance,
-            password_provider=password_provider,
-            password_service=password_service,
-        )
-        self.add_page(tab)
-        return tab
+        return _pages_of(self).new_terminal(host, autostart=autostart, profile=profile, password_provider=password_provider, password_service=password_service)
 
     def new_local_terminal(self, cwd: Optional[str] = None) -> "TerminalTab":
         """A new tab with the user's shell (``local_shell``), focused; not part of broadcast by default."""
