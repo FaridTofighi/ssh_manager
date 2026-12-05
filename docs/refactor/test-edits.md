@@ -42,3 +42,29 @@ is left as written.
 |---|---|---|---|
 | `refactor(4.3.5)` | `tests/test_local_terminal.py::test_the_local_tab_has_everything_the_workspace_calls` reads `ophion/gtkui/gtk_terminal.py` instead of `ophion/gtk_terminal.py` | R4 (b) | The module moved (4.3.5). Its old path is an alias shim, which keeps every import and patch working, but a shim cannot keep the *file's text* at the old path, and this test scans the file's text. The path is the only change. |
 | `refactor(4.3.6r)` | `tests/rename_allowlist.txt`: the row for `ssh-manager-window` names `ophion/gtkui/gtk_app.py` (was `ophion/gtk_app.py`) | R4 (b) | The module moved (4.3.6; that commit failed the gate on this and was reverted, R13). The CSS widget name is the same literal with the same reason; only the file it lives in changed. `tests/test_rename_guard.py` itself is unchanged. |
+
+## Environment Step 5 recovery (Package A, pending commit; owner-authorized)
+
+| Change | Edit | Kind | Justification |
+|---|---|---|---|
+| Package A | `tests/test_environments.py::FilterTests.test_names_and_aliases`: import `filter_host_resolved` and route only the five Environment-aware call sites (including the nested alias/name subtest) to it | Approved mechanical API routing | Approach A retains the exact legacy wrapper. All host/query cases and expected assertions are unchanged; the two registry-free assertions still call `filter_host`. No baseline changed. |
+| Package A | New `FilterRecoveryTests`, `EnvironmentRevealRecoveryTests`, `EnvironmentFilterRebuildTests` in the three approved test files | Additive regression coverage | Legacy signatures/re-export/delegation; aliases/quotes/AND/invalid values/ordinary keys/favorites; shared/read-only rows; actual two-backend rebuild, ancestor reveal, expansion restoration, matching selection, smart-group/search composition and simulated session identity. Existing assertions untouched. |
+
+The incomplete quoted `R AND D` expression exercises the existing invalid-term error; this does not promise that every unmatched quote is rejected by the legacy parser. Mapped scrolling/excluded-selection limitations are recorded in `docs/ui-ux-baseline.md` rather than concealed by weakened assertions. No existing tests removed, skipped or relaxed.
+
+## Package P/A historical-source reconciliation (pending commit; explicitly owner-authorized)
+
+| Change | Edit | Kind | Justification |
+|---|---|---|---|
+| P/A reconciliation | Existing terminology guard's `scan` and `test_docs`; exact source path and complete diff preserved in the durable execution report | Explicit owner-approved contract reconciliation, 2026-12-04 | Scan all existing production/UI/documentation paths unchanged. Permit only one historical source line at the exact approved specification path after validating source-body SHA-256, exact provenance, occurrence/context/count and container SHA-256. Malformed/changed archives fail closed. Original archives remain unchanged; no directory or unconditional file exclusion. |
+| P/A reconciliation | Eight new `HistoricalArchiveGuardTests` methods in the same guard module | Additive negative and positive regression coverage | Exact archive allowed; altered source/provenance/container/markers/count rejected; identical content at another path rejected; production/UI/tools and ordinary documentation still reject the prohibited term case-insensitively with original line reporting. Existing assertions and GUI checks retained. |
+
+## Package A final UX recovery (pending commit; explicitly owner-authorized)
+
+| Change | Edit | Kind | Justification |
+|---|---|---|---|
+| Final UX recovery | Add `TreeViewPreservationTests` (21 methods) to `tests/test_environments_settings_ui.py` | R4 (c), additive behavioural regression coverage | Owner-approved temporary-selection policy and scroll correction: ordinary rebuild with/without selection; excluded identity stays non-actionable and returns only after all constraints clear; explicit selection/deselection/scroll wins; repeated and combined constraints; no-results; deleted/renamed/moved identities; closed ancestors; clamping; rapid rebuilds; one-frame scroll race and cancellation; failure unwinding; keyboard focus; simulated terminal/grid/bounded text preservation; legacy-backend parity. Existing methods/assertions are unchanged. |
+
+New mapped tests use the existing WindowSandbox and deterministic frame processing with a bounded failure timeout, not sleep-based assertions. The user-scroll-before-allocation regression first failed (1590 instead of400); the failure and the correction's subsequent results remain in the external evidence bundle. Event devices are supplied explicitly. The tests do not imply screen-reader, real SSH, long-running resource or packaged-release acceptance. No existing test/fixture/gate/baseline/allowlist was changed for this recovery; earlier source-archive guard reconciliation remains frozen.
+
+The final three methods cover late allocation/draw adjustment, explicit navigation after allocation and destruction with a pending paint callback. A later targeted run exposed a60px viewport shift after an earlier full-gate pass; both results are preserved. The deterministic late-layout regression fails against the preserved earlier implementation and passes with one-shot after-paint restoration. Cleanup checks whether GTK has already disconnected a tracked handler; warnings are not suppressed. These additions supersede the earlier allocation-only restoration evidence, not the original assertions.

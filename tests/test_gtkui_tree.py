@@ -156,3 +156,52 @@ class EmptyStateTests(unittest.TestCase):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
+
+
+class EnvironmentRevealRecoveryTests(unittest.TestCase):
+    def test_legacy_reveal_signature_and_single_implementation(self) -> None:
+        import inspect
+        from unittest import mock
+
+        from ophion.gtkui.controllers import tree
+
+        self.assertEqual(list(inspect.signature(tree.search_reveal_keys).parameters),
+                         ["rows", "query", "terms", "favorite"])
+        rows = build_tree_rows([(inventory(), False)], terms=[("tag", "db")])
+        expected = {("parent", "prod", ""), ("child-folder", "prod", "db"),
+                    ("child", "prod", "db/primary.conf")}
+        with mock.patch.object(tree, "search_reveal_keys_resolved", wraps=tree.search_reveal_keys_resolved) as spy:
+            self.assertEqual(tree.search_reveal_keys(rows, "", [("tag", "db")]), expected)
+            spy.assert_called_once_with(rows, "", [("tag", "db")], None)
+
+    def test_environment_search_and_favorites_reveal_local_and_shared_ancestors(self) -> None:
+        from ophion.environments import EnvironmentRegistry, fold
+        from ophion.gtkui.controllers.tree import search_reveal_keys_resolved
+
+        registry = EnvironmentRegistry()
+
+        def key(value):
+            env = registry.resolve(value)
+            return fold(env.name) if env else ""
+
+        data = inventory()
+        db = data["prod"]["db/primary.conf"].hosts[0]
+        db.metadata["environment"] = "live"
+        terms = [("environment", "production")]
+        callbacks = TreeCallbacks(environment=key, favorite=lambda h: h is db, read_only=lambda _h: True)
+        rows = build_tree_rows([(data, False), (data, True)], query="primary", terms=terms, callbacks=callbacks)
+        hosts = [r for top in rows for r in top.walk() if r.kind is RowKind.HOST]
+        self.assertEqual([r.alias for r in hosts], ["db-primary", "db-primary"])
+        self.assertTrue(all(r.read_only for r in hosts))
+        reveal = search_reveal_keys_resolved(rows, "primary", terms, callbacks.favorite, key)
+        for parent in ("prod", "[Shared] prod"):
+            self.assertIn(("parent", parent, ""), reveal)
+            self.assertIn(("child", parent, "db/primary.conf"), reveal)
+        # With no search text the environment-only reveal must use the resolver too.
+        self.assertEqual(search_reveal_keys_resolved(rows, "", terms, callbacks.favorite, key), reveal)
+        favorite_terms = terms + [("is", "favorite")]
+        favorite_rows = build_tree_rows([(data, False), (data, True)], terms=favorite_terms, callbacks=callbacks)
+        self.assertEqual([r.alias for top in favorite_rows for r in top.walk() if r.kind is RowKind.HOST],
+                         ["db-primary"])
+        self.assertNotIn(("parent", "[Shared] prod", ""),
+                         search_reveal_keys_resolved(favorite_rows, "", favorite_terms, callbacks.favorite, key))

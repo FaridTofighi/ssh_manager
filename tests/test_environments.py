@@ -210,7 +210,7 @@ class FilterTests(unittest.TestCase):
 
     def test_names_and_aliases(self) -> None:
         from ophion.config import HostEntry
-        from ophion.gtkui.controllers.tree_controller import filter_host
+        from ophion.gtkui.controllers.tree_controller import filter_host, filter_host_resolved
 
         registry = EnvironmentRegistry()
 
@@ -225,11 +225,68 @@ class FilterTests(unittest.TestCase):
         for host in (stored_alias, stored_name):
             for query in ("prod", "production", "live"):
                 with self.subTest(host=host.alias, query=query):
-                    self.assertTrue(filter_host(host, [("environment", query)], environment=key))
-        self.assertFalse(filter_host(stored_alias, [("environment", "staging")], environment=key))
-        self.assertTrue(filter_host(unlisted, [("environment", "lab")], environment=key))
-        self.assertFalse(filter_host(unlisted, [("environment", "prod")], environment=key))
-        self.assertFalse(filter_host(none, [("environment", "lab")], environment=key))
+                    self.assertTrue(filter_host_resolved(host, [("environment", query)], environment=key))
+        self.assertFalse(filter_host_resolved(stored_alias, [("environment", "staging")], environment=key))
+        self.assertTrue(filter_host_resolved(unlisted, [("environment", "lab")], environment=key))
+        self.assertFalse(filter_host_resolved(unlisted, [("environment", "prod")], environment=key))
+        self.assertFalse(filter_host_resolved(none, [("environment", "lab")], environment=key))
         # without a registry: exact lower-case equality, as before
         self.assertFalse(filter_host(stored_alias, [("environment", "production")]))
         self.assertTrue(filter_host(stored_alias, [("environment", "prod")]))
+
+
+class FilterRecoveryTests(unittest.TestCase):
+    def test_legacy_wrapper_keeps_signature_and_delegates(self) -> None:
+        import inspect
+        from unittest import mock
+
+        from ophion.config import HostEntry
+        from ophion.gtkui.controllers import tree, tree_controller
+
+        wrapper = tree_controller.filter_host
+        self.assertIs(tree.filter_host, wrapper)
+        self.assertEqual(list(inspect.signature(wrapper).parameters), ["host", "terms", "favorite"])
+        self.assertIsNone(inspect.signature(wrapper).parameters["favorite"].default)
+        host = HostEntry("legacy", metadata={"environment": "prod"})
+        with mock.patch.object(tree_controller, "filter_host_resolved", wraps=tree_controller.filter_host_resolved) as spy:
+            self.assertTrue(wrapper(host, [("environment", "prod")]))
+            spy.assert_called_once_with(host, [("environment", "prod")], None)
+        self.assertFalse(wrapper(host, [("environment", "production")]))
+
+    def test_resolved_queries_compose_without_changing_other_keys(self) -> None:
+        from ophion.config import HostEntry
+        from ophion.gtkui.controllers.tree_controller import filter_host_resolved, parse_filter
+
+        registry = EnvironmentRegistry(EnvironmentSettings(items=[Environment("R AND D", aliases=("research",))]))
+
+        def key(value):
+            env = registry.resolve(value)
+            return fold(env.name) if env else ""
+
+        host = HostEntry("lab", {"hostname": "lab.invalid", "tags": "web,lab", "user": "alice"},
+                         metadata={"environment": "research", "owner": "team", "service": "api"})
+        cases = [
+            ('environment:"R AND D" AND tag:web AND user:alice', True),
+            ('environment:"R AND D" AND owner:team AND service:api AND protocol:ssh', True),
+            ('environment:research AND hostname:lab.invalid AND is:favorite', True),
+            ('environment:research AND tags:database', False),
+            ('environment:missing', False),
+        ]
+        for query, expected in cases:
+            with self.subTest(query=query):
+                terms, error = parse_filter(query)
+                self.assertFalse(error)
+                self.assertEqual(filter_host_resolved(host, terms, lambda h: h is host, key), expected)
+        self.assertFalse(filter_host_resolved(host, [("is", "favorite")], lambda _h: False, key))
+        for invalid in ("environment", "environment:", 'environment:""', ":prod", 'environment:"R AND D'):
+            with self.subTest(invalid=invalid):
+                terms, error = parse_filter(invalid)
+                self.assertIsNone(terms)
+                self.assertTrue(error)
+        self.assertEqual(parse_filter("  "), ([], ""))
+        for value in ("", None):
+            empty = HostEntry("empty", metadata={"environment": value})
+            self.assertFalse(filter_host_resolved(empty, [("environment", "research")], environment=key))
+        unknown = HostEntry("unknown", metadata={"environment": "Unlisted"})
+        self.assertTrue(filter_host_resolved(unknown, [("environment", "unlisted")], environment=key))
+        self.assertFalse(filter_host_resolved(unknown, [("environment", "other")], environment=key))

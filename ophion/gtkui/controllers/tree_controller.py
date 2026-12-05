@@ -71,11 +71,16 @@ FAVORITE_VALUES = {"favorite", "favourite", "fav"}
 
 
 def filter_host(host: HostEntry, terms: Sequence[Tuple[str, str]],
-                favorite: Optional[Callable[[HostEntry], bool]] = None,
-                environment: Optional[Callable[[str], str]] = None) -> bool:
-    """True when ``host`` satisfies every filter term (``is:favorite`` asks ``favorite``).
+                favorite: Optional[Callable[[HostEntry], bool]] = None) -> bool:
+    """True when ``host`` satisfies every filter term (``is:favorite`` asks ``favorite``)."""
 
-    ``environment(value)`` gives the folded name of the environment a value resolves to ("" when unlisted), so
+    return filter_host_resolved(host, terms, favorite)
+
+
+def filter_host_resolved(host: HostEntry, terms: Sequence[Tuple[str, str]],
+                         favorite: Optional[Callable[[HostEntry], bool]] = None,
+                         environment: Optional[Callable[[str], str]] = None) -> bool:
+    """:func:`filter_host`, where ``environment(value)`` gives the folded name of the environment a value resolves to ("" when unlisted), so
     ``environment:prod`` and ``environment:Production`` match hosts stored as either (docs/environments.md)."""
 
     for key, val in terms:
@@ -280,7 +285,8 @@ def _host_rows(
         search = search_text_for_host(host, user)
         if query and not (include_all_hosts or query in search):
             continue
-        if terms and not filter_host(host, terms, None if shared else callbacks.favorite, callbacks.environment):
+        if terms and not filter_host_resolved(host, terms, None if shared else callbacks.favorite,
+                                              callbacks.environment):
             continue
         key = host_key(label_parent, child_name, host.alias)
         status = ConnectionStatus.coerce(callbacks.status(key)).value

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Dict, Iterable, List, Optional, Set, Tuple
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gtk  # type: ignore  # noqa: E402
+from gi.repository import Gdk, GObject, Gtk  # type: ignore  # noqa: E402
 
 from ...config import HostEntry  # noqa: E402
 from ... import protocols  # noqa: E402
@@ -22,8 +24,8 @@ from ..widgets.menus import build_context_menu, popup_menu  # noqa: E402
 from ..shortcut_keys import is_favorite_key  # noqa: E402 (moved there in phase 4.2)
 from .shortcuts import accel_label  # noqa: E402
 from .tree_controller import (  # noqa: E402
-    FilterTerms, TreeCallbacks, TreeRow, build_tree_rows, filter_host, host_tooltip, parse_filter, search_text_for_host,
-    sidebar_page_for,
+    FilterTerms, TreeCallbacks, TreeRow, build_tree_rows, filter_host as filter_host, filter_host_resolved,
+    host_tooltip, parse_filter, search_text_for_host, sidebar_page_for,
 )
 from .base import ControllerBase  # noqa: E402
 
@@ -46,6 +48,7 @@ class TreeController(ControllerBase):
         self.filter_query: str = win._ui.filter_query
         self.filter_error: str = ""
         self.smart_groups: List[SmartGroup] = load_smart_groups()
+        self._restoration = _TreeRestoration()
 
     def inventories(self):
         inventories = [(self.win.manager.tree, False)]
@@ -75,34 +78,35 @@ class TreeController(ControllerBase):
                 environment=self._environment_key,
             ),
         )
-        selected = self.current_item()
         filtered = bool(query.strip() or terms)
-        self.host_lookup.clear()
-        self.read_only_keys = set()
-        for top in rows:
-            for row in top.walk():
-                if row.kind is RowKind.HOST and row.host is not None:
-                    self.host_lookup[row.key] = row.host
-                    self.host_status.setdefault(row.key, "unknown")
-                    if row.shared:
-                        self.read_only_keys.add(row.key)
-        # Unfiltered: exactly the groups the user opened this session (none at startup).
-        # Filtered: the ancestors of the matches, temporarily (clearing restores the user's view).
-        temporary = search_reveal_keys(rows, query, terms, self.win.favorites.is_favorite_host,
-                                       self._environment_key) if filtered else None
-        self.host_iters = self.win.tree_view.populate(rows, temporary=temporary)
-        self.win.creds.prune_bindings()  # app store: bindings of deleted hosts go away
-        favorites = getattr(self.win, "favorites", None)
-        if favorites is not None:
-            favorites.inventory_changed()  # a fresh lookup; favorites of deleted items go away
-        self.restore_selection(*selected)
-        self.win._sidebar.set_page(TreePage(sidebar_page_for(inventories, rows, bool(query or terms))))
-        if hasattr(self.win._sidebar, "set_host_count"):
-            self.win._sidebar.set_host_count(
-                sum(len(group.hosts) for groups in self.win.manager.tree.values() for group in groups.values())
-            )
-        self.update_details()
-        self.update_action_state()
+        # Model replacement emits selection changes; they are not user intent.
+        with _begin_view_rebuild(self, filtered) as selected:
+            self.host_lookup.clear()
+            self.read_only_keys = set()
+            for top in rows:
+                for row in top.walk():
+                    if row.kind is RowKind.HOST and row.host is not None:
+                        self.host_lookup[row.key] = row.host
+                        self.host_status.setdefault(row.key, "unknown")
+                        if row.shared:
+                            self.read_only_keys.add(row.key)
+            # Unfiltered: exactly the groups the user opened this session (none at startup).
+            # Filtered: the ancestors of the matches, temporarily (clearing restores the user's view).
+            temporary = search_reveal_keys_resolved(rows, query, terms, self.win.favorites.is_favorite_host,
+                                                    self._environment_key) if filtered else None
+            self.host_iters = self.win.tree_view.populate(rows, temporary=temporary)
+            self.win.creds.prune_bindings()  # app store: bindings of deleted hosts go away
+            favorites = getattr(self.win, "favorites", None)
+            if favorites is not None:
+                favorites.inventory_changed()  # a fresh lookup; favorites of deleted items go away
+            self.restore_selection(*selected)
+            self.win._sidebar.set_page(TreePage(sidebar_page_for(inventories, rows, bool(query or terms))))
+            if hasattr(self.win._sidebar, "set_host_count"):
+                self.win._sidebar.set_host_count(
+                    sum(len(group.hosts) for groups in self.win.manager.tree.values() for group in groups.values())
+                )
+            self.update_details()
+            self.update_action_state()
 
     def recolor(self) -> None:
         """Icon colours again (defaults or theme changed), in place: selection, expansion and scroll stay."""
@@ -318,6 +322,7 @@ class TreeController(ControllerBase):
             if self.win._sidebar.search_text:
                 self.win._sidebar.search_entry.set_text("")
                 return True
+            _forget_view_history(self)
             self.win.tree_view.get_selection().unselect_all()
             return True
         if event.keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete) and not modifiers:
@@ -329,6 +334,7 @@ class TreeController(ControllerBase):
         return False
 
     def on_selection_changed(self, *_args) -> None:
+        _record_view_selection(self)
         self.win.favorites.sync_selection()
         self.update_details()
         self.update_action_state()
@@ -357,6 +363,7 @@ class TreeController(ControllerBase):
     def on_button_press(self, widget: Gtk.TreeView, event: Gdk.EventButton) -> bool:
         if event.button == 1:
             if not widget.get_path_at_pos(int(event.x), int(event.y)):
+                _forget_view_history(self)
                 widget.get_selection().unselect_all()
             return False
         if event.button != 3 or event.type != Gdk.EventType.BUTTON_PRESS:
@@ -457,17 +464,12 @@ class TreeController(ControllerBase):
         return traverse(self.win.tree_store, self.win.tree_store.get_iter_first())
 
     def select_path(self, path: Optional[Gtk.TreePath], *, reveal: bool = True) -> None:
-        """Select ``path``. ``reveal`` (a user action) opens its ancestors; otherwise a hidden row is skipped."""
+        """Select a row as navigation, or restore an already-visible selection.
 
-        if path is None:
-            return
-        view = self.win.tree_view
-        if reveal:
-            view.reveal_path(path)
-        elif not view.is_row_visible(path):
-            return  # e.g. the previous selection inside a group that is now closed
-        view.set_cursor(path)
-        view.scroll_to_cell(path)
+        Restoration keeps focus and viewport; navigation reveals and scrolls.
+        Missing or user-hidden rows are never selected by restoration.
+        """
+        _select_tree_path(self, path, reveal=reveal)
 
     def select_host(self, parent: str, child: str, alias: str, *, reveal: bool = True) -> None:
         path = self.find_tree_path(
@@ -610,7 +612,14 @@ class TreeController(ControllerBase):
 
 
 def search_reveal_keys(rows: Iterable[TreeRow], query: str, terms: Optional[FilterTerms],
-                       favorite=None, environment=None) -> Set[Tuple[str, str, str]]:
+                       favorite=None) -> Set[Tuple[str, str, str]]:
+    """:func:`search_reveal_keys_resolved` without an environment lookup (the signature tests patch)."""
+
+    return search_reveal_keys_resolved(rows, query, terms, favorite)
+
+
+def search_reveal_keys_resolved(rows: Iterable[TreeRow], query: str, terms: Optional[FilterTerms],
+                                favorite=None, environment=None) -> Set[Tuple[str, str, str]]:
     """Group keys to open (temporarily) so every match of a search/filter is visible.
 
     A host matches when the query is in its search text (or, with only filter
@@ -624,7 +633,8 @@ def search_reveal_keys(rows: Iterable[TreeRow], query: str, terms: Optional[Filt
     def visit(row: TreeRow, ancestors: List[Tuple[str, str, str]]) -> None:
         if row.kind is RowKind.HOST:
             matched = (needle in row.search) if needle else bool(
-                terms and row.host and filter_host(row.host, terms, None if row.shared else favorite, environment))
+                terms and row.host and filter_host_resolved(row.host, terms, None if row.shared else favorite,
+                                                            environment))
         else:
             matched = bool(needle) and needle in row.search
         if matched:
@@ -637,3 +647,154 @@ def search_reveal_keys(rows: Iterable[TreeRow], query: str, terms: Optional[Filt
     for top in rows:
         visit(top, [])
     return keys
+
+
+@dataclass
+class _TreeRestoration:
+    """Transient view history, owned by one TreeController and never used for actions."""
+
+    filtered: bool = False
+    rebuilding: bool = False
+    selected: Optional[Tuple[str, Dict[str, str]]] = None
+    scroll: Optional[float] = None
+    pending_scroll: Optional[float] = None
+    scroll_tick: int = 0
+    paint_handler: Optional[Tuple[GObject.Object, int]] = None
+    handlers: List[Tuple[GObject.Object, int]] = field(default_factory=list)
+    destroyed: bool = False
+
+
+def _bind_view_restoration(owner: TreeController) -> None:
+    state, view = owner._restoration, owner.win.tree_view
+    if state.handlers or state.destroyed:
+        return
+
+    def painted(_clock):
+        clock, handler = state.paint_handler
+        state.paint_handler = None
+        clock.disconnect(handler)
+        target, state.pending_scroll = state.pending_scroll, None
+        if target is not None and not state.destroyed:
+            adjustment = view.get_property("vadjustment")
+            adjustment.set_value(max(adjustment.get_lower(),
+                                     min(target, adjustment.get_upper() - adjustment.get_page_size())))
+
+    def allocated(widget, _allocation):
+        # Allocation alone is insufficient: TreeView can validate row heights and
+        # reposition its top row while drawing. Consume the target after painting.
+        clock = widget.get_frame_clock()
+        if state.pending_scroll is not None and state.paint_handler is None and clock is not None:
+            state.paint_handler = (clock, clock.connect_after("after-paint", painted))
+
+    def user_scroll(*_args):
+        pending = state.pending_scroll is not None
+        state.scroll = state.pending_scroll = None
+        if pending and not state.scroll_tick:
+            # Read the user's resulting adjustment before the next GTK layout.
+            # Layout may still contain a cursor scroll queued by set_cursor().
+            def before_layout(widget, _clock):
+                state.scroll_tick = 0
+                state.pending_scroll = widget.get_property("vadjustment").get_value()
+                widget.queue_resize()
+                return False
+
+            state.scroll_tick = view.add_tick_callback(before_layout)
+        return False
+
+    def destroyed(*_args):
+        _cancel_pending_callbacks(owner)
+        state.destroyed = True
+        state.rebuilding = False
+        state.selected = None
+        state.scroll = state.pending_scroll = None
+        for widget, handler in state.handlers:
+            if widget.handler_is_connected(handler):
+                widget.disconnect(handler)
+        state.handlers.clear()
+
+    state.handlers.append((view, view.connect_after("size-allocate", allocated)))
+    state.handlers.append((view, view.connect("destroy", destroyed)))
+    scroller = view.get_ancestor(Gtk.ScrolledWindow)
+    if scroller is not None:
+        state.handlers.append((scroller, scroller.connect("scroll-event", user_scroll)))
+        scrollbar = scroller.get_vscrollbar()
+        for signal in ("button-press-event", "key-press-event"):
+            state.handlers.append((scrollbar, scrollbar.connect(signal, user_scroll)))
+
+
+@contextmanager
+def _begin_view_rebuild(owner: TreeController, filtered: bool) -> Iterator[Tuple[str, Dict[str, str]]]:
+    _bind_view_restoration(owner)
+    state, view = owner._restoration, owner.win.tree_view
+    selected = owner.current_item()
+    _cancel_pending_callbacks(owner)
+    scroll = state.pending_scroll
+    if scroll is None:
+        scroll = view.get_property("vadjustment").get_value()
+    if filtered and not state.filtered:
+        state.selected = selected if selected[0] == RowKind.HOST.value else None
+        state.scroll = scroll
+    elif state.filtered and not filtered:
+        if not selected[0] and state.selected is not None:
+            selected = state.selected
+        if state.scroll is not None:
+            scroll = state.scroll
+        state.selected = None
+        state.scroll = None
+    state.filtered = filtered
+    state.rebuilding = True
+    state.pending_scroll = scroll
+    try:
+        yield selected
+    finally:
+        _end_view_rebuild(owner)
+
+
+def _end_view_rebuild(owner: TreeController) -> None:
+    owner._restoration.rebuilding = False
+    # GTK validates/repositions the model during allocation, after rebuild returns.
+    # One replaceable target is consumed after painting; no idle retry or timer.
+    if not owner._restoration.destroyed:
+        owner.win.tree_view.queue_resize()
+
+
+def _forget_view_history(owner: TreeController) -> None:
+    _cancel_pending_callbacks(owner)
+    state = owner._restoration
+    state.selected = None
+    state.scroll = state.pending_scroll = None
+
+
+def _cancel_pending_callbacks(owner: TreeController) -> None:
+    state = owner._restoration
+    if state.scroll_tick:
+        owner.win.tree_view.remove_tick_callback(state.scroll_tick)
+        state.scroll_tick = 0
+    if state.paint_handler is not None:
+        clock, handler = state.paint_handler
+        if clock.handler_is_connected(handler):
+            clock.disconnect(handler)
+        state.paint_handler = None
+
+
+def _record_view_selection(owner: TreeController) -> None:
+    state = owner._restoration
+    if not state.rebuilding:
+        _forget_view_history(owner)
+        selected = owner.current_item()
+        if state.filtered and selected[0] == RowKind.HOST.value:
+            state.selected = selected
+
+
+def _select_tree_path(owner: TreeController, path: Optional[Gtk.TreePath], *, reveal: bool) -> None:
+    if path is None:
+        return
+    view = owner.win.tree_view
+    if reveal:
+        _forget_view_history(owner)
+        view.reveal_path(path)
+    elif not view.is_row_visible(path):
+        return
+    view.set_cursor(path)
+    if reveal:
+        view.scroll_to_cell(path)
