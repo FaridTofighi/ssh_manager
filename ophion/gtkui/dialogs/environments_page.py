@@ -600,7 +600,7 @@ class EnvironmentsPage:
     def _record(self, changes: Sequence[Change]) -> None:
         for change in changes:
             previous = self.changes.get(change.key)
-            self.changes[change.key] = Change(change.key, previous.old if previous else change.old, change.new)
+            self.changes[change.key] = replace(previous or change, new=change.new)
 
     def _confirm(self, title: str, text: str) -> bool:
         dialog = Gtk.MessageDialog(transient_for=self._parent, modal=True, message_type=Gtk.MessageType.QUESTION,

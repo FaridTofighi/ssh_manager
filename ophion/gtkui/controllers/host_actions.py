@@ -385,7 +385,7 @@ class HostActions(ControllerBase):
 
     @requires_editable_inventory
     def bulk_tag_selected(self) -> None:
-        hosts = self.win.tree.selected_hosts()
+        hosts = environment_actions.capture_selection(self.win)
         if len(hosts) < 2:
             return
         result = BulkTagDialog(self.win, len(hosts)).ask()
@@ -401,14 +401,7 @@ class HostActions(ControllerBase):
         # Apply tags to each host options (append if necessary) and persist
         if tag_val:
             for h in hosts:
-                tags = [t.strip() for t in (host_option(h, "tags") or "").split(",") if t.strip()]
-                new_tags = [t for t in tags]
-                for part in tag_val.split(","):
-                    t = part.strip()
-                    if t and t not in new_tags:
-                        new_tags.append(t)
-                h.options["tags"] = ",".join(new_tags)
-                ok, msg = self.win.manager.update_host(h.parent_group, h.child_group, h.alias, h)
+                ok, msg = environment_actions.persist_tags(self.win, hosts, h, tags_to_add)
                 if not ok:
                     self.log_event(msg, False)
         if getattr(result, "environment", None) is not None:  # one transaction (environment_actions.write)

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from ...environment_hosts import snapshot
+from ...environment_hosts import snapshot as snapshot
+from ...inventory.environment_mutation import capture
 from ...inventory.openssh import iter_hosts
 from ..i18n import ngettext
 from ..theme.tokens import Level
@@ -18,7 +19,9 @@ def attach_page(win: Any, dialog: Any) -> Optional[Any]:
         return None
     from ..dialogs.environments_page import EnvironmentsPage
 
-    return EnvironmentsPage(dialog.layout, controller.registry, hosts=snapshot(iter_hosts(win.manager.tree)),
+    read_only = getattr(getattr(win, "creds", None), "host_is_read_only", lambda _h: False)
+    return EnvironmentsPage(dialog.layout, controller.registry,
+                            hosts=capture(win.manager, iter_hosts(win.manager.tree), read_only),
                             parent=dialog)
 
 
@@ -36,9 +39,11 @@ def apply(owner: Any, values: Any, page: Optional[Any]) -> None:
     guard = getattr(win, "ensure_editable_inventory", None)
     if not changes or (guard is not None and not guard()):  # the UI guard is the only protection (found bug #3)
         return
-    from .environment_writes import apply_changes
+    from .environment_writes import apply_changes, finish_store
 
     result = apply_changes(win, changes)
+    if finish_store(owner, result):
+        return
     win.tree.rebuild(refresh=True)
     if result.skipped_read_only:
         owner.notify(ngettext("{n} read-only host kept its environment.", "{n} read-only hosts kept their environment.",

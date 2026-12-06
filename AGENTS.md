@@ -5,7 +5,7 @@ Every coding session must read this file, applicable nested instructions, and th
 ## Authority and current scope
 
 - Read [development state](docs/development-state.md) for the exact checkpoint, authorization, failures and next action. Do not infer authorization from a proposal or an earlier green checkpoint.
-- The [master contract](docs/engineering/master-contract.md) preserves the complete owner's requirements and separately records approved amendments. Current authorization is **P → V0 → A only**; no B–F, Q or G6–G11 implementation, staging, commits, pushes or releases.
+- The [master contract](docs/engineering/master-contract.md) preserves the complete owner's requirements and separately records approved amendments. Current authorization is the owner’s **feature-driven continuation**: finish the bounded Store/Folder caller corrections, then Environment steps 6–11. Validated local commits are authorized; pushes, releases and the deferred Folder coordination architecture are not. See development state for the current step.
 - Map each change and acceptance test to the [original Environment v3 specification](docs/specifications/environments-v3.md) and approved decisions. [Product documentation](docs/environments.md) describes implemented behaviour, not replacement requirements.
 - Material architecture, API, persistence/migration, security, design-system/global-token/interaction, dependency/runtime, packaging/release, baseline or scope changes need explicit owner approval. Preserve existing edits; never reset, stash, restore or discard others' work without authorization.
 
@@ -23,10 +23,10 @@ Every coding session must read this file, applicable nested instructions, and th
 ## Workflow, gates and Definition of Done
 
 1. Inspect Git status/diff and relevant requirements, code, tests and contracts. Define a bounded change and acceptance evidence; record pre-existing failures.
-2. Establish the applicable visual/behavioural/performance baseline. Implement only the approved package and files; request approval before expansion.
+2. Establish the applicable visual/behavioural/performance baseline. Implement within the approved feature scope; resolve routine related changes independently. Request approval for material contract, architecture, security, runtime dependency, schema or product changes.
 3. Preserve meaningful existing assertions. Add behavioural regressions and record mechanical test edits in [test-edits](docs/refactor/test-edits.md). Never weaken tests, gates, ratchets or approved baselines to obtain a pass.
-4. Run required targeted and full checks: configured Ruff and eight-module mypy scope are required for Package A even while gate scripts remain report-only. No new static-analysis regression, changed ignores or expanded strict scope. Missing mandatory tooling is a blocked/failed check, never a pass.
-5. Run the complete required refactor gate, explicit `--snapshots` for affected pending UI work and `--phase-end` when required. Preserve thresholds; known flake handling follows [baseline](docs/refactor/baseline.md). Investigate out-of-scope failures and stop rather than widening scope or waiving acceptance.
+4. Run required targeted and full checks: configured Ruff and eight-module mypy scope are mandatory through the shared Package Q gate. No new static-analysis regression, changed ignores or expanded strict scope. Missing mandatory tooling is a blocked/failed check, never a pass.
+5. Run the complete required refactor gate, explicit `--snapshots` for affected pending UI work and `--phase-end` when required. Preserve thresholds; known flake handling follows [baseline](docs/refactor/baseline.md). Correct directly related failures within scope. Record unrelated defects as debt; stop for an unresolved mandatory failure or direct correctness, security or data-loss risk.
 6. Review the complete diff, security/persistence impact and actual workflows. Record exact commands, versions, exits, counts/skips, artifacts, inspected images, limitations and known failures. Distinguish source inspection, synthetic tests, actual rendering and user research.
 7. Update development state at meaningful checkpoints: branch/HEAD, pending files, specification/stage, approved decisions, tests/gates, last verified green point (or none), risks, authorization and next action. Keep permanent contracts separate from temporary task state.
 

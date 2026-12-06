@@ -550,3 +550,239 @@ class TreeViewPreservationTests(unittest.TestCase):
         self.assertEqual(terminal.get_text_range_format(Vte.Format.TEXT, 0, 0, 10000, -1)[0], text)
         path = self.win.tree_view.get_cursor()[0]
         self.assertIsNotNone(path)  # keyboard cursor still tracks the restored host
+
+
+@unittest.skipUnless(display_available(), "needs a display")
+class StoreEnvironmentPlanUiTests(unittest.TestCase):
+    """Actual Settings entry points retain original guards and report Store outcomes."""
+    store = True
+    setUp = EnvironmentsSettingsTests.setUp
+    host = EnvironmentsSettingsTests.host
+    run_settings = EnvironmentsSettingsTests.run_settings
+    rename = EnvironmentsSettingsTests.rename
+
+    def test_accumulated_renames_keep_original_guard_and_reject_intervening_write(self):
+        from gi.repository import Gtk
+        from ophion.environments import Environment
+        host_id = self.host('web-01').id
+        guards = []
+        def act(page):
+            self.rename(page)
+            first = next(c for c in page.host_changes() if c.key[2] == 'web-01')
+            guards.append(first.guard)
+            old = page.settings.items[0]
+            page.apply_edit(old, Environment('Release', old.color, old.badge, True, old.aliases), update_hosts=True)
+            second = next(c for c in page.host_changes() if c.key[2] == 'web-01')
+            self.assertIs(second.guard, guards[0])
+            self.assertEqual(second.old, 'prod')
+            self.win.manager.store.update_host(host_id, metadata={'environment': 'Staging', 'notes': 'newer'})
+        notifications = self.run_settings(act, Gtk.ResponseType.OK)
+        self.assertEqual(self.win.manager.store.get_host(host_id).metadata,
+                         {'environment': 'Staging', 'notes': 'newer'})
+        self.assertTrue(any('1 stale' in str(n[0]) for n in notifications), notifications)
+
+    def test_cancel_discards_guarded_plan_without_database_writes(self):
+        from gi.repository import Gtk
+        original = self.win.manager.store.get_host(self.host('web-01').id)
+        self.run_settings(self.rename, Gtk.ResponseType.CANCEL)
+        self.assertEqual(self.win.manager.store.get_host(original.id), original)
+
+    def test_publication_failure_reports_commit_and_reopen_without_double_counting(self):
+        from gi.repository import Gtk
+        host_id = self.host('web-01').id
+        with mock.patch.object(self.win.manager, 'refresh', side_effect=RuntimeError('synthetic publication')):
+            notifications = self.run_settings(self.rename, Gtk.ResponseType.OK)
+        self.assertEqual(self.win.manager.store.get_host(host_id).metadata['environment'], 'Live')
+        messages = [str(n[0]) for n in notifications]
+        self.assertTrue(any('committed' in m and 'could not be refreshed' in m for m in messages), messages)
+        self.assertTrue(any('Reopen this inventory' in m for m in messages), messages)
+        self.assertFalse(any('1 failed' in m for m in messages), messages)
+
+    def test_bulk_confirmation_does_not_rebase_original_environment_precondition(self):
+        from ophion.config import HostEntry
+        from ophion.gtkui.controllers import environment_actions
+        from ophion.inventory.openssh import iter_hosts
+        from types import SimpleNamespace
+        for index in range(12):
+            self.assertTrue(self.win.manager.add_host('prod', 'web.conf', HostEntry(
+                f'b1-{index}', {'hostname': f'b1-{index}.invalid'}, metadata={'environment': 'Production'}))[0])
+        hosts = [h for h in iter_hosts(self.win.manager.tree) if h.alias.startswith('b1-')]
+        self.assertEqual(len(hosts), 12)
+        notifications = []
+        owner = SimpleNamespace(win=self.win, notify=lambda *args: notifications.append(args))
+        def confirm(_win, _count, _name):
+            self.win.manager.store.update_host(hosts[0].id, metadata={'environment': 'Staging'})
+            return True
+        with mock.patch.object(environment_actions, '_confirm', confirm):
+            written = environment_actions.write(owner, hosts, 'Development')
+        self.assertEqual(written, 11)
+        self.assertEqual(self.win.manager.store.get_host(hosts[0].id).metadata['environment'], 'Staging')
+        self.assertTrue(any('1 stale' in str(n[0]) for n in notifications), notifications)
+
+    def test_read_only_feedback_and_terminal_identity_survive_rejection(self):
+        from ophion.gtkui.controllers import environment_actions
+        from types import SimpleNamespace
+        host = self.host('web-01')
+        with mock.patch('ophion.gtk_terminal.TerminalTab._spawn'), \
+                mock.patch('ophion.gtk_terminal.TerminalTab._spawn_secondary'):
+            tab = self.win.terminal_tabs.new_terminal(host, autostart=False)
+            terminal = tab._terminal
+            notifications = []
+            owner = SimpleNamespace(win=self.win, notify=lambda *args: notifications.append(args))
+            with mock.patch.object(self.win.creds, 'host_is_read_only', return_value=True):
+                self.assertEqual(environment_actions.write(owner, [host], 'Development', confirm=False), 0)
+            self.assertIs(self.win.terminal_tabs.current_tab(), tab)
+            self.assertIs(tab._terminal, terminal)
+            self.assertEqual(self.win.manager.store.get_host(host.id).metadata['environment'], 'prod')
+            self.assertTrue(any('1 read-only' in str(n[0]) for n in notifications), notifications)
+
+
+@unittest.skipUnless(display_available(), "needs a display")
+class CombinedEnvironmentBulkTests(unittest.TestCase):
+    """B1 completion: real bulk controller/dialog with deterministic persistence hooks."""
+    store = True
+    setUp = EnvironmentsSettingsTests.setUp
+    host = EnvironmentsSettingsTests.host
+
+    def run_bulk(self, *, cancel=False, during_modal=None, after_tags=None):
+        from gi.repository import Gtk
+        from ophion.gtkui.controllers import environment_actions
+        from ophion.gtkui.dialogs.bulk_tag import BulkTagDialog
+        selected = [self.host('web-01'), self.host('web-02')]
+        notifications, results, captures, events = [], [], [], []
+        original_update = environment_actions.persist_tags
+        original_apply = environment_actions.write
+        original_capture = environment_actions.capture_selection
+        def capture(win):
+            result = original_capture(win)
+            captures.append(result)
+            return result
+        def run(dialog):
+            dialog.tags_entry.set_text('b1-combined')
+            dialog.set_environment_check.set_active(True)
+            dialog.environment_combo.set_text('Development')
+            if during_modal:
+                during_modal(selected)
+            return Gtk.ResponseType.CANCEL if cancel else Gtk.ResponseType.OK
+        def update(*args):
+            result = original_update(*args)
+            if after_tags:
+                after_tags(args[2], result)
+            return result
+        def write(*args, **kwargs):
+            result = original_apply(*args, **kwargs)
+            results.append(result)
+            return result
+        with mock.patch.object(self.win.tree, 'selected_hosts', return_value=selected), \
+                mock.patch.object(BulkTagDialog, 'run', run), \
+                mock.patch.object(environment_actions, 'persist_tags', update), \
+                mock.patch.object(environment_actions, 'capture_selection', capture), \
+                mock.patch.object(environment_actions, 'write', write), \
+                mock.patch.object(self.win.hosts, 'notify', side_effect=lambda *a: notifications.append(a)), \
+                mock.patch.object(self.win.hosts, 'log_event', side_effect=lambda *a: events.append(a)):
+            self.win.hosts.bulk_tag_selected()
+        return selected, captures, results, notifications, events
+
+    def test_combined_tags_environment_preserve_original_guards_across_refresh(self):
+        selected, captures, results, notifications, _ = self.run_bulk()
+        self.assertEqual(results, [2])
+        self.assertEqual(notifications, [])
+        self.assertIsNot(captures[0][0], self.host('web-01'))
+        self.assertEqual(captures[0].values[0].guard.expected.value, 'prod')
+        for host in selected:
+            row = self.win.manager.store.get_host(host.id)
+            self.assertEqual(row.metadata['environment'], 'Development')
+            self.assertIn('b1-combined', row.options['tags'])
+        self.assertIn('prod', self.win.manager.store.get_host(selected[0].id).options['tags'])
+
+    def test_cancel_writes_neither_tags_nor_environment(self):
+        before = [self.win.manager.store.get_host(self.host(a).id) for a in ('web-01', 'web-02')]
+        _, _, results, notices, events = self.run_bulk(cancel=True)
+        self.assertEqual(results, [])
+        self.assertEqual(notices, [])
+        self.assertEqual(events, [])
+        self.assertEqual([self.win.manager.store.get_host(h.id) for h in before], before)
+
+    def test_intervening_environment_after_tag_write_is_stale_with_truthful_partial_result(self):
+        target = self.host('web-01').id
+        def intervene(host, result):
+            if host.id == target:
+                self.assertTrue(result[0])
+                row = self.win.manager.store.get_host(target)
+                self.win.manager.store.update_host(target, metadata={**row.metadata, 'environment': 'Staging'})
+        selected, _, results, notices, _ = self.run_bulk(after_tags=intervene)
+        self.assertEqual(results, [1])
+        self.assertTrue(any('1 written, 1 stale' in str(n[0]) for n in notices), notices)
+        row = self.win.manager.store.get_host(target)
+        self.assertEqual(row.metadata['environment'], 'Staging')
+        self.assertIn('b1-combined', row.options['tags'])
+        self.assertEqual(self.win.manager.store.get_host(selected[1].id).metadata['environment'], 'Development')
+
+    def test_intervening_environment_during_modal_is_not_overwritten_by_tag_write(self):
+        target = self.host('web-01').id
+        def intervene(_selected):
+            self.win.manager.store.update_host(target, metadata={'environment': 'Staging', 'notes': 'newer'})
+        _, _, results, notices, _ = self.run_bulk(during_modal=intervene)
+        row = self.win.manager.store.get_host(target)
+        self.assertEqual(row.metadata['environment'], 'Staging')
+        self.assertEqual(row.metadata['notes'], 'newer')
+        self.assertEqual(results, [1])
+        self.assertTrue(any('1 written, 1 stale' in str(n[0]) for n in notices), notices)
+
+    def test_modal_tags_merge_preserves_new_tags_options_and_metadata(self):
+        target = self.host('web-01').id
+        def intervene(_selected):
+            self.win.manager.store.update_host(target, options={'tags': 'concurrent', 'compression': 'yes'},
+                metadata={'environment': 'prod', 'notes': 'newer', 'custom': {'keep': True}})
+        _, _, results, notices, _ = self.run_bulk(during_modal=intervene)
+        row = self.win.manager.store.get_host(target)
+        self.assertEqual(row.options, {'tags': 'concurrent,b1-combined', 'compression': 'yes'})
+        self.assertEqual(row.metadata, {'environment': 'Development', 'notes': 'newer', 'custom': {'keep': True}})
+        self.assertEqual(results, [2])
+        self.assertEqual(notices, [])
+
+    def test_deleted_original_during_modal_never_targets_replacement(self):
+        from ophion.inventory.store import NewHost
+        target = self.host('web-01').id
+        replacement = []
+        def intervene(_selected):
+            row = self.win.manager.store.get_host(target)
+            self.win.manager.store.delete_hosts([target])
+            replacement.append(self.win.manager.store.add_host(NewHost(
+                row.group_id, row.alias, 'replacement.invalid', metadata={'environment': 'Production'})))
+        _, _, results, notices, events = self.run_bulk(during_modal=intervene)
+        self.assertIsNone(self.win.manager.store.get_host(target))
+        row = self.win.manager.store.get_host(replacement[0].id)
+        self.assertEqual(row.metadata, {'environment': 'Production'})
+        self.assertNotIn('b1-combined', row.options.get('tags', ''))
+        self.assertEqual(results, [1])
+        self.assertTrue(any('1 missing' in str(n[0]) for n in notices), notices)
+        self.assertTrue(events)  # existing tag failure reporting/continuation retained
+
+    def test_existing_environment_reopen_block_is_not_bypassed(self):
+        for reason in ('uncertain', 'publication'):
+            with self.subTest(reason=reason):
+                self.win.manager._environment_reopen_required = reason
+                selected, _, results, notices, _ = self.run_bulk()
+                self.assertEqual(results, [0])
+                self.assertEqual(self.win.manager.store.get_host(selected[0].id).metadata['environment'], 'prod')
+                self.assertIn('b1-combined', self.win.manager.store.get_host(selected[0].id).options['tags'])
+                self.assertTrue(any('Reopen this inventory' in str(n[0]) for n in notices), notices)
+        del self.win.manager._environment_reopen_required
+
+    def test_folder_selection_list_and_combined_workflow_are_unchanged(self):
+        sandbox = WindowSandbox(store=False)
+        self.addCleanup(sandbox.close)
+        self.win = sandbox.window
+        selected, captures, results, notices, _ = self.run_bulk()
+        self.assertEqual(list(captures[0]), selected)
+        self.assertTrue(all(a is b for a, b in zip(captures[0], selected)))
+        self.assertEqual(results, [2])
+        self.assertEqual(notices, [])
+        from ophion.config import ConfigManager
+        from ophion.inventory.openssh import iter_hosts
+        reopened = ConfigManager(self.win.manager.base_dir)
+        hosts = {h.alias: h for h in iter_hosts(reopened.tree)}
+        for original in selected:
+            self.assertEqual(hosts[original.alias].metadata['environment'], 'Development')
+            self.assertIn('b1-combined', hosts[original.alias].option('tags'))

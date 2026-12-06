@@ -29,6 +29,22 @@ class Change:
     new: str  # "" removes the environment
 
 
+@dataclass(frozen=True)
+class _GuardedValue(HostValue):
+    guard: object  # opaque immutable provenance; pure workers never dereference it
+
+
+@dataclass(frozen=True)
+class _GuardedChange(Change):
+    guard: object
+
+
+def _change(item: HostValue, new: str) -> Change:
+    if isinstance(item, _GuardedValue):
+        return _GuardedChange(item.key, item.value, new, item.guard)
+    return Change(item.key, item.value, new)
+
+
 def value_of(host: object) -> str:
     metadata = getattr(host, "metadata", None)
     value = metadata.get("environment", "") if isinstance(metadata, dict) else ""
@@ -79,7 +95,7 @@ def resolving_to(values: Sequence[HostValue], registry: EnvironmentRegistry, nam
 def rewrite(values: Sequence[HostValue], registry: EnvironmentRegistry, name: str, new: str) -> List[Change]:
     """Changes that set ``new`` on every host of environment ``name`` (as ``registry`` resolves it)."""
 
-    return [Change(item.key, item.value, new) for item in resolving_to(values, registry, name) if item.value != new]
+    return [_change(item, new) for item in resolving_to(values, registry, name) if item.value != new]
 
 
 def canonical(values: Sequence[HostValue], registry: EnvironmentRegistry) -> List[Change]:
@@ -90,7 +106,7 @@ def canonical(values: Sequence[HostValue], registry: EnvironmentRegistry) -> Lis
     for item in values:
         env = registry.resolve(item.value) if item.value else None
         if env is not None and item.value != env.name:
-            changes.append(Change(item.key, item.value, env.name))
+            changes.append(_change(item, env.name))
     return changes
 
 
@@ -98,7 +114,7 @@ def set_all(values: Sequence[HostValue], new: str, only: Optional[Iterable[HostK
     """Changes that set ``new`` on the given hosts (all when ``only`` is ``None``)."""
 
     keys = None if only is None else set(only)
-    return [Change(item.key, item.value, new) for item in values
+    return [_change(item, new) for item in values
             if (keys is None or item.key in keys) and item.value != new]
 
 

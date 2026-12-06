@@ -14,7 +14,10 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk  # type: ignore  # noqa: E402
 
-from ...environment_hosts import Change, set_all, snapshot  # noqa: E402
+from ...config import HostEntry  # noqa: E402
+from ...environment_hosts import Change, HostValue, set_all, snapshot as snapshot  # noqa: E402
+from ...inventory.backend import has_store  # noqa: E402
+from ...inventory.environment_mutation import Status, add_folder_tags, add_store_tags, capture  # noqa: E402
 from ..dialogs.base import BaseDialog, DialogSize, is_accept  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
@@ -22,6 +25,39 @@ from ..widgets.environment_combo import environment_combo  # noqa: E402
 from ..widgets.forms import FormSection, wrapped_label  # noqa: E402
 
 CONFIRM_ABOVE = 10  # more hosts than this: one more confirmation
+
+
+class _CapturedSelection(list[HostEntry]):
+    def __init__(self, hosts: Sequence[HostEntry], values: Sequence[HostValue]) -> None:
+        super().__init__(hosts)
+        self.values = tuple(values)
+
+
+def capture_selection(win: Any) -> List[HostEntry]:
+    """Retain original preconditions before the bulk modal and tag-induced refresh."""
+    hosts = win.tree.selected_hosts()
+    read_only = getattr(getattr(win, "creds", None), "host_is_read_only", lambda _h: False)
+    return _CapturedSelection(hosts, capture(win.manager, hosts, read_only))
+
+
+def persist_tags(win: Any, hosts: Sequence[HostEntry], host: HostEntry, tags: Sequence[str]) -> Tuple[bool, str]:
+    """Use captured identity and keep tags separate from Environment writes."""
+    if not isinstance(hosts, _CapturedSelection):
+        return False, _("Tags were not updated: the original selection is unavailable.")
+    value = next((v for h, v in zip(hosts, hosts.values) if h is host), None)
+    if value is None:
+        return False, _("Tags were not updated: the original selection is unavailable.")
+    read_only = getattr(getattr(win, "creds", None), "host_is_read_only", lambda _h: False)
+    if not has_store(win.manager):
+        ok, hosts.values = add_folder_tags(win.manager, hosts.values, value, tags, read_only)
+        return ok, "" if ok else _("Tags were not confirmed saved; reload and retry.")
+    result = add_store_tags(win.manager, value, tags, read_only)
+    status = result.outcomes[0].status
+    if result.publication_failed:
+        return False, _("Tags were saved, but the inventory view could not be refreshed. Reopen the inventory.")
+    if status in (Status.WRITTEN, Status.UNCHANGED):
+        return True, ""
+    return False, _("Tags were not confirmed saved ({status}).").format(status=status.value)
 
 
 def folder_hosts(tree: Any, parent: str, child: str = "", subfolders: bool = True) -> List[Any]:
@@ -97,14 +133,18 @@ def write(owner: Any, hosts: Sequence[Any], name: str, *, confirm: bool = True) 
     """Set ``name`` on ``hosts`` (main thread); returns how many were written."""
 
     win = owner.win
-    changes: List[Change] = set_all(snapshot(hosts), name)
+    read_only = getattr(getattr(win, "creds", None), "host_is_read_only", lambda _h: False)
+    values = hosts.values if isinstance(hosts, _CapturedSelection) else capture(win.manager, hosts, read_only)
+    changes: List[Change] = set_all(values, name)
     if not changes:
         return 0
     if confirm and len(changes) > CONFIRM_ABOVE and not _confirm(win, len(changes), name):
         return 0
-    from .environment_writes import apply_changes
+    from .environment_writes import apply_changes, finish_store
 
     result = apply_changes(win, changes)
+    if finish_store(owner, result):
+        return result.written
     win.tree.rebuild(refresh=True)
     if result.skipped_read_only:
         owner.notify(ngettext("{n} read-only host was skipped.", "{n} read-only hosts were skipped.",

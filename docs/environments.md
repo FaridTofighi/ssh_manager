@@ -1,5 +1,27 @@
 # Environments — current product state
 
+## B1 combined-operation checkpoint — 2026-12-07
+
+The owner approved the additional selection-capture call in `HostActions.bulk_tag_selected`. Store guards are now captured before the modal and retained through tag-induced refresh; Folder selection remains the original list. Verified normal combined writes preserve tags and set Environment, Cancel changes neither, post-tag Environment changes reject stale application, replaced UUIDs are not retargeted, and the existing Environment-plan reopen block is not bypassed.
+
+**B1 remains blocked.** A required regression changes Environment and a note *during* the modal, before tag persistence. The unchanged whole-host tag save overwrites those newer fields with cached metadata; Environment then sees its expected old value and writes. The narrow selection-capture correction cannot prevent that earlier overwrite. A separate narrow Store tag read/merge/write correction has been proposed for approval; it is not implemented. Do not advertise complete combined-operation stale protection. The failing test remains intact. The earlier full gate below does not validate the additional code in this checkpoint.
+
+Mapped success/Cancel/post-tag rejection were characterized in all four theme/density combinations using synthetic sessions. Expansion, nonzero scroll, focus, terminal identity/grid/text were preserved; complete multi-selection was not (two selected hosts became one on rebuild), also reproduced with the preserved pre-completion controller. This existing limitation is not accepted or fixed here. B2 Legacy/Coordinated modes remain design proposals, with no markers, locks or root restrictions added. Folder defects and all broader product limitations remain unresolved.
+
+## Current implemented behavior — feature continuation, 2026-12-07
+
+Packages A and Q retain scoped acceptance. Environment plans for the Store retain the original manager, connection, UUID and raw metadata preconditions. Writes read/check/merge inside the existing transaction; rejected stale plans cannot overwrite newer values or replacement hosts. Unrelated current metadata is preserved. Missing, empty, null, whitespace, aliases and unknown strings remain distinct preconditions; malformed values are conservatively rejected. Already-satisfied plans count as zero new writes. Confirmed rollback counts no writes; failed publication after commit produces a separate warning, and uncertain outcomes require reopening before further Environment plans.
+
+Bulk tag additions now merge into authoritative current Store options using the original captured identity. They preserve Environment, notes, other metadata, connection fields and concurrent tag additions. The separate Environment operation keeps its original precondition: tags can succeed while a newer Environment causes stale rejection. Cancel changes neither. Tags and Environment are not one combined transaction.
+
+Folder Environment writes use detached candidates, preventing a failed write from leaking its mutation into a later save. Captured plans conservatively check owner, live-object continuity, raw Environment and observed file revision; ambiguous reload/replacement or external changes require a fresh plan. A batch advances its own revision after successful writes. Bulk tags retain the original Environment preconditions through their own successful refresh. Failed persistence reloads disk state; an error after possible replacement is reported as uncertain, not rollback. Failed reconciliation blocks further Environment plans until reopening.
+
+**Legacy Folder concurrency remains limited:** there is no cross-process coordination or durable host identity. Another process can race the revision check and atomic replacement. No marker, lock, enrollment, root restriction, new schema or persistent identity was introduced. General host editing and other persistence entry points do not acquire these Environment-plan guarantees.
+
+Focused Store/Folder and Settings integration:86 tests passed. The full gate passed:2069 passed,1 documented skip,118 snapshot pairs. Sixteen mapped scenarios passed and12 captures were inspected across both themes/densities; existing multi-selection reduction on rebuild remains documented debt. Original feature steps6–11 remain pending; this page does not advertise export/import/grouping or production safety as complete. Historical Relay comparison remains FAIL with owner disposition. Broader UX, accessibility, locale, performance and release acceptance remain open.
+
+## Historical Phase 0 product description
+
 This guide describes the interrupted implementation at `33867cd` and its pending filtering recovery. It is **not a feature-completion claim**. The [original v3 specification](specifications/environments-v3.md) defines intended behaviour; [development state](development-state.md) records current authorization and validation. Consult the [final reconciliation](phase-0-final-reconciliation-2026-12-03.md) for clause-level evidence.
 
 ## Implemented behaviour

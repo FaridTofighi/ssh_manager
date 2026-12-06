@@ -8,12 +8,15 @@ each host is written with ``update_host``. Read-only and shared hosts are skippe
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, Sequence, Tuple
 
 from ...environment_hosts import Change, HostKey
 from ...inventory.backend import has_store
-from ...inventory.store import InventoryError
+from ...inventory.environment_mutation import MutationResult, Status, apply_folder, apply_store
+from ..i18n import _
+from ..theme.tokens import Level
+from ...inventory.store import InventoryError as InventoryError
 from ...inventory.openssh import iter_hosts
 
 LOGGER = logging.getLogger(__name__)
@@ -25,6 +28,37 @@ class WriteResult:
     skipped_read_only: int = 0
     failed: int = 0
     missing: int = 0
+
+
+@dataclass(frozen=True)
+class _StoreWriteResult(WriteResult):
+    detail: MutationResult = field(default_factory=MutationResult)
+
+
+def finish_store(owner: Any, result: WriteResult) -> bool:
+    """Existing notifications only; Folder callers retain their original feedback."""
+    if not isinstance(result, _StoreWriteResult):
+        return False
+    detail = result.detail
+    owner.win.tree.rebuild(refresh=False)  # core already published, or explicitly reported that it could not
+    counts = {status: detail.count(status) for status in Status}
+    rejected = sum(counts[s] for s in (Status.STALE, Status.IDENTITY, Status.MISSING, Status.READ_ONLY,
+                                      Status.BUSY, Status.FAILED, Status.UNCERTAIN))
+    if rejected:
+        owner.notify(_("Environment changes: {written} written, {stale} stale, {identity} identity conflicts, "
+                       "{missing} missing, {readonly} read-only, {busy} busy, {failed} failed, {uncertain} uncertain.")
+                     .format(written=result.written, stale=counts[Status.STALE], identity=counts[Status.IDENTITY],
+                             missing=result.missing, readonly=result.skipped_read_only, busy=counts[Status.BUSY],
+                             failed=result.failed, uncertain=counts[Status.UNCERTAIN]), Level.WARNING)
+    if counts[Status.SATISFIED] or counts[Status.UNCHANGED]:
+        owner.notify(_("Environment changes: {satisfied} already satisfied, {unchanged} unchanged; no new writes "
+                       "for these hosts.").format(satisfied=counts[Status.SATISFIED], unchanged=counts[Status.UNCHANGED]),
+                     Level.INFO)
+    if detail.publication_failed:
+        owner.notify(_("Environment changes were committed, but the inventory view could not be refreshed."), Level.ERROR)
+    if detail.reopen_required:
+        owner.notify(_("Reopen this inventory before making further Environment changes."), Level.ERROR)
+    return True
 
 
 def _hosts_by_key(manager: Any) -> Dict[HostKey, Any]:
@@ -44,38 +78,10 @@ def apply_changes(win: Any, changes: Sequence[Change]) -> WriteResult:
     """Write ``changes`` (call on the main thread; the caller rebuilds the tree)."""
 
     manager = win.manager
-    hosts = _hosts_by_key(manager)
     read_only = getattr(getattr(win, "creds", None), "host_is_read_only", lambda _h: False)
-    todo: list = []
-    skipped = missing = 0
-    for change in changes:
-        host = hosts.get(change.key)
-        if host is None:
-            missing += 1
-        elif read_only(host):
-            skipped += 1
-        else:
-            todo.append((host, _metadata(host, change.new)))
-    written = failed = 0
-    if has_store(manager):
-        try:
-            with manager.transaction() as store:  # one transaction, one refresh
-                for host, metadata in todo:
-                    host_id = host.id or manager.host_id(*_key(host))
-                    if not host_id:
-                        failed += 1
-                        continue
-                    store.update_host(host_id, metadata=metadata)
-                    written += 1
-        except InventoryError:
-            LOGGER.warning("environments: the hosts could not be updated", exc_info=True)
-            written, failed = 0, len(todo)  # rolled back
-    else:
-        for host, metadata in todo:
-            host.metadata = metadata
-            ok, _message = manager.update_host(host.parent_group, host.child_group, host.alias, host)
-            written, failed = (written + 1, failed) if ok else (written, failed + 1)
-    return WriteResult(written, skipped, failed, missing)
+    detail = (apply_store if has_store(manager) else apply_folder)(manager, changes, read_only)
+    return _StoreWriteResult(detail.count(Status.WRITTEN), detail.count(Status.READ_ONLY),
+                             detail.count(Status.FAILED), detail.count(Status.MISSING), detail)
 
 
 def _key(host: Any) -> Tuple[str, str, str]:
