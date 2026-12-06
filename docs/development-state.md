@@ -1,14 +1,16 @@
 # Ophion development checkpoint
 
-Updated: 2026-12-07. Branch `feature/environments`; current HEAD `5f3d6c217d6b0204cf834ea784acaebed61a1b02`. Historical checkpoint HEADs below are preserved.
+Updated: 2026-12-07. Branch `feature/environments`; current HEAD `843d6cb498031765d6f9cd9f1524355a763b8116`. Historical checkpoint HEADs below are preserved.
 
-**Current outcome: feature-driven continuation authorized. Packages A and Q retain scoped acceptance. Store bulk tags now merge authoritative options by original UUID; Folder Environment candidates are detached with conservative observed-state guards. Validated correction checkpoint: full gate exit0,2069 passed/1 documented skip,118 snapshot pairs;86 focused tests and16 mapped scenarios passed,12 captures inspected. Local commit follows this verification. The broader Folder coordination design is deferred. Next: validate this correction checkpoint, commit locally, then original Environment steps 6–11. Historical Relay remains FAIL with owner disposition; remote CI remains UNVERIFIED.**
+**Current outcome: integrity correction committed as843d6cb, full gate green. Step6 Environment export is validated (2082 passed,1 skipped; full snapshot gate exit0). Steps7–11 follow without further routine approval. Packages A/Q remain scoped accepted; Folder concurrency remains deferred debt; historical Relay remains FAIL with owner disposition; remote CI remains UNVERIFIED.**
 
 ## Authority and authorization
 
 Read [AGENTS](../AGENTS.md), [complete master contract and separate authorization](engineering/master-contract.md), [original Environment v3](specifications/environments-v3.md), [architecture](architecture.md), [UI architecture](ui-architecture.md), and [Relay](ui-design-system.md).
 
-Approved execution: **P (governance) → V0 (rendered product characterization) → A (filter recovery)**. P and V0 precede implementation. A proceeds only if V0 limitations permit meaningful filter/sidebar validation. B/C/D/E/F/Q/G6–G11, commits, pushes and releases are not authorized. If a mandatory gate is blocked out of scope, investigate/report and stop.
+Current authorization: the owner’s development-strategy reset authorizes bounded integrity corrections and original Environment Steps6–11, related tests/docs and validated local commits. Broader Folder coordination is deferred. No pushes, destructive Git operations or implicit product-wide acceptance. The following original authorization is retained as historical context only.
+
+Original approved execution: **P (governance) → V0 (rendered product characterization) → A (filter recovery)**. P and V0 precede implementation. A proceeds only if V0 limitations permit meaningful filter/sidebar validation. B/C/D/E/F/Q/G6–G11, commits, pushes and releases are not authorized. If a mandatory gate is blocked out of scope, investigate/report and stop.
 
 ## Preserved starting state
 
@@ -301,3 +303,13 @@ Full `bash tools/refactor_gate.sh --snapshots` exited0:2069 passed,0 failed,1 in
 Sixteen mapped combined-operation scenarios in all four theme/density combinations passed;12 PNGs individually inspected. Existing multi-selection reduction after rebuild remains debt; all recorded session/widget/grid/text/focus/scroll/expansion invariants passed. Bounded synthetic measurements:500-host Store capture1.41ms/ten writes5.14ms;100-host Folder capture2.57ms/ten writes18.94ms. These are scoped measurements, not performance acceptance.
 
 Correction checkpoint includes the previously pending B1 implementation and regression work, plus this continuation's authoritative tag merge, detached Folder writes/observed-state guards, tests and active instruction/backlog update. Historical B/B0/B1/B2 records remain preserved; their prior outcomes are not rewritten. Exact files, commands, exits and hashes are in the delivery evidence directory. Next authorized action: original Step6; no additional owner permission is needed for routine implementation or validated local commits.
+
+
+## Step6 — Environment export (validated)
+
+Definition export, referenced subsets, unlisted preservation, omission option/report, integrity coverage and actual export dialog/controller are implemented. The legacy `build_export` signature is retained; `build_export_environments` adds explicit definitions through the same builder/decorator, following the compatible-wrapper approach used for filtering. Keyword-only inherited option/report fields preserve old positional dataclass constructors without growing existing classes. No API exception or new size allowance is needed. New checkbox construction lives in a small dialog helper; existing patchable attributes remain.
+
+Correction commit843d6cb has14 explicitly staged files and a verified clean post-commit tree. Export changes are a separate pending checkpoint. Focused export/native UI/persistence tests44 pass; full gate and mapped inspection pending. No import/grouping/safety completion is claimed.
+
+
+Step6 final gate exited0 in700.96s:2082 passed,0 failed,1 documented installer skip;118 live snapshot pairs, security, cross-version, smoke, API/boundary/metrics and exact-version Ruff/mypy pass. All technical input hashes match the gate record. Eight mapped exports (defined/empty, four theme/density combinations) and their screenshots were inspected. First gate failure and corrective evidence are preserved: removed an exporter/helper runtime import cycle by injecting the existing normalizer; shortened only the external synthetic TMPDIR to avoid generated-report-path wrapping in an unchanged MobaXterm snapshot. No reference, mask, threshold or gate policy changed. Optional AppImage/phase-end benchmarks were not run. Next: commit Step6, then Step7 import; technical evidence at `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/`.

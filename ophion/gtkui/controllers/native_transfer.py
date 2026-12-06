@@ -21,7 +21,9 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk  # type: ignore  # noqa: E402
 
-from ...exporters.native import ExportReport, build_export, render_export_report  # noqa: E402
+from ...exporters.native import ExportReport, build_export, normalize_color, render_export_report  # noqa: E402
+from ...exporters.native_environments import attach_environments  # noqa: E402
+from ..widgets.environment_combo import registry_of  # noqa: E402
 from ...native_format import EXTENSION, default_file_name, dump_document, encrypt_document  # noqa: E402
 from ...persistence import write_bytes_private  # noqa: E402
 from ..constants import RowKind  # noqa: E402
@@ -148,6 +150,7 @@ class NativeTransferController(ControllerBase):
         except LookupError as exc:
             self.notify_error(str(exc))
             return
+        document = attach_environments(document, report, options, registry_of(self.win).items, normalize_color)
         plain = dump_document(document)
         self.last_report = report
 

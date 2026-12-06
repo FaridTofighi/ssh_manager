@@ -20,6 +20,7 @@ from ..i18n import _, ngettext  # noqa: E402
 from ..widgets.forms import FormSection  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
+from .native_environment_options import export_checks  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
 
 MIN_PASSPHRASE = 8
@@ -63,16 +64,8 @@ class NativeExportDialog(BaseDialog):
         self.add_body(what)
 
         include = FormSection(_("Include"))
-        self.colors_check = Gtk.CheckButton.new_with_mnemonic(_("_Colours of groups and hosts"))
-        self.notes_check = Gtk.CheckButton.new_with_mnemonic(_("_Notes and tags"))
-        self.credentials_check = Gtk.CheckButton.new_with_mnemonic(
-            _("C_redential references (names and usernames only)"))
-        self.smart_check = Gtk.CheckButton.new_with_mnemonic(_("_Smart groups"))
-        for check, active in ((self.colors_check, True), (self.notes_check, True), (self.credentials_check, True),
-                              (self.smart_check, False)):
-            check.set_active(active)
-            include.add_widget(check)
-        self.smart_check.set_sensitive(has_smart_groups)
+        (self.colors_check, self.notes_check, self.credentials_check,
+         self.smart_check, self.environments_check) = export_checks(parent, include, has_smart_groups)
         self.add_body(include)
 
         protect = FormSection(_("Protection"))
@@ -102,7 +95,7 @@ class NativeExportDialog(BaseDialog):
         self.add_body(self.notice)
         help_text = Gtk.Label(label=_(
             "Never exported: passwords, private keys, certificate pins, macros, the master "
-            "password, application settings, history and window state."))
+            "password, application settings (except selected environment definitions), history and window state."))
         help_text.set_xalign(0.0)
         help_text.set_line_wrap(True)
         help_text.get_style_context().add_class("form-help")
@@ -139,7 +132,7 @@ class NativeExportDialog(BaseDialog):
         scope = "groups" if self.group_radio.get_active() else "hosts" if self.hosts_radio.get_active() else "all"
         options = ExportOptions(colors=self.colors_check.get_active(), notes=self.notes_check.get_active(),
                                 credential_refs=self.credentials_check.get_active(),
-                                smart_groups=self.smart_check.get_active())
+                                smart_groups=self.smart_check.get_active(), environments=self.environments_check.get_active())
         passphrase = self.pass1.get_text() if self.protect_check.get_active() else None
         return scope, options, passphrase
 

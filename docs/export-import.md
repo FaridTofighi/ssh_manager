@@ -220,3 +220,22 @@ What the import does:
 Speed on the development machine: 1 200 hosts — read 0.02 s, plan 0.02 s,
 commit 0.06 s, export 0.02 s; 10 000 hosts — read 0.2 s, plan 0.16 s, commit
 0.5 s, export 0.12 s.
+
+
+## Environment definitions (Environment step6)
+
+Native export includes **Environments (names, colours and protection)** by default. Whole-inventory exports include every defined environment in Settings order; group and selected-host exports include only definitions resolved from the exported hosts' names or aliases, in the same order. Unlisted host Environment text is preserved verbatim and counted in the report. With an empty registry, the checkbox is disabled with an explanatory tooltip and host text remains included.
+
+Uncheck the option to omit both definitions and each exported host's `metadata.environment`; other metadata follows the existing Notes and tags and security rules. This changes the exported copy only. Environment colours are semantic definition data, independent of group/host colour inclusion. Safety confirmation toggles are application preferences and are never exported.
+
+The additive version1 `environments` list follows `credentials`. Each entry contains `name`, `color`, `badge`, `protected`, and `aliases`, for example:
+
+```json
+"environments": [
+  {"name": "Production", "color": "#C62828", "badge": "PROD", "protected": true, "aliases": ["prod", "prd", "live"]}
+]
+```
+
+The integrity hash covers this list; encrypted exports carry it inside the encrypted document. The format identifiers and version remain unchanged. Older readers ignore definitions and retain host Environment text. Application settings remain excluded except for these explicitly selected definitions. Definition import/reconciliation is the next implementation step and is not yet available.
+
+For integrations, `build_export` retains its exact legacy signature and default document bytes. `build_export_environments(..., environments=...)` is the additive Environment-aware entry point; both use the same inventory builder and definition decoration. `ExportOptions.environments` is a keyword-only option, preserving existing positional arguments. No existing persistence golden was regenerated.

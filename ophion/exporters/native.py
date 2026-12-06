@@ -26,6 +26,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+from ..environments import Environment
+from .native_environments import EnvironmentExportOptions, EnvironmentExportReport, attach_environments, report_lines
+from ..i18n import _
 from ..identity import APP_NAME
 from ..native_format import FORMAT, VERSION, integrity_hash
 
@@ -42,7 +45,7 @@ _COMMAND_SECRET = re.compile(
 
 
 @dataclass(frozen=True)
-class ExportOptions:
+class ExportOptions(EnvironmentExportOptions):
     colors: bool = True
     notes: bool = True  # notes and tags
     credential_refs: bool = True  # shared credentials: name and username only
@@ -50,7 +53,7 @@ class ExportOptions:
 
 
 @dataclass
-class ExportReport:
+class ExportReport(EnvironmentExportReport):
     groups: int = 0
     hosts: int = 0
     by_protocol: Dict[str, int] = field(default_factory=dict)
@@ -342,7 +345,22 @@ def build_export(
                          for g in smart_groups] if options.smart_groups else [],
     }
     document["integrity"] = {"sha256": integrity_hash(document)}
-    return document, report
+    return attach_environments(document, report, options, None, normalize_color), report
+
+
+def build_export_environments(
+    store, *, scope: str = "all", group_id: Optional[str] = None,
+    host_ids: Optional[Sequence[str]] = None, options: ExportOptions = ExportOptions(),
+    group_colors: Optional[Mapping[str, str]] = None, host_colors: Optional[Mapping[str, str]] = None,
+    credential_for: Callable[[str], Optional[object]] = lambda _host_id: None,
+    smart_groups: Sequence[Mapping[str, str]] = (), app_version: str = "", now: Optional[float] = None,
+    environments: Optional[Sequence[Environment]] = None,
+) -> Tuple[Dict[str, Any], ExportReport]:
+    """Environment-aware entry point; the legacy builder's exact signature stays available."""
+    document, report = build_export(store, scope=scope, group_id=group_id, host_ids=host_ids, options=options,
+                                    group_colors=group_colors, host_colors=host_colors, credential_for=credential_for,
+                                    smart_groups=smart_groups, app_version=app_version, now=now)
+    return attach_environments(document, report, options, environments, normalize_color), report
 
 
 def render_export_report(report: ExportReport) -> str:
@@ -355,6 +373,7 @@ def render_export_report(report: ExportReport) -> str:
                                             if report.colors_invalid else ""),
               f"Credentials referenced (name and username only): {report.credentials}",
               f"Hosts with a host-specific password (not exported): {report.host_specific}"]
+    lines += report_lines(report)
     if report.removed:
         lines += ["", "Removed (could hold a secret)"] + [f"  {what}: {count}"
                                                          for what, count in sorted(report.removed.items())]
@@ -366,10 +385,10 @@ def render_export_report(report: ExportReport) -> str:
         lines += [f"  {item}" for item in report.identity_files]
     if report.warnings:
         lines += ["", "Warnings"] + [f"  {item}" for item in report.warnings]
-    lines += ["", "Not exported: passwords, private keys, certificate pins, macros, "
-                  "the master password, application settings, history and window state."]
+    lines += ["", _("Not exported: passwords, private keys, certificate pins, macros, "
+                    "the master password, application settings (except selected environment definitions), history and window state.")]
     return "\n".join(lines) + "\n"
 
 
-__all__ = ["ExportOptions", "ExportReport", "build_export", "render_export_report", "normalize_color",
+__all__ = ["build_export_environments", "ExportOptions", "ExportReport", "build_export", "render_export_report", "normalize_color",
            "group_color_key", "host_color_key", "audit_options", "audit_metadata", "REDACTED"]

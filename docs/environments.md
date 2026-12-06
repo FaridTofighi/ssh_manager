@@ -1,5 +1,7 @@
 # Environments — current product state
 
+Current behavior is described in **Current implemented behavior** and the feature-step sections below. Earlier dated checkpoints and the original preliminary findings are preserved as historical evidence; they do not override the current implementation status.
+
 ## B1 combined-operation checkpoint — 2026-12-07
 
 The owner approved the additional selection-capture call in `HostActions.bulk_tag_selected`. Store guards are now captured before the modal and retained through tag-induced refresh; Folder selection remains the original list. Verified normal combined writes preserve tags and set Environment, Cancel changes neither, post-tag Environment changes reject stale application, replaced UUIDs are not retargeted, and the existing Environment-plan reopen block is not bypassed.
@@ -18,7 +20,7 @@ Folder Environment writes use detached candidates, preventing a failed write fro
 
 **Legacy Folder concurrency remains limited:** there is no cross-process coordination or durable host identity. Another process can race the revision check and atomic replacement. No marker, lock, enrollment, root restriction, new schema or persistent identity was introduced. General host editing and other persistence entry points do not acquire these Environment-plan guarantees.
 
-Focused Store/Folder and Settings integration:86 tests passed. The full gate passed:2069 passed,1 documented skip,118 snapshot pairs. Sixteen mapped scenarios passed and12 captures were inspected across both themes/densities; existing multi-selection reduction on rebuild remains documented debt. Original feature steps6–11 remain pending; this page does not advertise export/import/grouping or production safety as complete. Historical Relay comparison remains FAIL with owner disposition. Broader UX, accessibility, locale, performance and release acceptance remain open.
+Focused Store/Folder and Settings integration:86 tests passed. The full gate passed:2069 passed,1 documented skip,118 snapshot pairs. Sixteen mapped scenarios passed and12 captures were inspected across both themes/densities; existing multi-selection reduction on rebuild remains documented debt. Step6 export is implemented and undergoing its full gate; import, grouping, sidebar integration and production safety are not yet complete. Historical Relay comparison remains FAIL with owner disposition. Broader UX, accessibility, locale, performance and release acceptance remain open.
 
 ## Historical Phase 0 product description
 
@@ -32,7 +34,7 @@ The registry resolves names and aliases with trimmed NFC/casefold comparisons. U
 
 Settings has an Environments page with add/edit/remove/reorder, found-in-hosts, match-to-list and safety controls. Host creation/editing and bulk actions use a noneditable dropdown with None, listed definitions and an extra unlisted choice. Manage opens Settings. Folder actions and opt-in canonicalization exist. Leaving a deleted environment unlisted is the default; optional reassignment/rewrite paths exist but have the known defects below.
 
-## Verified subset and known defects
+## Historical preliminary findings (superseded where explicitly verified below)
 
 Earlier focused tests verified default/empty serialization and normal registry cases; GTK tests verified normal settings Apply/Cancel, dropdown ordering/basic unknown preservation, template selection and bulk-result compatibility. These were limited suites, not complete product acceptance. See exact commands/counts in the reconciliation report.
 
@@ -54,3 +56,10 @@ Do not infer operational production safeguards from a checked setting. The prote
 - Complete cross-version, security, performance, visual/interaction, accessibility, packaging and phase-end acceptance.
 
 The UI grouping mockup is currently unavailable. Newly captured screenshots characterize current behaviour and are not automatically approved baselines. This guide must be updated only as implementation and verification actually advance; never turn planned requirements into advertised behaviour prematurely.
+
+
+## Environment export — implemented and verified (Step6)
+
+The native export dialog includes definitions by default: all definitions for a whole inventory, or only referenced definitions for a group/host selection. Aliases resolve through the registry; host text is preserved. Unchecking Environments omits both definitions and host assignments. Reports count definitions, unlisted hosts and omitted assignments. Plain and encrypted version1 exports carry the same data and integrity protection. Safety preferences remain private application settings. An empty registry disables the checked option with a tooltip and preserves unlisted host text. See [export/import](export-import.md#environment-definitions-environment-step6) for the additive schema and compatibility entry point.
+
+Focused export/native UI/golden tests44 pass; dialog/accessibility checks7 pass; eight actual export captures (defined/empty in both themes/densities) inspected. Full Step6 gate exited0:2082 passed,1 documented skip;118 live snapshot comparisons passed. Definition import is still the next step.
