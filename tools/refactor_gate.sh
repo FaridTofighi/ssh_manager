@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The refactor gate (§2.7): run after every commit of the refactor. Exit status 0 = the commit may stay.
 #
-#   tools/refactor_gate.sh [--snapshots] [--phase-end] [--quick]
+#   tools/refactor_gate.sh [--snapshots] [--phase-end] [--quick] [--lint-only]
 #
 #   1 compileall                       6 security invariants (R8)
 #   2 string patch targets resolve      7 cross-version harness (R9)
@@ -9,8 +9,9 @@
 #   4 architecture ratchets, boundaries 9 UI snapshots vs baseline (R11): with --snapshots, or when the
 #   5 full suite on the private X         last commit touches GTK code (ophion/gtkui, gtk_app, gtk_terminal)
 #     server: passed ≥ baseline        10 benchmarks vs baseline (R10): with --phase-end
-#                                      11 ruff + mypy (pyproject.toml): report-only, skipped if not installed
+#                                      11 ruff + mypy (pyproject.toml): mandatory, including tool availability
 #
+# --lint-only runs the same mandatory static checks, for local iteration and CI.
 # --quick skips step 5 (for trying a step locally; a commit needs the full gate).
 set -uo pipefail
 
@@ -20,12 +21,13 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/ophion-gate.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 cd "$ROOT"
 
-SNAPSHOTS=0; PHASE_END=0; QUICK=0
+SNAPSHOTS=0; PHASE_END=0; QUICK=0; LINT_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --snapshots) SNAPSHOTS=1 ;;
     --phase-end) PHASE_END=1; SNAPSHOTS=1 ;;
     --quick) QUICK=1 ;;
+    --lint-only) LINT_ONLY=1 ;;
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done
@@ -45,7 +47,10 @@ gate() {  # gate <number> <name> <command…>
   else
     RESULTS+=("  FAILED  $number  $name ($(( $(date +%s) - began ))s): see below")
     FAILED=1
-    { echo "----- step $number: $name"; tail -40 "$WORK/step$number.log"; } >>"$WORK/failures"
+    {
+      echo "----- step $number: $name"
+      if [ "$number" -eq 11 ]; then cat "$WORK/step$number.log"; else tail -40 "$WORK/step$number.log"; fi
+    } >>"$WORK/failures"
   fi
 }
 skip() { RESULTS+=("  skipped $1  $2"); }
@@ -93,15 +98,54 @@ ratchets() {  # the metrics ratchets and the layer boundaries (tests/test_archit
 }
 
 snapshots() { python3 tools/refactor_snapshots.py check; }
-lint() {  # never --fix (R12); each tool is skipped with a notice when it is not installed
-  local status=0
-  if command -v ruff >/dev/null 2>&1; then ruff check --no-cache ophion ssh_manager tools tests main.py || status=1
-  else echo "ruff is not installed: skipped"; fi
-  if command -v mypy >/dev/null 2>&1; then mypy --no-incremental --cache-dir=/dev/null || status=1
-  else echo "mypy is not installed: skipped"; fi
-  return $status
+static_tool_version() {
+  local tool="$1" expected="$2" actual status
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "$tool is required but not installed; install requirements-dev.lock" >&2
+    return 127
+  fi
+  if actual="$("$tool" --version 2>&1)"; then
+    case "$tool:$actual" in
+      "ruff:ruff $expected"|"mypy:mypy $expected (compiled: yes)"|"mypy:mypy $expected (compiled: no)") return 0 ;;
+      *) echo "expected $tool $expected; got: $actual" >&2; return 2 ;;
+    esac
+  else
+    status=$?
+    printf '%s\n' "$actual" >&2
+    echo "$tool version check failed (exit $status)" >&2
+    return "$status"
+  fi
+}
+
+lint() {  # never --fix (R12); both approved tools must run successfully
+  local status=0 tool_status
+  if static_tool_version ruff 0.14.2; then
+    ruff check --no-cache ophion ssh_manager tools tests main.py || {
+      tool_status=$?
+      echo "ruff failed (exit $tool_status)" >&2
+      status=$tool_status
+    }
+  else
+    status=$?
+  fi
+  if static_tool_version mypy 1.18.2; then
+    mypy --no-incremental --cache-dir=/dev/null || {
+      tool_status=$?
+      echo "mypy failed (exit $tool_status)" >&2
+      if [ "$status" -eq 0 ]; then status=$tool_status; fi
+    }
+  else
+    tool_status=$?
+    if [ "$status" -eq 0 ]; then status=$tool_status; fi
+  fi
+  return "$status"
 }
 benchmarks() { python3 tools/refactor_bench.py check; }
+
+if [ "$LINT_ONLY" -eq 1 ]; then
+  lint
+  exit $?
+fi
 
 gate 1 "compileall" python3 -m compileall -q ophion ssh_manager tools tests
 gate 2 "string patch targets resolve" python3 tools/run_gtk_tests.py -- python3 -m pytest -q -p no:cacheprovider \
@@ -114,14 +158,13 @@ gate 7 "cross-version harness (R9)" tools/refactor_crossversion.sh
 gate 8 "smoke" tools/refactor_smoke.sh
 if [ "$SNAPSHOTS" -eq 1 ]; then gate 9 "UI snapshots (R11)" snapshots; else skip 9 "UI snapshots (no GTK change)"; fi
 if [ "$PHASE_END" -eq 1 ]; then gate 10 "benchmarks (R10)" benchmarks; else skip 10 "benchmarks (not a phase end)"; fi
-report 11 "ruff + mypy" lint
+gate 11 "ruff + mypy" lint
 
 echo "refactor gate — $(git rev-parse --short HEAD) $(git log -1 --format=%s | cut -c1-60)"
 printf '%s\n' "${RESULTS[@]}"
 [ -f "$WORK/suite.txt" ] && grep -E '[0-9]+ passed' "$WORK/suite.txt" | tail -1 | sed 's/^/  suite: /'
 echo "  time: $(( $(date +%s) - START ))s"
 [ -f "$WORK/reports" ] && cat "$WORK/reports"
-grep -h "is not installed: skipped" "$WORK/step11.log" 2>/dev/null | sed 's/^/  notice: /'
 if [ "$FAILED" -ne 0 ]; then
   cat "$WORK/failures"
   echo "refactor gate: FAILED"

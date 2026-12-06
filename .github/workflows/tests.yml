@@ -20,5 +20,29 @@ jobs:
             xvfb dbus openssh-client \
             python3-pytest python3-paramiko python3-cryptography python3-pexpect python3-keyring
       - uses: actions/checkout@v4
+      - name: Install locked static-analysis tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PIP_CONFIG_FILE=/dev/null
+          python3 --version
+          python3 -c 'import sys, gi; print(sys.executable, gi.__file__)'
+          python3 -m venv "$RUNNER_TEMP/ophion-static-quality"
+          "$RUNNER_TEMP/ophion-static-quality/bin/python" -m pip --version
+          "$RUNNER_TEMP/ophion-static-quality/bin/python" -m pip --isolated --disable-pip-version-check install \
+            --index-url https://pypi.org/simple --require-hashes --only-binary=:all: \
+            --timeout 120 --retries 2 -r requirements-dev.lock
+          "$RUNNER_TEMP/ophion-static-quality/bin/python" -m pip check
+          mkdir -p "$RUNNER_TEMP/ophion-static-bin"
+          ln -s "$RUNNER_TEMP/ophion-static-quality/bin/ruff" "$RUNNER_TEMP/ophion-static-bin/ruff"
+          ln -s "$RUNNER_TEMP/ophion-static-quality/bin/mypy" "$RUNNER_TEMP/ophion-static-bin/mypy"
+          echo "$RUNNER_TEMP/ophion-static-bin" >> "$GITHUB_PATH"
+      - name: Mandatory static quality
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v python3 ruff mypy
+          python3 -c 'import sys, gi; print(sys.executable, gi.__file__)'
+          bash tools/refactor_gate.sh --lint-only
       - name: Test suite
         run: python3 tools/run_gtk_tests.py -- python3 -m pytest -q -p no:cacheprovider tests

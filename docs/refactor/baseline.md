@@ -186,3 +186,81 @@ Gate run times on the mutations: 644 s, 518 s and 517 s (steps 9 and 10 skipped:
   Alone it passed 3 of 3 times. This is the third different full-suite flake in Phases 3–4 (with the pane-click
   and favorites-timing tests above), all while the machine ran other heavy programs. Per R13, 4.2 was reverted
   and retried once, unchanged; it is the smallest step there is.
+
+## Package Q — mandatory static checks (2026-12-06, implementation pending acceptance)
+
+The earlier refactor timings and report-only history above remain historical records. Package Q makes the existing Ruff/mypy scope mandatory; it does not expand that scope or replace the full gate with lint.
+
+Authoritative local entry point, from the repository root:
+
+```sh
+bash tools/refactor_gate.sh --lint-only
+```
+
+It executes the same commands as mandatory full-gate stage11:
+
+```sh
+ruff check --no-cache ophion ssh_manager tools tests main.py
+mypy --no-incremental --cache-dir=/dev/null
+```
+
+Both tools must succeed. Missing tools fail with exit127 and a required-tool diagnostic. Analyzer findings, execution errors and terminated analyzers remain failures; the first failing tool's status is retained by `--lint-only`, while the complete gate returns1 if any mandatory stage fails. Both analyzers are attempted, so one failure does not hide the other's diagnostics. Stage11 failure output is preserved in full rather than truncated to40 lines. Existing stages1–10, thresholds, API/architecture ratchets, optional AppImage policy and phase-end benchmark policy are unchanged.
+
+Approved tool versions are Ruff0.14.2 and mypy1.18.2, now exact development-extra declarations in `pyproject.toml`. Runtime dependencies, Ruff E9/F rules, ignores/exclusions, Python3.10 target and the existing eight strict mypy modules are unchanged. These top-level declarations alone are **not a reproducible transitive lock**. Existing pytest/coverage declarations are not newly locked by this work.
+
+**Dependency and CI prerequisite remains blocked:** `requirements-dev.lock` has not been created. Trusted artifact retrieval and temporary-environment installation approval is pending; no hashes have been invented and no package has been installed. The installed metadata identifies typing_extensions, mypy_extensions, pathspec, and conditional tomli for Python<3.11 as mypy dependencies. The conditional dependency must be covered for the supported Python3.10 policy even though this machine runs3.13.5. The current CI uses Ubuntu24.04's distribution Python and has no new version matrix.
+
+Proposed installation, **not currently executable because the verified lock is absent**: create a temporary virtual environment with `python3 -m venv <temporary-directory>`, then use that environment's Python to run `-m pip install --require-hashes --only-binary=:all: -r requirements-dev.lock` once the verified lock exists. Do not install globally or change an existing Python environment. Use only the static-tool executables on PATH so the existing GTK tests keep their system Python/GI dependencies. Exact platform/artifact coverage and actual isolated-install evidence must be established before claiming reproducibility.
+
+The GitHub workflow has deliberately not been wired to a missing/unverified lock. Its private-X test step remains unchanged; mandatory CI static installation/enforcement remains unfinished. Do not push or accept this partial Package Q state as complete. The new real-tool regression tests require working Ruff and mypy, so CI setup must be completed before the changed suite is ready for CI. No remote workflow was run.
+
+`tests/test_refactor_gate.py` adds13 tests with21 exit-code scenarios: both tools succeed; configured violations; either/both missing; execution errors; terminated analyzers; complete-gate propagation/full diagnostics; unchanged unrelated stage failure and ordering/options; actual Ruff F821 and mypy return-value errors on synthetic copies of the existing configured scope. Controlled tool stubs test shell propagation, not analyzer correctness. Real-tool fixtures preserve the invoking interpreter's user package base when a synthetic HOME is active, without restoring a real profile or altering the existing snapshot fixtures. Missing required analyzers are failures, not test skips.
+
+Validation evidence and the failed first full run are retained outside Git at `/home/farid/Documents/ophion-evidence/package-q-20261205/`. Consult [development state](../development-state.md) for the latest complete-gate result and remaining blockers. No static rule, historical visual threshold, source archive or one-time historical Markdown exception has been changed or made permanent.
+
+## Package Q completion — locked static toolchain (2026-12-06)
+
+This section supersedes the dependency/CI blockers in the preceding historical Package Q checkpoint. Owner authorization now permits official PyPI metadata/artifacts and disposable isolated installations. No runtime dependency, analyzer scope, original test, baseline or application code is changed.
+
+### Authoritative checks and installation
+
+Use `bash tools/refactor_gate.sh --lint-only` locally and in CI. It runs exactly `ruff check --no-cache ophion ssh_manager tools tests main.py` and `mypy --no-incremental --cache-dir=/dev/null` with the existing `pyproject.toml` settings. Stage11 of the complete gate is mandatory. Both tools must complete successfully; missing tools return127, unexpected versions return2, execution/version-probe failures retain their status, and terminated subprocesses cannot become success. Both analyzers are attempted and the first failure is retained. Static-stage failure causes enclosing gate exit1 with complete diagnostics. No automatic installation occurs.
+
+The approved versions are Ruff0.14.2 and mypy1.18.2; exact version output is checked before analysis (mypy compiled yes/no are supported). Development extras retain these primary pins. The separate `requirements-dev.lock` covers only the static toolchain, not pytest, coverage, application runtime or a complete development environment.
+
+Create a disposable environment and expose only the analyzer executables, preserving system Python for GTK/GI:
+
+```sh
+static_root=$(mktemp -d /tmp/ophion-static.XXXXXX)
+python3 -m venv "$static_root/venv"
+PIP_CONFIG_FILE=/dev/null "$static_root/venv/bin/python" -m pip --isolated install \
+  --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r requirements-dev.lock
+"$static_root/venv/bin/python" -m pip check
+mkdir "$static_root/bin"
+ln -s "$static_root/venv/bin/ruff" "$static_root/bin/ruff"
+ln -s "$static_root/venv/bin/mypy" "$static_root/bin/mypy"
+PATH="$static_root/bin:$PATH" bash tools/refactor_gate.sh --lint-only
+PATH="$static_root/bin:$PATH" bash tools/refactor_gate.sh --snapshots
+```
+
+Do not activate this venv over the GTK interpreter. Retain its path for subsequent commands; remove only an environment you created after preserving necessary evidence. Installation needs approved network access, or replace the index argument with `--no-index --find-links <verified-wheel-directory>` for offline installation. No package or bootstrap upgrade is implicit.
+
+### Lock provenance and scope
+
+Locked packages: Ruff0.14.2, mypy1.18.2, typing_extensions4.13.2, mypy_extensions1.1.0, pathspec0.12.1, and tomli2.2.1 only when `python_version < "3.11"`. The first three transitives preserve the previously validated installed versions; tomli uses the version already present in the existing AppImage build lock and satisfies mypy's conditional dependency. Optional mypy extras are not enabled.
+
+Scope: ordinary CPython3.10–3.14, Linuxx86_64, compatible manylinux/glibc>=2.17 wheel tags. This is artifact coverage, not an expansion of Ophion's runtime policy or proof of every platform's execution. Windows, macOS, ARM, musl and free-threaded interpreters are outside this lock's tested/artifact scope; do not silently substitute packages or source builds.
+
+Generation procedure: retrieve `https://pypi.org/pypi/<package>/<exact-version>/json` for the six versions; select the one Linuxx86_64 Ruff wheel, compiled mypy wheels for cp310–cp314 and four universal transitive wheels; download only their official `files.pythonhosted.org` URLs with TLS validation; verify size and SHA-256 against the published metadata; inspect each wheel's `METADATA`/`WHEEL` (`Requires-Python`, `Requires-Dist`, markers, name/version and tags); evaluate mypy's base dependency closure per interpreter; emit exact pins, the conditional tomli marker and only the ten verified hashes. Do not infer hashes from filenames or include unverified artifacts. Preserve provenance and repeat this review for any future version update; no new package manager is needed.
+
+Actual installation/execution passed on Python3.13.5 (venv pip25.1.1) and the already cached official Python3.10.22 interpreter (venv pip23.0.1, network disabled). Both used isolated environments with user-site packages disabled. Python3.10 actually installed conditional tomli. Python3.11/3.12/3.14 metadata and offline binary resolution passed; runtime execution remains UNVERIFIED. The existing CI installs Ubuntu24.04's distribution Python (3.12 series); its actual remote patch version and CI execution remain UNVERIFIED. CI logs interpreter/GI provenance rather than substituting a new interpreter policy. Bootstrap tools are recorded, not upgraded or included as analyzer runtime dependencies.
+
+Fresh online and offline installs on3.13 passed `pip check`, exact tool versions and configured analysis. A deliberately invalid hash in a temporary lock copy failed installation with exit1. Original lock unchanged. A separate local execution of the actual applied CI installation fragment downloaded from official PyPI and passed. No global/user installation occurred.
+
+### CI, regression evidence and limits
+
+The existing Ubuntu container, triggers, permissions, system packages, checkout and private-X suite are preserved. The workflow installs the hash-locked wheel toolchain in `$RUNNER_TEMP/ophion-static-quality`, verifies dependencies, adds only two analyzer symlinks through `GITHUB_PATH`, and runs the shared mandatory `--lint-only` entry point before the unchanged test command. There is no `continue-on-error` or permissive fallback. The suite can find the real analyzers without replacing system Python/GI.
+
+`tests/test_refactor_gate.py` now provides17 additive tests with29 exit scenarios. The original13 Q tests remain; four additions cover exact-version mismatch/prefix rejection, version-probe errors, probe termination and supported noncompiled mypy output. Controlled stubs verify shell behavior; actual approved tools separately verify configured F821 and mypy return-value failures. Existing non-Q assertions are unchanged. The synthetic-HOME fixture preserves `site.getuserbase()` for the earlier user-installed case, but fresh-environment tests with `PYTHONNOUSERSITE=1` demonstrate no dependency on that fallback or developer-installed analyzers. No original GTK isolation fixture changed. This records the meaningful Q test edits and rationale without altering unrelated test contracts.
+
+Evidence: `/home/farid/Documents/ophion-evidence/package-q-20261205/completion-20261206/`. Retained metadata, wheels, extraction/generation scripts, hashes, exact commands, exits, wheel compatibility, installation reports, negative cases, CI fragments and interpreter paths make the procedure reproducible. The first timed-out wheel download is retained; a bounded retry verified the unfinished downloads. The earlier synthetic-HOME full-suite failure and corrected partial gate remain historical evidence in the parent directory. Current final-gate results and limitations are recorded in development state and the completion report. Local YAML/structure and shell-fragment checks do not constitute remote CI execution; actionlint is unavailable. Historical Relay remains FAIL with owner disposition; no visual reference or policy changed.
