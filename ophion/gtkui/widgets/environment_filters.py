@@ -1,0 +1,147 @@
+"""Sidebar Environment controls: linked mode buttons and a non-wrapping chip row."""
+from __future__ import annotations
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+from ..constants import Icons  # noqa: E402
+from ..i18n import _, ngettext  # noqa: E402
+from ..theme import density as density_tokens  # noqa: E402
+from ..theme.loader import get_theme_manager  # noqa: E402
+from ..theme.tokens import Layout, Size, Space, environment_style  # noqa: E402
+from .icon_button import IconButton, set_accessible_name  # noqa: E402
+
+
+class EnvironmentFilters(Gtk.Box):
+    def __init__(self) -> None:
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
+        self.on_mode = lambda _mode: None
+        self.on_filter = lambda _name, _multiple: None
+        self._updating = False
+        self._tree_scroller = None
+        # Widget-owned geometry only; colours, text and focus remain Relay styles.
+        self._padding = Gtk.CssProvider()
+        self.set_no_show_all(True)
+        self.mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.mode_row.get_style_context().add_class("linked")
+        self.mode_buttons = {}
+        for mode, label in (("folders", _("Folders")), ("environment", _("Environment"))):
+            button = Gtk.ToggleButton(label=label)
+            button.get_style_context().add_provider(self._padding, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+            set_accessible_name(button, _("Group by {mode}").format(mode=label))
+            button.connect("clicked", lambda _button, value=mode: self.on_mode(value) if not self._updating else None)
+            self.mode_buttons[mode] = button
+            self.mode_row.pack_start(button, True, True, 0)
+        self.pack_start(self.mode_row, False, False, 0)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.XS)
+        self.scroller = Gtk.ScrolledWindow()
+        self.scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.scroller.set_propagate_natural_width(False)
+        self.scroller.set_min_content_width(0)
+        self.chips = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.XS)
+        self.scroller.add(self.chips)
+        self.chips.set_focus_hadjustment(self.scroller.get_hadjustment())
+        self.scroller.connect("size-allocate", self._focus_visible)
+        row.pack_start(self.scroller, True, True, 0)
+        self.reset = IconButton(Icons.CLEAR, _("Clear environment filters"))
+        self.reset.get_style_context().add_provider(self._padding, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        self.reset.set_no_show_all(True)
+        self.reset.connect("clicked", lambda *_: self.on_filter(None, False))
+        row.pack_end(self.reset, False, False, 0)
+        self.pack_start(row, False, False, 0)
+        self.buttons = {}
+        self.apply_density()
+
+    def apply_density(self, tree_scroller=None) -> None:
+        self.set_margin_start(Layout.Sidebar.SIDE)
+        self.set_margin_end(Layout.Sidebar.SIDE)
+        self.set_margin_top(0)
+        compact = density_tokens.active().compact
+        self.set_spacing(0 if compact else Space.XS)
+        # BUTTON_MIN is also the existing smallest target token. CSS min-height
+        # excludes borders, so subtract those two pixels only in Compact.
+        inner = Size.BUTTON_MIN - (2 if compact else 0)
+        self._padding.load_from_data(
+            f"button {{ padding-top: 0; padding-bottom: 0; min-height: {inner}px; }}".encode()
+        )
+        if tree_scroller is not None:
+            self._tree_scroller = tree_scroller
+        self._tree_spacing()
+        if hasattr(self, "buttons"):
+            self._fit_chips()
+
+    def update(self, definitions, counts, selected, mode) -> None:
+        self._updating = True
+        try:
+            self._update(definitions, counts, selected, mode)
+        finally:
+            self._updating = False
+
+    def _update(self, definitions, counts, selected, mode) -> None:
+        visible = bool(definitions)
+        self.set_visible(visible)
+        self._tree_spacing()
+        if not visible:
+            return
+        for key, button in self.mode_buttons.items():
+            button.set_active(key == mode)
+        entries = [(None, _("All"), sum(counts.values()), "")]
+        entries += [(env.name, env.name, counts.get(env.name, 0), color) for env, color in definitions
+                    if counts.get(env.name, 0) or env.name in selected]
+        if counts.get("", 0) or "" in selected:
+            entries.append(("", _("No environment"), counts.get("", 0), ""))
+        wanted = {name for name, _label, _count, _color in entries}
+        for key in list(self.buttons):
+            if key not in wanted:
+                self.buttons.pop(key).destroy()
+        dark = get_theme_manager().is_dark
+        for index, (name, label, count, color) in enumerate(entries):
+            button = self.buttons.get(name)
+            if button is None:
+                button = Gtk.ToggleButton()
+                button.get_style_context().add_provider(self._padding, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+                text = Gtk.Label()
+                text.set_ellipsize(Pango.EllipsizeMode.END)
+                text.set_max_width_chars(24)
+                button.add(text)
+                button.connect("clicked", self._clicked, name)
+                self.buttons[name] = button
+                self.chips.pack_start(button, False, False, 0)
+            dot = ('<span foreground="{}">●</span> '.format(environment_style(color, dark).dot) if color else "")
+            button.get_child().set_markup(dot + GLib.markup_escape_text(f"{label} {count}"))
+            accessible = ngettext("{name}, {n} host, filter", "{name}, {n} hosts, filter", count).format(name=label, n=count)
+            set_accessible_name(button, accessible)
+            button.set_tooltip_text(accessible)
+            button.set_active(not selected if name is None else name in selected)
+            self.chips.reorder_child(button, index)
+        for child in self.get_children():
+            child.show_all()
+        self._fit_chips()
+        self.set_visible(True)  # no-show-all prevents an unrelated parent show from revealing an empty registry
+        self.reset.set_visible(bool(selected))
+
+    def _tree_spacing(self) -> None:
+        if self._tree_scroller is not None:
+            # The controls replace the old search-to-tree spacer; hidden controls
+            # restore it exactly. Avoid padding both sides of this inserted band.
+            self._tree_scroller.set_margin_top(0 if self.get_visible() else Layout.Sidebar.TREE_TOP_GAP)
+
+    def _fit_chips(self) -> None:
+        buttons = list(self.buttons.values())
+        width = sum(button.get_preferred_width()[1] for button in buttons)
+        self.chips.set_size_request(width + Space.XS * max(0, len(buttons) - 1), -1)
+
+    def _focus_visible(self, _scroller, _allocation) -> None:
+        button = self.chips.get_focus_child()
+        if button is not None and button.has_focus():
+            allocation = button.get_allocation()
+            self.scroller.get_hadjustment().clamp_page(allocation.x, allocation.x + allocation.width)
+
+    def _clicked(self, _button, name) -> None:
+        if self._updating:
+            return
+        present, modifiers = Gtk.get_current_event_state()
+        multiple = present and bool(modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK))
+        self.on_filter(name, multiple)

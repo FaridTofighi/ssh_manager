@@ -20,6 +20,7 @@ from ..favorites import clean_keys
 from ..tab_labels import TabLabelMode
 from ..theme.density import COMFORTABLE, DEFAULT_DENSITY, Density
 from ..theme.accent import normalize_accent, normalize_color
+from .env_filters import EnvironmentUiFields, read_environment_ui, write_environment_ui
 
 
 def _color(value: object) -> str:
@@ -144,7 +145,7 @@ def _favorites(value: object) -> Dict[str, List[str]]:
 
 
 @dataclass
-class UiState:
+class UiState(EnvironmentUiFields):
     """Typed view of the persisted UI state."""
 
     window_size: Optional[Tuple[int, int]] = None
@@ -200,6 +201,7 @@ class UiState:
         sidebar_visible = _bool(data.get("sidebar_visible"), True)
         prefer_dark = data.get("prefer_dark")
         return cls(
+            **read_environment_ui(data),
             window_size=window_size,
             is_maximized=data.get("is_maximized") is True,
             sidebar_width=max(0, _int(data.get("sidebar_width"), DEFAULT_SIDEBAR_WIDTH)),
@@ -263,4 +265,5 @@ class UiState:
             written = {scope: dict(colors) for scope, colors in maps.items() if colors}
             if written:
                 state[key] = written
+        write_environment_ui(self, state)
         return state

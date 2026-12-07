@@ -578,7 +578,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         sidebar.set_filter_active(self.tree.filter_query)
         sidebar.set_smart_groups([group.name for group in self.tree.smart_groups])
         self.favorites.attach(sidebar.favorites)
-        return sidebar
+        return self.environments.attach_sidebar(sidebar)
 
     def _build_tree_view(self) -> SessionTreeView:
         tree_view = SessionTreeView(self.tree_store)

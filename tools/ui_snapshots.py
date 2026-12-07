@@ -32,6 +32,20 @@ os.environ["XDG_DATA_HOME"] = str(_SANDBOX / "data")
 for _sub in ("home", "config", "data"):
     (_SANDBOX / _sub).mkdir(parents=True, exist_ok=True)
 
+
+class SnapshotPath(type(Path())):
+    """Stable synthetic display path; filesystem operations still use the private sandbox."""
+
+    def __str__(self) -> str:
+        physical = super().__str__()
+        root = str(_SANDBOX)
+        if physical == root or physical.startswith(root + os.sep):
+            return "/home/alice/Ophion/snapshot-fixtures" + physical[len(root):]
+        return physical
+
+    def __fspath__(self) -> str:
+        return super().__str__()
+
 import gi  # noqa: E402
 
 gi.require_version("Gtk", "3.0")
@@ -251,6 +265,36 @@ def _pump(iterations: int = 400) -> None:
         if not Gtk.events_pending():
             break
         Gtk.main_iteration_do(False)
+
+
+def _wait_snapshot_ready(ready: Callable[[], bool], description: str, timeout_ms: int = 2000) -> None:
+    """Dispatch delayed widget work until an actual fixture condition holds, or fail boundedly."""
+
+    if ready():
+        return
+    loop = GLib.MainLoop()
+    expired = False
+
+    def check() -> bool:
+        if ready():
+            loop.quit()
+        return GLib.SOURCE_CONTINUE
+
+    def timeout() -> bool:
+        nonlocal expired
+        expired = True
+        loop.quit()
+        return GLib.SOURCE_CONTINUE
+
+    poll = GLib.timeout_add(5, check)
+    deadline = GLib.timeout_add(timeout_ms, timeout)
+    try:
+        loop.run()
+    finally:
+        GLib.source_remove(poll)
+        GLib.source_remove(deadline)
+    if expired:
+        raise RuntimeError(f"Snapshot readiness timed out: {description}")
 
 
 # ------------------------------------------------------------------- capture
@@ -1221,7 +1265,7 @@ def run(out_dir: Path) -> None:
             window.host_page.latency.enabled = False
             store = window._credential_store
             ops = next((c for c in store.list() if c.username == "ops"), None) or store.add("Ops account", "ops", "pw")
-            dialog = MobaXtermImportDialog(window, window.manager, store, report_dir=_SANDBOX / "imports",
+            dialog = MobaXtermImportDialog(window, window.manager, store, report_dir=_SANDBOX / "imports" / theme,
                                            choose_file=lambda _parent: str(export))
             scale = density.active().dialog_scale
             size = (int(round(820 * scale)), int(round(660 * scale)))
@@ -1241,11 +1285,24 @@ def run(out_dir: Path) -> None:
             dialog.set_row_credential("alice", ops.id)
             dialog.default_combo.set_active_id("__none__")
             shot("3-credentials")
-            dialog.response(RESPONSE_NEXT)
-            shot("4-review")
-            dialog.start_import()
-            dialog.wait()
-            shot("5-result")
+            # Scope the report clock to this real review/commit/save workflow. Do not edit rendered text.
+            import time
+            from types import SimpleNamespace
+            from unittest.mock import patch
+            from ophion.importers import mobaxterm
+
+            clock = SimpleNamespace(strftime=lambda fmt: time.strftime(fmt, time.gmtime(1_700_000_000)))
+
+            def save_fixture_report(text, directory):
+                return SnapshotPath(mobaxterm.save_report(text, directory))
+
+            with patch.object(mobaxterm, "time", clock), \
+                    patch("ophion.gtkui.dialogs.mobaxterm_import.save_report", side_effect=save_fixture_report):
+                dialog.response(RESPONSE_NEXT)
+                shot("4-review")
+                dialog.start_import()
+                dialog.wait()
+                shot("5-result")
             dialog.destroy()
             window.destroy()
 
@@ -1258,7 +1315,7 @@ def run(out_dir: Path) -> None:
     density_base = _SANDBOX / "conf"
     _write_inventory(density_base, populated=True, inventory=DENSITY_INVENTORY)
 
-    def _density_scene(window, session: bool) -> None:
+    def _density_scene(window, session: bool, settle_output: bool = False) -> None:
         import time
 
         window._header.set_user_initials("F")
@@ -1275,11 +1332,27 @@ def run(out_dir: Path) -> None:
             # the tabs read "apzkrfpspst0103.fns" and "apzkrfpspst0103.fns (2)".
             for _number in range(2):
                 tab = window.terminal_tabs.new_terminal(host, autostart=False)
-                tab._terminal.feed(DENSITY_PROMPT.encode("utf-8"))
+                if not settle_output:
+                    tab._terminal.feed(DENSITY_PROMPT.encode("utf-8"))
                 tab._set_status("Connected", True)
                 tab._apply_stats_result({"cpu": 0.0, "mem_used": 1600.0, "mem_total": 3800.0,
                                          "disk_used": 10.4, "disk_total": 15.2})
             window.terminal_tabs.focus_tab(window.terminal_tabs.tabs()[0])
+            if settle_output:
+                from gi.repository import Vte
+
+                notebook = window.terminal_tabs
+                tabs = notebook.tabs()
+                # Establish the current tab BEFORE feeding asynchronous output. The inactive tab's
+                # real contents-changed handler must publish its unread marker before capture/layout.
+                for tab in tabs:
+                    tab._terminal.feed(DENSITY_PROMPT.encode("utf-8"))
+                _wait_snapshot_ready(
+                    lambda: all("ftofighi@apzkrfpspst0103:~$" in
+                                (tab._terminal.get_text_range_format(Vte.Format.TEXT, 0, 0, 10000, -1)[0] or "")
+                                for tab in tabs) and notebook._tab_labels[tabs[1]].activity.get_visible(),
+                    "both density-session prompts and inactive-tab output activity",
+                )
         page.refresh()
         _pump()
 
@@ -1290,7 +1363,7 @@ def run(out_dir: Path) -> None:
             def _compact_scene(dark=dark, theme=theme, kind=kind, session=session) -> None:
                 name = f"compact-{kind}-{theme}"
                 window = _make_window(app, density_base, dark, snapshot_density("compact"))
-                _density_scene(window, session)
+                _density_scene(window, session, settle_output=name == "compact-session-light")
                 capture_window(window, out_dir / f"{name}.png", *DENSITY_SIZE,
                                on_rendered=report_budget(window, out_dir, name))
                 window.destroy()
@@ -1426,7 +1499,17 @@ def run(out_dir: Path) -> None:
 
     @scenario("popovers-dark")
     def _popovers_dark() -> None:
-        window = _make_window(app, base, True)
+        from dataclasses import replace
+        from unittest.mock import patch
+        from ophion.gtkui.controllers.notifications import ToastController
+        from ophion.gtkui.workspaces import workspace_list
+
+        with patch.object(gtk_app, "ToastController", side_effect=lambda: ToastController(clock=lambda: 1_700_000_000)):
+            window = _make_window(app, base, True)
+        shared = window.inventory.shared_manager
+        workspaces = workspace_list(window.manager.base_dir, window._ui.recent_inventories,
+                                    shared.base_dir if shared is not None else None)
+        window._header.set_workspaces([replace(w, path=SnapshotPath(w.path)) for w in workspaces])
         window._notify("Host key changed for web-02.", Level.WARNING)
         capture_popovers(window, out_dir / "popovers-dark.png")
         window.destroy()
@@ -1518,7 +1601,7 @@ def run(out_dir: Path) -> None:
 
     def config_dialog(window) -> Gtk.Dialog:
         path = base / "production" / "web.conf"
-        return ConfigViewerDialog(window, path)
+        return ConfigViewerDialog(window, SnapshotPath(path))
 
     _dialog_scenario("dialog-host", host_dialog, (900, 650))
 
@@ -1721,7 +1804,8 @@ def run(out_dir: Path) -> None:
     def _file_browser_scene(window) -> None:
         """An SFTP host's file-browser tab (in-memory backend, synthetic names and sizes)."""
 
-        import tempfile
+        from dataclasses import replace
+        from unittest.mock import patch
 
         from ophion.config import HostEntry
         from ophion.gtkui.file_browser.tab import FileBrowserTab
@@ -1732,14 +1816,29 @@ def run(out_dir: Path) -> None:
             ("backup-2024-03-01.tar.gz", 48_200_000), ("deploy.sh", 2_048), ("README.md", 6_100),
             ("reports/q1-summary.pdf", 410_000), ("نتایج.csv", 12_500), ("config.yaml", 980))}
         backend = FakeBackend(files, ["/srv/data/logs", "/srv/data/releases"], home="/srv/data")
-        local = Path(tempfile.mkdtemp(prefix="sshm-snap-"))
-        for name, size in (("notes.txt", 1_200), ("photo.jpg", 2_400_000), ("site.tar.gz", 9_800_000)):
-            (local / name).write_bytes(b"0" * size)
-        (local / "Documents").mkdir()
+        # Both panes use synthetic backends: fixed paths and mtimes, no real user's files.
+        # FakeBackend already supplies the remote fixture's fixed 1700000000 timestamp.
+        local = "/home/alice/Snapshots"
+        class LocalFixture(FakeBackend):
+            def _entry(self, path):
+                entry = super()._entry(path)
+                # Preserve the original synthetic local rows' permissions, independent of umask.
+                return replace(entry, mode=0o775 if entry.is_dir else 0o664)
+
+        local_backend = LocalFixture(
+            {f"{local}/{name}": b"0" * size for name, size in
+             (("notes.txt", 1_200), ("photo.jpg", 2_400_000), ("site.tar.gz", 9_800_000))},
+            [f"{local}/Documents"], home=local)
+        local_backend.protocol = "local"
         host = HostEntry("files-01", {"hostname": "10.0.0.20", "user": "alice"}, protocol="sftp",
                          parent_group="staging", child_group="")
-        tab = FileBrowserTab(host, lambda *a: None, backend_factory=lambda h, u, p: backend,
-                             state=BrowserState(local / ".state.json"), local_home=str(local))
+        from ophion.transfer.protolog import ConnectionLog
+
+        with patch("ophion.gtkui.file_browser.tab.LocalBackend", return_value=local_backend), \
+                patch("ophion.gtkui.file_browser.tab.ConnectionLog",
+                      side_effect=lambda *a, **kw: ConnectionLog(*a, **kw, clock=lambda: 1_700_000_000.0)):
+            tab = FileBrowserTab(host, lambda *a: None, backend_factory=lambda h, u, p: backend,
+                                 state=BrowserState(_SANDBOX / "browser-state.json"), local_home=local)
         window.terminal_tabs.add_page(tab)
         for _ in range(60):
             _pump(20)
@@ -1831,6 +1930,11 @@ def run(out_dir: Path) -> None:
             tab._set_status(ConnectionStatus.FAILED, "The account is locked out. Ask an administrator to unlock it; "
                             "trying again now keeps it locked.", banner=True, error=True)
         elif state == "reconnecting":
+            # Pause the actual spinner's CSS animation at its initial phase BEFORE start().
+            # Fixture-local provider: reconnect state/visibility and production animation stay intact.
+            phase = Gtk.CssProvider()
+            phase.load_from_data(b"spinner { animation-play-state: paused; }")
+            tab.reconnect_spinner.get_style_context().add_provider(phase, Gtk.STYLE_PROVIDER_PRIORITY_USER)
             tab._reconnecting = True
             tab._set_status(ConnectionStatus.CONNECTING, "Connection lost: The connection to the server failed. "
                             "Reconnecting… (attempt 2 of 5)")

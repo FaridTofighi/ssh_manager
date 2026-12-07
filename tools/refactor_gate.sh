@@ -22,9 +22,11 @@ trap 'rm -rf "$WORK"' EXIT
 cd "$ROOT"
 
 SNAPSHOTS=0; PHASE_END=0; QUICK=0; LINT_ONLY=0
+SNAPSHOT_REFERENCE="pre-refactor"
 for arg in "$@"; do
   case "$arg" in
     --snapshots) SNAPSHOTS=1 ;;
+    --snapshot-reference=*) SNAPSHOT_REFERENCE="${arg#*=}"; SNAPSHOTS=1 ;;
     --phase-end) PHASE_END=1; SNAPSHOTS=1 ;;
     --quick) QUICK=1 ;;
     --lint-only) LINT_ONLY=1 ;;
@@ -97,7 +99,7 @@ ratchets() {  # the metrics ratchets and the layer boundaries (tests/test_archit
     python3 -m pytest -q -p no:cacheprovider tests/test_architecture_boundaries.py
 }
 
-snapshots() { python3 tools/refactor_snapshots.py check; }
+snapshots() { python3 tools/refactor_snapshots.py check --tag "$SNAPSHOT_REFERENCE"; }
 static_tool_version() {
   local tool="$1" expected="$2" actual status
   if ! command -v "$tool" >/dev/null 2>&1; then

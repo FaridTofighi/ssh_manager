@@ -23,3 +23,21 @@ def selection_data(view, tree_iter, data):
     if key[0] != RowKind.HOST.value and key != inventory_key(key):
         data["view_parent"] = key[1]
     return data
+
+
+def renderer_environment(view, cell, path):
+    from ..theme.loader import get_theme_manager
+    from ..theme.tokens import environment_style
+
+    row = view.environment_row(path)
+    cell.environment_badge = row.env_badge if row is not None and not row.env_scope else ""
+    cell.environment_style = None
+    if row is None or not row.env_color:
+        return
+    key = (row.env_color, get_theme_manager().is_dark)
+    styles = view._environment_styles
+    if key not in styles:
+        styles[key] = environment_style(*key)
+    cell.environment_style = styles[key]
+    if row.kind is RowKind.ENVIRONMENT:
+        cell.set_property("color", styles[key].dot)

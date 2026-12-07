@@ -264,3 +264,73 @@ The existing Ubuntu container, triggers, permissions, system packages, checkout 
 `tests/test_refactor_gate.py` now provides17 additive tests with29 exit scenarios. The original13 Q tests remain; four additions cover exact-version mismatch/prefix rejection, version-probe errors, probe termination and supported noncompiled mypy output. Controlled stubs verify shell behavior; actual approved tools separately verify configured F821 and mypy return-value failures. Existing non-Q assertions are unchanged. The synthetic-HOME fixture preserves `site.getuserbase()` for the earlier user-installed case, but fresh-environment tests with `PYTHONNOUSERSITE=1` demonstrate no dependency on that fallback or developer-installed analyzers. No original GTK isolation fixture changed. This records the meaningful Q test edits and rationale without altering unrelated test contracts.
 
 Evidence: `/home/farid/Documents/ophion-evidence/package-q-20261205/completion-20261206/`. Retained metadata, wheels, extraction/generation scripts, hashes, exact commands, exits, wheel compatibility, installation reports, negative cases, CI fragments and interpreter paths make the procedure reproducible. The first timed-out wheel download is retained; a bounded retry verified the unfinished downloads. The earlier synthetic-HOME full-suite failure and corrected partial gate remain historical evidence in the parent directory. Current final-gate results and limitations are recorded in development state and the completion report. Local YAML/structure and shell-fragment checks do not constitute remote CI execution; actionlint is unavailable. Historical Relay remains FAIL with owner disposition; no visual reference or policy changed.
+
+## Explicit feature snapshot references — Step9 preparation (2026-12-07)
+
+The owner approved the corrected Step9 layout and exact no-Favorites/tree-crop geometry, **not** a new
+reference set. Historical Relay and `pre-refactor` references remain unchanged. The default command remains
+`bash tools/refactor_gate.sh --snapshots`; historical failures are still reported.
+
+The optional `--snapshot-reference=<full-40-character-commit>` gate argument delegates to
+`tools/refactor_snapshots.py check --tag <commit>`. It does not approve that commit. Before export/render,
+`tools/snapshot_reference.py` requires an owner approval recorded in the current committed HEAD at
+`tests/refactor/snapshot-references.json` (version1; `references[commit]` must contain
+`decision: "owner-approved"`, nonempty `provenance`, and `manifest_sha256`). The corresponding committed
+`tests/refactor/snapshot-manifests/<commit>.json` must match that SHA-256 and contain version1,
+`source_commit`, and `images`: exactly the existing118 PNG names, each with SHA-256, width and height.
+No approval record or approved manifest has been added during preparation.
+
+Branches, abbreviated hashes, unknown commits, absent/unapproved records, malformed or mismatched manifests,
+incomplete/extra scenes, failed export/render, or regenerated reference bytes/dimensions differing from the
+approved manifest fail closed. Working-tree approval files are not trusted. Git-recorded owner provenance
+is an engineering governance boundary, not cryptographic authentication of the owner. The existing pixel
+comparison,1% tolerance and exact dimensions are unchanged; the current render is never used as a fallback
+reference. Package Q static checks are unchanged.
+
+Strict image integrity also requires reproducible reference generation. The ten targeted file-browser/log
+and reconnect scenes now have fixed synthetic paths/mtimes/log clocks and a fixture-local paused initial
+phase of the **active, visible** Gtk.Spinner. Production animation is unchanged. Repeated capture tests
+assert backend rows/sizes/permissions, log content/times, spinner state and byte equality. Six other scenes
+still display variable fixture paths or clock text (Config Viewer, four MobaXterm review/result scenes,
+and dark popovers). They remain below the old pixel tolerance but cannot satisfy strict image hashes;
+further bounded fixture authorization is required before approving a feature manifest.
+
+Bootstrap proposal, not executed: after final fixture/candidate review and explicit Git authorization,
+create a provisional engineering source commit F from the hash-verified candidate. Record all pre-commit
+checks and the known historical comparison outcome; do not call Step9 accepted. Export F and verify the
+complete candidate manifest under the documented capture environment. With explicit owner approval, create
+a separate approval-only commit containing F's approval record and manifest. Run the complete mandatory
+gate with `--snapshots --snapshot-reference=F`; separately retain the default historical comparison.
+On failure retain both commits/evidence, stop acceptance, and use ordinary reviewed corrective commits;
+never amend/reset or silently replace references. Any changed reference source/image needs new approval.
+
+
+### Six-fixture follow-up and strict integrity stop — 2026-12-07
+
+The previously reported six path/clock residuals are corrected in tooling only. Three independent captures
+and both full sets match those six exactly; the earlier ten remain byte-identical. Full-set reproducibility
+is still BLOCKED:117/118 match, but `compact-session-light.png` differs in its inactive-tab header. The1%
+comparator passes this small difference; strict image integrity correctly fails. Neither policy is changed.
+No extra-scene fix or candidate approval occurred. Exact evidence is in development state and the external
+`step9-final-candidate` report. Original and superseded comparisons remain preserved.
+
+After a separately approved deterministic-source bootstrap, future work explicitly supplies the current
+approved full40-character F through the existing `--snapshot-reference=<F>` option. Record that identity in
+development state and resolve it against the committed approval record; do not introduce a mutable `latest`
+alias or change the historical default. Ordinary source changes compare against the same approved F and do
+not themselves require reference reapproval. Intentional reference/source-image evolution does. No F/A Git
+operation or reference approval is authorized at this checkpoint.
+
+
+### Session fixture readiness and final candidate — 2026-12-07
+
+Controlled VTE output-before/after-focus ordering reproduced the two prior session PNGs exactly. Only
+`compact-session-light` now selects its active tab before feeding the same prompts and waits boundedly for
+both contents plus real inactive activity before capture. No application, comparator or reference policy
+change. Five independent session captures and two complete118-image renders are byte-identical; strict
+manifest passes. All images match the previous first candidate, so its73 historical failures remain.
+
+Candidate is UNAPPROVED and ready for owner review. Source F, approval A, complete explicit-reference gate
+and final Step9 acceptance remain future authorized steps. No current working-tree approval record exists.
+Historical default/Relay disposition,1% threshold, dimensions and masks remain unchanged. The preceding
+blocked records and failed probes are retained; this checkpoint supersedes only the identified fixture blocker.

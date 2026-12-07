@@ -15,6 +15,7 @@ from gi.repository import Gdk, Gtk  # type: ignore  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..i18n import _  # noqa: E402
 from .guards import requires_editable_inventory  # noqa: E402
+from . import environment_drop  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -44,6 +45,9 @@ class DragDropController:
         self.win.tree_view.connect("drag-data-received", self.on_drag_data_received)
         self.win.tree_view.connect("drag-motion", self.on_drag_motion)
         self.win.tree_view.connect("drag-drop", self.on_drag_drop)
+        self.win.tree_view.connect("drag-begin", lambda *args: environment_drop.begin(self, *args))
+        self.win.tree_view.connect("drag-end", lambda *args: environment_drop.clear(self, *args))
+        self.win.tree_view.connect("destroy", lambda *args: environment_drop.clear(self, *args))
 
     def on_drag_motion(
         self,
@@ -60,7 +64,7 @@ class DragDropController:
             self.drag_dest_info = (path, position)
         else:
             self.drag_dest_info = None
-        context.drag_status(Gdk.DragAction.MOVE, time)
+        context.drag_status(Gdk.DragAction.MOVE if environment_drop.allowed(self, target) else Gdk.DragAction(0), time)
         return True
 
     def on_drag_drop(
@@ -135,28 +139,7 @@ class DragDropController:
     def resolve_drop_target(
         self, path: Gtk.TreePath, position: Gtk.TreeViewDropPosition
     ) -> Optional[Dict[str, str]]:
-        tree_iter = self.win.tree_store.get_iter(path)
-        if not tree_iter:
-            return None
-        kind = self.win.tree_store.get_value(tree_iter, TreeColumn.KIND)
-        if kind == RowKind.HOST.value:
-            return {
-                "type": "child",
-                "parent": self.win.tree_store.get_value(tree_iter, TreeColumn.PARENT),
-                "child": self.win.tree_store.get_value(tree_iter, TreeColumn.CHILD),
-            }
-        if kind == RowKind.CHILD.value:
-            return {
-                "type": "child",
-                "parent": self.win.tree_store.get_value(tree_iter, TreeColumn.PARENT),
-                "child": self.win.tree_store.get_value(tree_iter, TreeColumn.CHILD),
-            }
-        if kind == RowKind.PARENT.value:
-            return {
-                "type": "parent",
-                "parent": self.win.tree_store.get_value(tree_iter, TreeColumn.PARENT),
-            }
-        return None
+        return environment_drop.target_for(self.win.tree_view, path) or _inventory_drop_target(self.win, path)
 
     def on_drag_data_received(
         self,
@@ -182,10 +165,13 @@ class DragDropController:
                     success = self.handle_drop(payload, target)
         context.finish(success, False, time)
         self.drag_dest_info = None
+        environment_drop.clear(self)
 
     def handle_drop(self, payload: Dict[str, object], target: Dict[str, str]) -> bool:
         """Apply a drop of ``payload`` onto ``target``; returns whether something moved."""
 
+        if target.get("type") == RowKind.ENVIRONMENT.value:
+            return environment_drop.apply(self, payload, target)
         items = payload.get("items")
         if not isinstance(items, list) or not items:
             return False
@@ -268,3 +254,28 @@ class DragDropController:
             win.tree.rebuild(refresh=True)
             win.tree.select_child_group(target_parent, source_child)
         return success
+
+
+def _inventory_drop_target(win, path):
+    tree_iter = win.tree_store.get_iter(path)
+    if not tree_iter:
+        return None
+    kind = win.tree_store.get_value(tree_iter, TreeColumn.KIND)
+    if kind == RowKind.HOST.value:
+        return {
+            "type": "child",
+            "parent": win.tree_store.get_value(tree_iter, TreeColumn.PARENT),
+            "child": win.tree_store.get_value(tree_iter, TreeColumn.CHILD),
+        }
+    if kind == RowKind.CHILD.value:
+        return {
+            "type": "child",
+            "parent": win.tree_store.get_value(tree_iter, TreeColumn.PARENT),
+            "child": win.tree_store.get_value(tree_iter, TreeColumn.CHILD),
+        }
+    if kind == RowKind.PARENT.value:
+        return {
+            "type": "parent",
+            "parent": win.tree_store.get_value(tree_iter, TreeColumn.PARENT),
+        }
+    return None

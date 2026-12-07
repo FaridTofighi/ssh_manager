@@ -35,6 +35,7 @@ from ..i18n import _, ngettext  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Layout, Size, Space  # noqa: E402
 from ..widgets.dot import Dot  # noqa: E402
+from ..widgets.environment_filters import EnvironmentFilters  # noqa: E402
 from ..widgets.empty_state import EmptyState  # noqa: E402
 from .favorites import FavoritesSection  # noqa: E402
 from ..widgets.icon_button import IconButton, set_accessible_name  # noqa: E402
@@ -124,6 +125,8 @@ class SidebarView(Gtk.Box):
 
         self.pack_start(self._build_header(list(template_items)), False, False, 0)
         self.pack_start(self._build_search_row(), False, False, 0)
+        self.environment_controls = EnvironmentFilters()
+        self.pack_start(self.environment_controls, False, False, 0)
         self.pack_start(self._build_filter_chip(), False, False, 0)
         self.favorites = FavoritesSection()  # hidden while there are no favorites
         self.pack_start(self.favorites, False, False, 0)
@@ -207,9 +210,10 @@ class SidebarView(Gtk.Box):
         self._filter_icon.set_pixel_size(size.ICON_FOOTER)
         self._filter_badge.set_margin_top(Space.S)
         self._filter_badge.set_margin_end(Space.XS + 2)
-        self._scroller.set_margin_top(side.TREE_TOP_GAP)
+        # Environment controls own the inserted band, including its tree spacing.
 
         self.favorites.apply_density()
+        self.environment_controls.apply_density(self._scroller)
         for state in (self.no_results, self.first_run):
             state.apply_density()
         self._footer.set_spacing(side.FOOTER_GAP)
@@ -589,6 +593,7 @@ class SidebarView(Gtk.Box):
         self.search_entry.select_region(0, -1)
 
     def clear_all(self) -> None:
+        self.environment_controls.on_filter(None, False)
         self.search_entry.set_text("")
         self.filter_entry.set_text("")
 

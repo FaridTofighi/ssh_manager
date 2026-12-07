@@ -47,12 +47,12 @@ from ... import protocols  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..controllers.tree_controller import TreeRow  # noqa: E402
 from ..controllers.env_grouping import remap_view_key, view_key  # noqa: E402
-from .environment_rows import matches_key, model_key  # noqa: E402
+from .environment_rows import matches_key, model_key, renderer_environment  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.loader import current_palette  # noqa: E402
 from ..constants import Icons  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
-from ..theme.tokens import Layout, Size  # noqa: E402
+from ..theme.tokens import Layout, Size, Space  # noqa: E402
 from ..tree_icons import icon_color, pulse_alpha, quantize_alpha, show_status_badge, status_badge, tree_icon_for  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.icons import render_svg_surface, render_tree_icon  # noqa: E402
@@ -149,6 +149,8 @@ class RelayRowRenderer(Gtk.CellRendererText):
         self._icon_cache = icon_cache
         self.pulse_phase = 0.0  # seconds; the view advances it while a host is connecting
         self.saw_connecting = False  # set while painting a connecting badge
+        self.environment_style = None
+        self.environment_badge = ""
 
     # ------------------------------------------------------------- sizing
     def do_get_request_mode(self) -> Gtk.SizeRequestMode:
@@ -218,6 +220,8 @@ class RelayRowRenderer(Gtk.CellRendererText):
         mid = top + height / 2.0
         scale = widget.get_scale_factor()
         text_color = palette.accent_text if selected else palette.text_primary
+        if kind is RowKind.ENVIRONMENT and not self.props.count and not selected:
+            text_color = palette.text_faint
 
         if geometry["chevron"] >= 0 and self.props.expandable:
             name = Icons.CHEVRON_DOWN if self.props.expanded else Icons.CHEVRON_RIGHT
@@ -242,6 +246,7 @@ class RelayRowRenderer(Gtk.CellRendererText):
             PangoCairo.show_layout(cr, count_layout)
             right_reserved = COUNT_RIGHT + logical.width + 8
 
+        right_reserved = _paint_environment(self, cr, widget, kind, width, mid, COUNT_SCALE, selected, geometry, right_reserved)
         layout = widget.create_pango_layout(self.props.text or "")
         font = style_font(widget).copy()
         bold = selected or (kind is not RowKind.HOST and self.props.depth == 0 and not self.props.flat)
@@ -279,24 +284,7 @@ class RelayRowRenderer(Gtk.CellRendererText):
     def _paint_badge(self, cr, widget, text: str, right: float, mid: float, scale: float, selected: bool) -> int:
         """A small outlined pill with the protocol name, right-aligned at ``right``; returns its width."""
 
-        palette = current_palette()
-        layout = widget.create_pango_layout(text)
-        font = style_font(widget).copy()
-        font.set_size(int(font.get_size() * scale * 0.9))
-        font.set_weight(Pango.Weight.SEMIBOLD)
-        layout.set_font_description(font)
-        _ink, logical = layout.get_pixel_extents()
-        pad_x, pad_y = 4, 1
-        w, h = logical.width + 2 * pad_x, logical.height + 2 * pad_y
-        x, y = right - w, mid - h / 2.0
-        cr.set_source_rgba(*self._channels(palette.border_strong))
-        cr.set_line_width(1)
-        _rounded_rect(cr, x + 0.5, y + 0.5, w - 1, h - 1, h / 2.0)
-        cr.stroke()
-        cr.set_source_rgba(*self._channels(palette.accent_text if selected else palette.text_secondary))
-        cr.move_to(x + pad_x, y + pad_y)
-        PangoCairo.show_layout(cr, layout)
-        return int(w)
+        return _paint_row_badge(self, cr, widget, text, right, mid, scale, selected)
 
     def _paint_icon(self, cr, name: str, color: str, size: int, x: float, mid: float, scale: int) -> None:
         surface = render_svg_surface(name, color, size, scale, self._icon_cache)
@@ -395,6 +383,7 @@ class SessionTreeView(Gtk.TreeView):
         cell.set_property("expandable", model.iter_has_child(tree_iter))
         cell.set_property("expanded", self.row_expanded(path))
         cell.set_property("gap", Layout.Tree.GROUP_GAP if depth == 0 and indices and indices[0] > 0 else 0)
+        renderer_environment(self, cell, path)
 
     # ------------------------------------------------------------------ api
     def populate(self, rows: Sequence[TreeRow], *, temporary: Optional[Iterable[RowKey]] = None
@@ -410,6 +399,7 @@ class SessionTreeView(Gtk.TreeView):
 
         store = self.store
         self._environment_rows = {}
+        self._environment_styles = {}
         host_iters: Dict[str, Gtk.TreeIter] = {}
         present: Set[RowKey] = set()
         columns = list(range(len(COLUMN_TYPES)))
@@ -512,6 +502,10 @@ class SessionTreeView(Gtk.TreeView):
     def row_path(self, kind: str, parent: str, child: str = "", alias: str = "") -> Optional[Gtk.TreePath]:
         """Look up an inventory or scoped view key without changing expansion or scrolling."""
         return self._find_path(kind, parent, child, alias)
+
+    def environment_row(self, path: Gtk.TreePath) -> Optional[TreeRow]:
+        """Precomputed row data for Environment controls; never a persistence target."""
+        return getattr(self, "_environment_rows", {}).get(path.to_string())
 
     def set_row_expanded(self, kind: str, parent: str, child: str = "", expanded: bool = True) -> None:
         self.set_row_collapsed(kind, parent, child, collapsed=not expanded)
@@ -745,3 +739,42 @@ class SessionTreeView(Gtk.TreeView):
     def _on_popup_menu(self, _widget) -> bool:
         self.on_context_menu(None)
         return True
+
+
+def _paint_row_badge(renderer, cr, widget, text, right, mid, scale, selected, style=None):
+    palette = current_palette()
+    layout = widget.create_pango_layout(text)
+    font = style_font(widget).copy()
+    font.set_size(int(font.get_size() * scale * 0.9))
+    font.set_weight(Pango.Weight.SEMIBOLD)
+    layout.set_font_description(font)
+    _ink, logical = layout.get_pixel_extents()
+    pad_x, pad_y = 4, 1
+    w, h = logical.width + 2 * pad_x, logical.height + 2 * pad_y
+    x, y = right - w, mid - h / 2.0
+    if style is not None:
+        cr.set_source_rgba(*renderer._channels(style.badge_bg))
+        _rounded_rect(cr, x, y, w, h, h / 2.0)
+        cr.fill()
+    cr.set_source_rgba(*renderer._channels(style.badge_bg if style else palette.border_strong))
+    cr.set_line_width(1)
+    _rounded_rect(cr, x + 0.5, y + 0.5, w - 1, h - 1, h / 2.0)
+    cr.stroke()
+    cr.set_source_rgba(*renderer._channels(style.badge_fg if style else palette.accent_text if selected else palette.text_secondary))
+    cr.move_to(x + pad_x, y + pad_y)
+    PangoCairo.show_layout(cr, layout)
+    return int(w)
+
+
+def _paint_environment(renderer, cr, widget, kind, width, mid, scale, selected, geometry, reserved):
+    style = renderer.environment_style
+    if kind is not RowKind.HOST or not renderer.environment_badge or style is None:
+        return reserved
+    reserved += _paint_row_badge(renderer, cr, widget, renderer.environment_badge,
+                                width - reserved, mid, scale, selected, style) + Space.XS
+    diameter = Size.DOT_BADGE
+    cr.set_source_rgba(*renderer._channels(style.dot))
+    cr.arc(geometry["text"] + diameter / 2, mid, diameter / 2, 0, math.tau)
+    cr.fill()
+    geometry["text"] += diameter + Space.XS
+    return reserved

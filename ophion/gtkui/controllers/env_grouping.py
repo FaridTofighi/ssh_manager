@@ -101,7 +101,8 @@ def environment_rows(rows: Sequence[TreeRow], registry: EnvironmentRegistry,
         value, env = values[id(row)]
         color, badge = styles[env.name] if env else ("", "")
         return replace(row, env_name=env.name if env else "", env_color=color,
-                       env_badge=badge, env_scope=scope, children=[])
+                       env_badge=badge, env_scope=scope, children=[],
+                       tooltip=row.tooltip + ("\n" + _("Environment: {name}").format(name=env.name) if env else ""))
 
     def folders(row: TreeRow) -> TreeRow:
         if row.kind is RowKind.HOST:
@@ -145,7 +146,7 @@ def environment_rows(rows: Sequence[TreeRow], registry: EnvironmentRegistry,
             continue
         count = sum(child.count for child in children)
         result.append(row_factory(RowKind.ENVIRONMENT, label, "", children=children, count=count,
-                                  tooltip=_count(count), env_scope=scope, env_name=env.name if env else "",
+                                  tooltip=label + "\n" + _count(count), env_scope=scope, env_name=env.name if env else "",
                                   env_color=registry.color_of(env) if env else "",
                                   env_badge=badge_text(env) if env else "", file_backed=False))
     return result

@@ -109,3 +109,66 @@ Additive Unicode badge coverage verifies import validation and explicit/derived 
 ## Environment Step8 — 2026-12-07
 
 Additive `tests/test_env_grouping.py` covers pure hierarchy/count/order/pruning, unknown/alias/shared values, immutable input, real versus scoped identities, remapping, actual GTK expansion/lookup/selection and virtual-node action restrictions. Existing assertions and fourteen-column model tests are unchanged. RowKind exact20 allowance adds the specified enum value; obsolete TreeController573 allowance removed because the class is below baseline. No API baseline or visual reference changes.
+
+
+## Environment Step9 — 2026-12-07
+
+Additive `tests/test_environment_sidebar.py` covers chip composition/counts, default-omitting persistence, mode/selection/expansion restoration, empty/changed registries, lifecycle cleanup, actual Settings navigation, keyboard Space/Enter and horizontal focus visibility, and guarded drag/drop on Store and Folder backends. Existing tests/assertions are unchanged. New mapped keyboard checks deliver GDK events through GtkWindow (GTK's focused-button activation boundary); no arbitrary sleep asserts success.
+
+Exact additive class entries: UiState122 replaces120 for two serializer hooks; SidebarView518 replaces its514 baseline via a four-line integration allowance; SettingsPageLayout98 replaces96 for showing the late-added page and navigation row before selection. Renderer, drag/drop and tree logic remain below their baselines through narrow helpers preserving old methods/patch targets. No API baseline, visual reference or test threshold changes.
+
+
+## Step9 bounded layout recovery — 2026-12-07 (R4)
+
+- `tests/test_favorites_ui.py::SmokeTests.test_themes_rtl_and_keyboard`: owner-authorized mechanical replacement of four fixed Tab presses with bounded traversal until the tree. All original header/list/tree relative-order assertions remain; additionally assert every mode/chip focus stop precedes Favorites, reverse traversal returns to search in reverse order, and no trap occurs. Existing activation, RTL and accessibility assertions remain.
+- `tests/test_environment_sidebar.py`: additive density/target/label-height/hidden-spacing checks on Store and Folder; additive mapped mode Space/Enter activation with persisted UI mode, visible-host and focus assertions. New test's initial wrong attribute name corrected from `group_mode` to established `group_by`; no production behavior changed to fit it. Existing chip keyboard tests/assertions remain intact.
+- `tests/test_gtkui_density.py` and the no-Favorites `GOLDEN`/binding test are unchanged. Compact minimum remains28. The geometry test still fails with visible controls; proposed adaptation requires owner approval. Empty-registry original-golden verification exists only as an external probe, not a replacement or skip of the failing test.
+- No snapshot fixture/reference/tag/comparator/threshold/mask change. No additional class-growth allowance or baseline edit in recovery; existing Step9 entries remain byte-identical to the preserved starting implementation.
+
+## Step9 owner geometry disposition and reference preparation — 2026-12-07
+
+- `tests/test_favorites_ui.py::SectionVisibilityTests.test_absent_without_favorites_and_the_layout_is_unchanged`:
+  owner-authorized exact adaptation. Preserve the existing `GOLDEN` byte-for-byte; explicitly empty the
+  Environment registry for that historical case. Exercise both densities again with a populated registry,
+  changing only expected stack/tree to Compact `(0,120,283,648)` and Comfortable `(0,205,283,528)`.
+  Keep all header/search/footer, hidden/unmapped and removal-without-allocation-change assertions. No skips,
+  broad tolerance or weakened density/keyboard requirement. Four registry/density subcases in the same test.
+- Add `tests/test_snapshot_reference.py` for immutable identity, committed approval/manifest provenance,
+  exact118-scene membership, reference bytes/dimensions, existing comparator failures, no fallback, and
+  actual gate dispatch/failure propagation using the existing synthetic shell harness. Package Q tests
+  and static enforcement are unchanged.
+- Add `tests/test_snapshot_fixtures.py`: three independent renderer processes, all ten targeted scenes;
+  real widget/backend state assertions and exact image hashes. Preserve local775/664 permissions,
+  filenames/sizes, remote rows, messages and active/visible reconnect spinner. No production fixture hooks.
+
+
+## Step9 six additional deterministic fixtures — 2026-12-07
+
+- Extend existing `tests/test_snapshot_fixtures.py` regression; preserve every previous file-browser,
+  log and active-spinner assertion. Three independent processes now inspect22 images including all
+  wizard steps, rather than treating image filenames as multi-image scenario selectors.
+- Assert Config Viewer full synthetic display path, real private-sandbox file and exact text-buffer content.
+  Assert actual Review and Result states, fixed clock, successful Store import/counts, full generated report,
+  review/result correspondence, private real report file and0600 permission, and visible Open Report.
+- Assert the actual unread warning message/epoch and full workspace-path tooltip. Add exact1285x606 popover
+  dimension assertion after visual review caught an initially shortened fixture path changing sheet width.
+  Use a stable sufficiently descriptive synthetic path; no layout override or production change.
+- Existing equality checks now cover all22 captures across three processes. Final combined selection174 PASS.
+  This does not claim full-set reproducibility: the two complete sets exposed additional unauthorized
+  `compact-session-light.png` activity/header volatility; strict118-image integrity remains FAIL.
+- No reference-governance, Package Q, density, geometry or prior behavioral assertions weakened or skipped.
+
+
+## Step9 bounded session-fixture recovery — 2026-12-07
+
+- Add `test_session_output_readiness_in_five_independent_processes` to the already authorized fixture file.
+  Its subprocess adapter observes two actual session/VTE identities, prompt text before/after rendering,
+  active/inactive and actual activity states, existing controls/opacity, active180x49 grid,1920x1041 image
+  dimensions and five exact PNG byte comparisons. No permanent production test hooks.
+- Exercise missing-readiness timeout and both GLib-source removals, plus already-ready fast path. Readiness
+  follows real VTE text and inactive-tab activity, not an arbitrary timer or forced flag.
+- Correct only a newly added assertion after failure: the inactive Close control is allocated with opacity0,
+  not hidden. Both controls visible, opacities1/0 are now asserted. Original failed source/log retained.
+- Existing16-fixture test and every previous assertion unchanged. Final fixture tests2 PASS; separate173
+  existing focused checks PASS, including37 reference-governance and17 Package Q tests. No skip or weakened
+  assertion. Full mandatory gate remains deferred to approved immutable-reference bootstrap.

@@ -294,26 +294,35 @@ class SectionVisibilityTests(SectionCase):
 
         from ophion.gtkui.theme import density
 
-        for preset in (density.Density.COMFORTABLE, density.Density.COMPACT):
-            with self.subTest(density=preset.value):
-                # A fresh window per density, as the golden was taken (a switch at runtime settles later).
-                self.sandbox.close()
-                self.sandbox = WindowSandbox(store=True)
-                self.win = self.sandbox.window
-                self.show(density=preset)
-                self.assertFalse(self.section.get_visible())
-                self.assertFalse(self.section.get_mapped())
-                self.assertEqual(self.section.get_allocated_height(), 1)  # never allocated: no height
-                with_section = self.parts()
-                sidebar = self.win._sidebar
-                position = sidebar.get_children().index(self.section)
-                sidebar.remove(self.section)  # the sidebar as it was before the section existed
-                self.settle()
-                self.assertEqual(self.parts(), with_section)
-                sidebar.pack_start(self.section, False, False, 0)
-                sidebar.reorder_child(self.section, position)
-                if os.environ.get("OPHION_TEST_DISPLAY") == GOLDEN_DISPLAY:
-                    self.assertEqual(with_section, GOLDEN[preset.value])
+        from ophion.environments import EnvironmentSettings
+
+        for populated in (False, True):
+            for preset in (density.Density.COMFORTABLE, density.Density.COMPACT):
+                with self.subTest(density=preset.value, environments=populated):
+                    # A fresh window per density, as the golden was taken (a switch at runtime settles later).
+                    self.sandbox.close()
+                    self.sandbox = WindowSandbox(store=True)
+                    self.win = self.sandbox.window
+                    if not populated:
+                        self.win.environments.registry.set(EnvironmentSettings(items=[]))
+                    self.show(density=preset)
+                    self.assertFalse(self.section.get_visible())
+                    self.assertFalse(self.section.get_mapped())
+                    self.assertEqual(self.section.get_allocated_height(), 1)  # never allocated: no height
+                    with_section = self.parts()
+                    sidebar = self.win._sidebar
+                    position = sidebar.get_children().index(self.section)
+                    sidebar.remove(self.section)  # the sidebar as it was before the section existed
+                    self.settle()
+                    self.assertEqual(self.parts(), with_section)
+                    sidebar.pack_start(self.section, False, False, 0)
+                    sidebar.reorder_child(self.section, position)
+                    if os.environ.get("OPHION_TEST_DISPLAY") == GOLDEN_DISPLAY:
+                        expected = dict(GOLDEN[preset.value])
+                        if populated:
+                            bounds = (0, 120, 283, 648) if preset.value == "compact" else (0, 205, 283, 528)
+                            expected.update(stack=bounds, tree=bounds)
+                        self.assertEqual(with_section, expected)
 
     def test_appears_with_one_and_goes_with_the_last(self) -> None:
         self.show()
@@ -570,9 +579,26 @@ class SmokeTests(SectionCase):
         self.win.event(focus_in)
         order = []
         self.win._sidebar.search_entry.grab_focus()
-        for _ in range(4):
+        # Environment controls are additional focus stops, not a reason to
+        # change the established Favorites header -> list -> inventory order.
+        for _ in range(32):
             self.win.emit("move-focus", Gtk.DirectionType.TAB_FORWARD)
             order.append(self.win.get_focus())
+            if order[-1] is self.win.tree_view:
+                break
+        self.assertIs(order[-1], self.win.tree_view, "forward traversal must leave the controls")
+        controls = self.win._sidebar.environment_controls
+        for button in (*controls.mode_buttons.values(), *controls.buttons.values()):
+            self.assertIn(button, order)
+            self.assertLess(order.index(button), order.index(self.section.header))
+        reverse = []
+        for _ in range(32):
+            self.win.emit("move-focus", Gtk.DirectionType.TAB_BACKWARD)
+            reverse.append(self.win.get_focus())
+            if reverse[-1] is self.win._sidebar.search_entry:
+                break
+        self.assertIs(reverse[-1], self.win._sidebar.search_entry, "reverse traversal must not trap focus")
+        self.assertEqual(reverse[:-1], list(reversed(order[:-1])))
         self.assertIn(self.section.header, order)
         self.assertLess(order.index(self.section.header), order.index(self.section.list))
         self.assertLess(order.index(self.section.list), order.index(self.win.tree_view)

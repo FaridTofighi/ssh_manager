@@ -76,3 +76,56 @@ Focused core/UI/compatibility checks pass, including fresh-profile round trip, i
 Step7 validation checkpoint: full gate2118 passed/1 documented skip,118 live snapshot pairs; twelve mapped import outcomes across four theme/density combinations and16 inspected captures. Import settings-save and publication warnings are verified; this is not complete Environment, accessibility or release acceptance. Unicode badges are bounded after uppercasing, including case-expanding letters.
 
 Step8 grouping core is implemented but not yet exposed by sidebar controls: registry order, aliases, No environment, unlisted/Other, restricted folder counts and collision-free expansion/selection keys. Existing Folders output and inventory identities are preserved. Step8 full gate passed (2137 tests,1 documented skip,118 snapshot pairs); user-facing mode switching/chips remain Step9 work.
+
+
+## Environment sidebar — implemented, Step9 acceptance BLOCKED
+
+The sidebar offers Folders and Environment modes when definitions exist. Environment groups follow registry order, then No environment and unlisted values (Other when there are more than five). Folder identities, colours and favourites remain shared across repeated branches; expansion state is separate per mode. Empty defined groups are dimmed when unfiltered.
+
+The horizontal chip row shows counts respecting search and smart groups, independent of chip selection. Click one chip, use Ctrl/Shift for multiple, or clear with All/reset. Chips do not wrap; keyboard focus scrolls the row, Space/Enter activate a chip, and accessible names/tooltips include full names and counts. Nondefault mode/filter choices are saved without changing existing default persistence goldens. Folders mode shows listed-environment dots and badges; unknown values stay neutral.
+
+Dragging hosts onto a defined Environment or No environment uses original guarded selection and existing write feedback; more than ten targets require confirmation. Read-only/shared targets are skipped, stale targets are rejected and folders cannot be dropped onto Environment headings. A physical-folder drop retains the assignment. Existing Folder concurrent-writer limitations still apply. Direct Settings navigation now opens the Environments page, including from Environment heading actions.
+
+Focused and four-combination mapped checks pass, including selection/scroll and simulated terminal preservation. The complete Step9 gate failed:2181 passed,3 failed,1 skipped;71 of118 snapshot pairs failed. New controls alter existing geometry/keyboard traversal and reduce the Compact tree to27 rows against the required28. Two Comfortable tree-icon captures clip the final row. Step9 is uncommitted and not accepted; layout and feature-reference decisions remain necessary. References, thresholds and existing assertions are unchanged. Production safeguards remain unfinished.
+
+
+### Step9 layout recovery checkpoint — pending visual acceptance
+
+The corrected two-row selector/chip band preserves minimum targets and readable Relay typography while recovering28 complete rows in the existing Compact acceptance scene. Both themes/densities and220/300px sidebar minima were exercised. Keyboard traversal includes the new controls before Favorites and reverses without trapping focus; Space/Enter operate both chips and modes. Empty registries restore the previous search-to-tree spacing. Session grids and viewport geometry are unchanged in the measured scenes.
+
+The earlier failed gate above remains historical evidence. Current focused checks pass except the unchanged binding no-Favorites geometry golden; the new118-image comparison still fails73 pairs against the pre-feature reference. All failed pairs have now been individually inspected and classified. Exact visible-control geometry and feature-reference disposition await owner approval. No reference/threshold change or Step9 commit; production safeguards and final acceptance remain unfinished. See development state and external `step9-layout-recovery` evidence for measurements and limitations.
+
+### Step9 owner layout disposition and reference preparation
+
+The owner approved the corrected two-row layout,24/26px targets and28-row Compact floor, the exact
+populated-registry no-Favorites geometry, and four future tree-only reference sizes283x464/407x637.
+The historical empty-registry geometry remains tested unchanged. This is scoped layout approval, not
+final Step9 or full-feature acceptance. No production UI changed during reference preparation.
+
+UX-S9-01 overflow discoverability, UX-S9-02 search/control spacing, UX-S9-03 long-label readability/full-name
+access and UX-S9-04 selected/disabled contrast remain nonblocking review items, not confirmed defects.
+The ten targeted volatile snapshot fixtures reproduce; six other path/clock-dependent fixtures still
+prevent strict full-set reference hashes. No candidate image or feature-source reference is approved.
+Historical Relay FAIL/disposition, remaining Folder/recovery/alias/publication/lifecycle and accessibility
+limitations remain unchanged. Production Safety has not started.
+
+
+### Step9 fixture follow-up (2026-12-07; no production behavior change)
+
+Six additional synthetic path/clock fixtures now reproduce across three independent processes and both
+full candidate sets. Existing ten corrected fixtures remain unchanged. The full set is not deterministic:
+`compact-session-light.png` differs in its inactive session-tab header (117/118 images match). Strict
+reference integrity remains FAIL and the candidate is UNAPPROVED. This tooling finding does not reopen the
+approved Sidebar layout, replace historical references, establish a production regression cause, or imply
+final Step9 acceptance. All previous product, accessibility and engineering debt remains unresolved.
+
+
+### Step9 session-fixture follow-up (2026-12-07; no production behavior change)
+
+The additional session snapshot variation was traced to VTE output delivery relative to tab focus. The
+synthetic fixture now establishes the active tab before feeding unchanged real terminal output and waits
+for the actual inactive activity marker. Five independent scene captures and both complete118-image sets
+match exactly; all16 earlier corrections remain preserved. The candidate is ready for final reference owner
+review, still UNAPPROVED. Historical comparison failures and F/A bootstrap/full-gate prerequisites remain.
+No Sidebar redesign, production lifecycle fix, full Step9 or wider product acceptance is implied. All prior
+Folder/recovery, alias/publication, registry/lifecycle, UX/accessibility and engineering debt remains.

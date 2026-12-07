@@ -27,6 +27,12 @@ class EnvironmentController(ControllerBase):
 
         return environment_class(self.registry, value)
 
+    def attach_sidebar(self, sidebar):
+        from .environment_sidebar import EnvironmentSidebarController
+
+        self.sidebar = EnvironmentSidebarController(self.win, sidebar, self.registry)
+        return sidebar
+
     def apply(self, settings: EnvironmentSettings) -> None:
         """New environment settings (Settings → Environments, an import): saved, then every subscriber refreshes."""
 

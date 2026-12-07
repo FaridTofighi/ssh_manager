@@ -1,14 +1,14 @@
 # Ophion development checkpoint
 
-Updated: 2026-12-07. Branch `feature/environments`; current HEAD `2bd770d6c57dadfba4b648beb12460e7bc224561`. Historical checkpoint HEADs below are preserved.
+Updated: 2026-12-07. Branch `feature/environments`; starting HEAD for the provisional-source checkpoint `947479b96a698ec77941541f8f0270074a1267fa`. Resolve the resulting F from Git and the external source-F report. Historical checkpoint HEADs below are preserved.
 
-**Current outcome: integrity correction, Step6 export and Step7 import are committed and validated. Step8 pure grouping/key isolation is validated; local checkpoint follows. Sidebar controls follow in Step9. Folder concurrency remains deferred; historical Relay remains FAIL with owner disposition; remote CI remains UNVERIFIED.**
+**Current outcome: STEP 9 CANDIDATE APPROVED — PROVISIONAL SOURCE CHECKPOINT AUTHORIZED. The owner approved the exact118-image candidate and887-file source manifest, not final Step9/product/release acceptance. Exactly one provisional engineering commit F and immutable-source reproduction are authorized after mandatory nonvisual validation. Approval-only commit A and reference-registry activation remain unauthorized. Historical pre-refactor73 FAIL/45 PASS and separate Relay FAIL/disposition remain unchanged; remote CI remains UNVERIFIED.**
 
 ## Authority and authorization
 
 Read [AGENTS](../AGENTS.md), [complete master contract and separate authorization](engineering/master-contract.md), [original Environment v3](specifications/environments-v3.md), [architecture](architecture.md), [UI architecture](ui-architecture.md), and [Relay](ui-design-system.md).
 
-Current authorization: the owner’s development-strategy reset authorizes bounded integrity corrections and original Environment Steps6–11, related tests/docs and validated local commits. Broader Folder coordination is deferred. No pushes, destructive Git operations or implicit product-wide acceptance. The following original authorization is retained as historical context only.
+Current authorization: record scoped candidate approval and three UI/UX review items in this document only; run all mandatory nonvisual stages; explicitly stage the approved27 paths and create one provisional source F with the owner's exact message; export/render F and require all118 approved hashes/dimensions. Stop on any failed mandatory check or immutable-render mismatch. No production/test/fixture/gate change, approval commit A, registry entry, push/tag, history rewrite or Steps10–11. The exact F identity and post-commit results will be recorded externally because this committed document cannot self-identify its own commit.
 
 Original approved execution: **P (governance) → V0 (rendered product characterization) → A (filter recovery)**. P and V0 precede implementation. A proceeds only if V0 limitations permit meaningful filter/sidebar validation. B/C/D/E/F/Q/G6–G11, commits, pushes and releases are not authorized. If a mandatory gate is blocked out of scope, investigate/report and stop.
 
@@ -286,11 +286,12 @@ The owner superseded per-file approvals, repeated audits and package-by-package 
 
 | Priority | Remaining work / boundary |
 |---|---|
-| Next feature work | Correction and Step6 export committed; complete Step7 import validation, then grouping, sidebar, production safety and final integration. |
-| Blocking relevant feature step | Import must expose settings-save failures; protection decisions must preserve aliases/raw values and use current authoritative targets. Address narrowly when implementing import/safety. |
+| Blocking current feature step | Correction/Steps6–8 committed. Step9 layout and geometry disposition approved; exact historical/populated registry geometry passes. Ten targeted snapshot fixtures reproduce, but six additional path/clock scenes block strict full-set image manifests. Resolve bounded fixture authorization, then final candidate/source-reference approval, bootstrap and complete gate. No Step9 commit or Steps10–11 yet. |
+| Blocking before Production Safety | Import save failures are now exposed. Review alias-capacity preservation, checked general Settings publication, current target classification and live session updates before implementing protection decisions. Do not advertise unverified safeguards. |
 | Important nonblocking | Folder concurrent writers (including other/old application processes) can still race checks and replacement. No durable Folder host identity; refresh/replacement invalidates guarded plans. B2/B3 admission, namespace markers and locking are deferred. |
 | Important nonblocking | Broader B/C settings partial outcomes; D alias-limit/Unicode/untouched metadata; E registry/window synchronization and task lifecycle, except where directly needed for current feature correctness. |
-| Important nonblocking | UX-N1 Manage navigation, UX-N2 and existing multi-selection shrink on rebuild; comfortable-width overlap, repaint residue, truncation, initial sidebar width, offscreen GDK warning; D2/D3/D5/D8 visual dispositions remain unresolved. |
+| Important nonblocking | Direct Environments page navigation/Cancel now verified; broader UX-N1 host-combo Apply/focus acceptance remains open. UX-N2 and existing multi-selection shrink on rebuild; comfortable-width overlap, repaint residue, truncation, initial sidebar width, offscreen GDK warning; D2/D3/D5/D8 visual dispositions remain unresolved. |
+| Nonblocking design review | UX-S9-01 horizontal-overflow discoverability; UX-S9-02 search/control spacing; UX-S9-03 long-label readability/full-name access; UX-S9-04 selected/disabled contrast. Review items, not confirmed defects or waived requirements. |
 | Final-product acceptance | Full keyboard/assistive technology and translated locales, broad performance/resource validation (F), release/optional AppImage and remote CI. Reuse existing measurements; no implied product-wide acceptance. |
 
 Original B/B0/B1/B2 reports and all failed runs are preserved. This backlog replaces them as the day-to-day ordering mechanism, not as an erasure of evidence or requirements.
@@ -336,3 +337,254 @@ Focused tree/UI/API selection129 passed; additional key/selection and boundaries
 Exact new RowKind20 size entry accounts for the required additional enum value. The obsolete TreeController573 allowance is removed after menu dispatch extraction reduces the class below its567 baseline. No API/metric baseline or threshold change. Next: full gate, local Step8 checkpoint, then Sidebar integration.
 
 Step8 final gate exit0 in708.41s:2137 passed,0 failed,1 documented installer skip;118 live snapshot pairs; security93, both cross-version directions, smoke, API/patch/alias/architecture and Ruff0.14.2/mypy1.18.2 pass. Technical inputs remain hash-identical to the gate record. Optional AppImage and phase-end benchmarks skipped. Existing output is visually unchanged because Step9 controls are not yet enabled. Next: local grouping commit and Sidebar integration.
+
+
+## Environment Step9 implementation — 2026-12-07
+
+At `947479b`, add Folders/Environment controls, nonwrapping semantic-colour chips with counts and multi-selection, default-omitting UI state, per-mode expansion, precomputed Folders badges, and guarded host-to-environment drops. Search/smart groups compose with chips; clearing restores existing selection/viewport policy. Virtual headings retain limited actions; folder drops onto them are refused. Existing physical-folder movement preserves Environment. Empty registries hide controls and clear stale invisible constraints. Subscriptions belong to the window widget and are removed on destruction.
+
+Direct Settings navigation now shows a dynamically attached page before selecting it, fixing the reproduced Environments navigation failure. Mapped Cancel keeps settings and sessions intact. Exact class-growth entries: UiState122 (two serializer hooks), SidebarView518 (thin widget/density/reset hooks), SettingsPageLayout98 (show page/row before selection). Baselines, thresholds, references and Package Q controls unchanged.
+
+Validation so far:142 targeted checks;47 additive sidebar tests across both backends; mapped20 scenarios in all four theme/density combinations plus20 rerun after focused-chip resize correction.24 base and4 updated focus captures individually inspected (earlier incomplete/transition captures retained and not substituted for final evidence). Space/Enter activation tested through GtkWindow, horizontal focus scrolling verified; full AT/locale acceptance remains open. Simulated session/widget/grid/bounded text, selection, expansion, nonzero scroll and Cancel preserved. Evidence under `environment-delivery-20261207/mapped-sidebar-final` and `mapped-sidebar-focus`; full step gate pending. No Step9 commit yet.
+
+
+## Step9 full-gate checkpoint — 2026-12-07, BLOCKED
+
+Complete `bash tools/refactor_gate.sh --snapshots` exited1 in737.98s:2181 passed,3 failed,1 skipped. Failures: Favorites absent-section geometry changed from tree y169/height564 to y249/height484; fixed four-Tab traversal now encounters the new accessible controls; Compact tree capacity27 violates the existing28-row minimum. No existing assertions were weakened. Snapshot comparison failed71 of118 pairs (47 passed), retaining1%/exact-dimension rules; the terminal tail displayed only40 lines, so the complete stage log supplies the authoritative count. Five representative failed pairs inspected,66 visually UNVERIFIED; all original118 pairs preserved. Two Comfortable tree-icon crops lose29px/the final row. No reference, mask, threshold or comparator change.
+
+All other mandatory stages passed, including approved Ruff/mypy, API/architecture/patch/shim,93 security tests, cross-version and smoke. The installer skip was independently confirmed as missing optional shellcheck, with bash syntax passing. No optional AppImage, phase-end or remote CI acceptance. Technical source/test/tool hashes match the gate inputs; ten protected archive/report/Q/baseline/comparator hashes remain unchanged. Index empty; exactly19 pending Step9 paths, no Step9 commit or push. Last verified green checkpoint remains Step8 commit947479b.
+
+Bounded5,004-host actual rebuild measurement (excluding paint): Folders237.55ms, Environment308.82ms median,1.30× across five alternating samples. Focused142 checks and final47 additive sidebar tests pass. Mapped20 scenarios repeated in all four theme/density combinations,24 base plus4 focused-chip captures inspected, do not waive full-gate failures or establish full accessibility.
+
+Required decision: retain28-row density by revising control placement (recommended), or explicitly approve the current two-row layout/27-row scene; separately approve a feature-aware visual-reference/comparison policy for intended controls/badges while preserving historical evidence. The existing live pre-refactor snapshot comparison has no approved feature-difference exemption. Routine mechanical keyboard/geometry test adaptations must preserve meaningful assertions after layout disposition. No new implementation or gate rerun before resolving this material acceptance conflict.
+
+Concise report, complete failures and original-image review: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/sidebar-validation-blocker.md` and `sidebar-review.html`. Historical Relay FAIL/disposition is separate and unchanged. Steps10–11 not started; Folder concurrency, broader recovery and final-product requirements remain in the backlog.
+
+
+## Step9 layout recovery — 2026-12-07, visual owner review required
+
+Latest authorization supersedes routine continuation/commit authority for this checkpoint. Initial branch/HEAD/index matched `feature/environments`/`947479b96a698ec77941541f8f0270074a1267fa`/empty; exactly19 pending paths and649 technical inputs matched the preserved failed gate. Before copies, complete diff, manifests and prior evidence hashes were saved outside Git before edits.
+
+Only the Environment control widget and Sidebar density hook changed in production during recovery. Redundant top margin, duplicate search-to-tree gap and generic vertical button padding consumed avoidable height. Retained linked Folders/Environment selector plus horizontal nonwrapping chips; widget-local Relay geometry yields24px Compact and26px Comfortable targets with unchanged fonts/colors. Header/search/footer and row heights unchanged. At1920x1041, tree viewport822→846px Compact (27→28 complete rows),649→693px Comfortable (15→16). Both themes agree. Terminal grids/pixels unchanged:180x49/1624x885 Compact and162x33/1462x611 Comfortable.
+
+Tests: existing density file19 passed unchanged. Main focused selection192 passed/1 failed (only binding no-Favorites golden), exit1; no skips. Additional mode Space/Enter test2 passed across both backends,49 deselected. Its first invocation used the wrong new-test attribute `group_mode`; corrected to existing `group_by`, preserving failure evidence. Favorites fixed Tab count mechanically follows added controls while preserving header→list→tree ordering, reverse traversal and reachability. Two density/target tests added across backends. Empty-registry probe reproduces original no-Favorites golden in all four combinations; proposed visible-controls golden is external and NOT applied. R4 record covers adaptations. Static/API/patch/shim/boundaries and metrics pass; existing Step9 exact-size entries unchanged, no new allowances.
+
+Mapped validation:20 interaction scenarios across four combinations passed;40 captured images individually inspected, including extra zero/one/many-definition, long Unicode, unlisted, multiple-filter and translated-chip-pressure states. Sidebar minima220/300px verified; minimum-window resize requests settle to actual saved surfaces960x653 Compact/986x686 Comfortable. Session/widget/grid/bounded synthetic text, focus, excluded-selection and nonzero-scroll restoration preserved. This is expert characterization, not full locale, screen-reader or representative-user acceptance. Offscreen GDK assertions persist; mapped run has no GDK assertion. Root cause not claimed resolved.
+
+New unchanged-tooling candidate capture118 pairs:73 FAIL/45 PASS, exit1. All original71 failed pairs and corrected73 failed pairs individually inspected; remaining45 automated passes are not claimed individually visually inspected. Intended mode/chip/badge changes are separated from original redundant-height/clipping regressions, eight file-browser fixture path/time variations, two reconnect-spinner animation variations, and four corrected tree-only dimension failures. Corrected tree-only captures retain the final shared row:407x637 Comfortable/283x464 Compact versus407x657/283x470 reference. No reference/tag/comparator/threshold/mask/scenario change. No full gate repeated for this established owner-decision blocker; it remains mandatory after disposition.
+
+Recovery changes relative to preserved19 paths: `ophion/gtkui/widgets/environment_filters.py`, `ophion/gtkui/views/sidebar.py`, `tests/test_environment_sidebar.py`, additional authorized `tests/test_favorites_ui.py`, and these three existing docs (`development-state`, `environments`, `refactor/test-edits`). Final pending inventory20 paths, index empty. Earlier Step9 changes and provenance preserved. Last verified fully green checkpoint remains Step8; recovery is not a green Step9 gate.
+
+Evidence/report/review archive: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/step9-layout-recovery/` (`step9-layout-recovery-report.md`, `ophion-step9-layout-owner-review.zip`, per-image register and geometry). Owner decisions in portable `DECISIONS.md`: corrected controls/badges, precise visible-controls golden while preserving empty-registry golden, four crop dimensions, and narrowly scoped future owner-approved feature-reference selection. Original historical Relay FAIL/disposition stays separate. Prior reports/outcomes remain unchanged. No commit/push; stop before Step10 and wait for owner decisions. The prioritized backlog above continues to govern Folder concurrency/recovery, aliases/Settings publication, registry/lifecycle, UX-N1/UX-N2, D2/D3/D5/D8, accessibility/locales, phase-end performance and remote CI.
+
+## Step9 owner layout disposition / deterministic reference preparation — 2026-12-07
+
+Owner decisions: corrected segmented/nonwrapping layout24/26px and28 complete Compact rows approved;
+original no-Favorites `GOLDEN` retained for empty registry, exact populated geometry approved; four future
+candidate tree crops283x464/407x637 approved (not the clipped407x628 capture). Feature-source reference
+selection approved in principle only. No candidate reference, Step9 acceptance or commit authorized.
+UX-S9-01–04 remain review items in the active backlog, not confirmed defects.
+
+Starting branch/HEAD/index and20 paths matched the layout-recovery hashes; old880-file ZIP remains
+`fa511b3d23ef034ac0f6d6cbabff73ba092f087219610990557f64fb990d2bd5`. Exact pre-edit copies/diff preserved.
+No production application file changed. Geometry test now exercises both registry states/densities with
+all historical header/search/footer/Favorites assertions. Ten volatile fixture scenes use fixed synthetic
+local paths, mtimes and injected log clocks; the reconnect fixture pauses its actual active/visible spinner
+before starting. A visual check caught changed synthetic local permissions; corrected to original775/664
+and added row-permission assertions before final captures. Production behavior, tokens, masks and thresholds
+are unchanged.
+
+Optional explicit snapshot references now require a full commit, committed owner approval and a hash-bound
+complete118-image manifest. Default `pre-refactor` comparison remains unchanged; missing/unapproved references,
+changed reference bytes/dimensions and incomplete/extra scenes fail closed. No approval record is installed.
+Package Q's static functions are byte-identical; only snapshot argument dispatch changed in the gate.
+
+Validation: geometry/Favorites/density/Environment108 passed; combined focused selection173 passed; final
+fixture semantic/repetition test1 passed; final governance/API/patch/shim/boundary selection48 passed
+(including37 new reference tests). These are overlapping runs, not a summed suite count. Final mandatory
+Ruff0.14.2/mypy1.18.2 and architecture metrics pass. Ten affected scenes are byte-identical across three
+independent runs and the complete final118-image capture. Four tree crops individually rechecked: final
+shared row/lock and status indicators complete.20 new/changed/dimension images inspected;59 prior inspections
+reused only for byte-identical candidates;39 automated passing scenes remain visually UNVERIFIED.
+
+Final unchanged historical comparator:73 FAIL/45 PASS, exit1 in86.91s; both renderers exit0. One preceding
+capture supervisor received external SIGTERM after31.67s (exit143); original signal/partial logs retained.
+The detached replacement supervisor recorded its final result. A secondary diagnostic first used output
+filenames rather than multi-image scenario names; corrected without changing fixtures. A dependent temporary
+comparison encountered the interrupted capture's missing directory; its complete renderer output was retained
+and subsequently compared explicitly. No interrupted or failed diagnostic is represented as a pass.
+
+REFERENCE PREPARATION BLOCKED: six untouched scenes still contain random paths/clock text:
+`dialog-config-viewer.png`, `import-wizard-4-review-{dark,light}.png`,
+`import-wizard-5-result-{dark,light}.png`, `popovers-dark.png`. Three independent scoped captures have distinct
+hashes; two complete final-fixture118-image renders differ only in these six (0.02378%–0.66538%, below1%).
+Strict reference-image manifest check correctly exits1. Do not silently relax it. Recommended next decision:
+authorize fixed synthetic path/clock inputs for these six fixtures in the existing snapshot tool and focused
+tests, then repeat full-set integrity and candidate review. No production change is proposed.
+
+Additional paths versus the original20: `tools/ui_snapshots.py`, `tools/refactor_snapshots.py`,
+`tools/refactor_gate.sh`, `tools/snapshot_reference.py`, `tests/test_snapshot_reference.py`,
+`tests/test_snapshot_fixtures.py`, `docs/refactor/baseline.md`. Existing touched paths: Favorites test,
+development state, Environment product documentation and R4 record. Final27 pending paths; empty index;
+HEAD unchanged. Existing class allowances/API/metric baselines/security/archives unchanged. Full gate remains
+required after final owner approval and immutable-source bootstrap, not rerun to reproduce the known blocker.
+
+Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/step9-reference-preparation/`.
+Report, compact candidate ZIP, exact manifests, negative-path/repetition evidence and proposed two-stage
+source/approval checkpoint procedure are external. No stage/commit/tag/push or Steps10–11. Package B–F debt,
+Folder concurrency/identity, aliases/checked Settings publication, live classification/registry/callback
+safety, UX-N1/UX-N2, D2/D3/D5/D8, AT/locales, phase-end performance and remote CI remain unresolved.
+
+
+## Step9 six-fixture completion / additional determinism blocker — 2026-12-07
+
+Start verified: `/home/farid/Documents/ssh`, branch `feature/environments`, HEAD
+`947479b96a698ec77941541f8f0270074a1267fa`, empty index, exact27 pending paths and prior technical hashes.
+Both prior review archives and historical reports/manifests preserved. This slice changes only the two
+snapshot fixture/test files and four existing continuity/R4 documents; no application file changed.
+
+Config Viewer uses a fixture Path adapter: full deterministic display path while actual filesystem access
+remains in the private random sandbox. MobaXterm Review/Result inject a fixed report clock and theme-local
+report destination; real import, report generation, atomic save,0600 permission and review/result relationship
+remain asserted. Popovers retain actual workspace entries, full-path tooltip and unread warning with fixed
+notification clock. An initial too-short synthetic display root narrowed the popover sheet; visual review
+caught it, the root was corrected to `/home/alice/Ophion/snapshot-fixtures`, and a1285x606 assertion added.
+Superseded captures are preserved, not promoted. Existing file-browser775/664 modes, rows/messages and
+active visible reconnect spinner remain unchanged.
+
+Final focused selection174 passed,0 failed/skipped (64.52s pytest;66.206s supervisor): fixture semantics/
+three independent processes, all37 reference-governance and17 Package Q tests, Favorites geometry/traversal,
+density, Sidebar, API, patch targets, alias shims and architecture boundaries. Ruff0.14.2/mypy1.18.2 pass;
+architecture metrics report0 regressions. No full historical gate repeated for the approval blocker.
+
+Final capture supervisor exit1 after105.978s: all five render processes exit0, exact expected image sets.
+Six named fixtures match byte-for-byte in three independent scoped processes and both full118 sets. Previous
+ten scenes match their prior inspected captures and both current full sets. Complete-set strict integrity
+FAILS only `compact-session-light.png`:1920x1041,87x12px tab-header difference,0.0070545% differing RGB bytes.
+The existing1% comparator passes, but strict manifest verification correctly rejects its SHA-256. The
+inactive-tab activity dot and adjacent control placement differ; causal mechanism UNVERIFIED. No new-scene
+fix or uncontrolled rerun. Remaining117 images identical. This directly blocks final reference approval.
+
+Final comparison against the retained unchanged pre-refactor render:73 FAIL/45 PASS, exit1. This is separate
+from historical Relay FAIL/disposition. All six corrected scenes plus four tree crops and the newly volatile
+scene inspected;68 prior inspections reused only on exact hashes;39 images remain automated-only visually
+UNVERIFIED. Candidate tree dimensions283x464/407x637 and complete shared/status rows verified. No new clipping
+from fixed paths/times; existing report horizontal overflow and popover ellipsis are retained.
+
+Evidence/report: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/step9-final-candidate/`.
+`step9-final-candidate-report.md`, candidate bundle, full manifests, repeated-capture matrix, render provenance,
+original/superseded captures and new volatility evidence are external. Candidate is explicitly UNAPPROVED;
+no source commit is invented. Future approved-source F and approval-only A bootstrap remains unexecuted.
+Ordinary future development will explicitly reuse the same approved full F hash; historical default remains
+unchanged. New intended baseline evolution requires new owner review, not every ordinary source edit.
+
+Stop for bounded new-scene authorization. No staging/commit/tag/push or Steps10–11. Prior backlog remains:
+Folder concurrent-writer/identity/recovery limitations, alias preservation, checked Settings publication,
+registry synchronization and callback lifecycle, live-session classification, UX-N1/N2, D2/D3/D5/D8,
+UX-S9-01–04, full accessibility/locales, phase-end performance and remote CI. Packages B–F are not complete.
+
+
+## Step9 bounded session snapshot recovery — 2026-12-07
+
+Verified start: branch `feature/environments`, HEAD `947479b96a698ec77941541f8f0270074a1267fa`, empty index,
+exact27 pending paths and887 previous source-manifest hashes. Both full prior renders, failed strict checks,
+all source copies/reports and three prior review archives remain unchanged. No production file changed.
+
+Cause established by a controlled fixture probe: `TerminalTab._watch_activity` forwards VTE `contents-changed`
+to `TerminalNotebook._on_tab_activity`, which marks only inactive tabs; `SessionTab.set_current` clears the
+newly current tab. The fixture fed output before the focus switch without waiting for delayed VTE delivery.
+Delivering before versus after focus reproduced both original PNG hashes exactly, differing only in the
+reported87x12px tab-header region. A subsequent allocation can emit another content signal, explaining why
+post-capture widget state alone was not proof that the captured frame was settled. No production defect is
+required to explain these two images; this is controlled evidence, not a broad lifecycle audit.
+
+Only the light Compact session fixture now selects the first real tab before feeding the unchanged prompts
+to both real VTEs. A bounded main-loop wait requires both prompt contents and the inactive tab's naturally
+published activity marker. No activity setter, suppressed callback, static terminal or output removal.
+The helper removes both GLib sources on success/timeout; missing readiness raises a named RuntimeError after
+at most the configured2s deadline under normal event-loop progress. Existing ordinary scenario inputs remain.
+
+Regression asserts two distinct original session/widget identities through rendering, both prompt contents,
+first active/second inactive, actual unread marker false/true, existing close-button opacity1/0 with both
+controls allocated, visible New/Menu controls, active terminal180x49, full1920x1041 image and timeout cleanup.
+Five independent process captures match exactly; previous16-fixture semantic/repetition regression still
+passes. Final fixture selection2 PASS in28.13s; separate unchanged governance/PackageQ/Favorites/density/
+Sidebar/API/patch/shim/boundary selection173 PASS in36.83s. No failures/skips in these final runs.
+Ruff0.14.2/mypy1.18.2 and architecture metrics pass. Initial probe used a deprecated VTE accessor (scenario
+failed; no image); corrected to the existing project's range-format API. Initial new regression incorrectly
+expected an inactive close control hidden instead of zero opacity; corrected assertion to existing behavior.
+Failed probe/test sources and diagnostics preserved; neither is represented as passing validation.
+
+Five additional durable session runs and two complete118-scene renders all exit0; supervisor94.260s.
+118/118 identical hashes/dimensions, zero differing bytes, existing comparator PASS, strict reference manifest
+exit0. All118 also match the previous first candidate exactly, including all16 earlier corrected fixtures.
+First complete final capture frozen; no convenient-image selection. Session image re-inspected with causal
+before/after context;78 prior inspected scenes reused only on exact hashes;39 remain automated-only visually
+UNVERIFIED. Four tree crop dimensions/complete final rows are preserved by exact prior image equivalence.
+
+Historical pre-refactor result remains73 FAIL/45 PASS/exit1, reused after complete candidate hash equivalence;
+historical Relay FAIL/disposition remains separate. No full mandatory gate repeated or claimed green. It
+remains mandatory after owner-approved images, separately authorized source F export/reproduction and
+approval-only A. Current candidate/manifest is UNAPPROVED, with no invented source commit.
+
+Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/step9-session-determinism/`;
+`step9-session-determinism-report.md`, portable review ZIP, causal signal traces, semantic state records,
+independent images/manifests, environment and commands/logs. This slice changes only `tools/ui_snapshots.py`,
+`tests/test_snapshot_fixtures.py` and four existing docs (development-state, environments, refactor/baseline,
+refactor/test-edits). Same27 pending paths and empty index; no Git mutation or reference promotion.
+
+Next owner decision: final reviewed candidate approval; then separate explicit F/A Git authorization per
+bootstrap. Ordinary future changes explicitly reuse the same approved immutable F. No final Step9, feature,
+release, full accessibility or Package B–F acceptance. Existing prioritized debt remains: Folder concurrency/
+identity/recovery, alias preservation, checked Settings publication, registry/callback/live-session safety,
+UX-N1/N2,D2/D3/D5/D8,UX-S9-01–04,accessibility/locales,phase-end performance and actual remote CI.
+
+
+## Step9 final candidate owner approval / provisional source authorization — 2026-12-07
+
+**STEP 9 CANDIDATE APPROVED — PROVISIONAL SOURCE CHECKPOINT AUTHORIZED**
+
+Owner reviewed the report, decisions, bootstrap and portable archive, independently verifying ZIP CRC,
+all191 payload hashes,118-image inventory/dimensions/hashes, both manifests and included fixture sources.
+Scoped candidate identities (immutable):
+
+- ZIP SHA-256: `6586f7faa1b75d017c7babe23752a094f4fb4bc48573dbb3279ec36630873635`.
+- Image-manifest SHA-256: `713451798f6471a3d1bf037b262da66dab680cc9519b14f223aa7aa034ecb22b`.
+- 887-file source-manifest SHA-256: `5bd1f70de65c38a5e9ac3ca0524540080ab3baf18c6d3a09b26b18de2525175a`.
+
+Approval includes documented controlled rendering conditions, corrected Sidebar layout/geometry, four
+candidate tree dimensions and actual inactive-session activity state. It does not assert every product
+screen is defect-free, waive existing debt or establish final Step9/product/release acceptance.
+
+Start reverified: branch `feature/environments`, HEAD `947479b96a698ec77941541f8f0270074a1267fa`, empty index,
+exact27 pending paths and all887 approved file hashes. This document's explicitly authorized closeout is
+recorded as a separate delta; the original approved manifest remains unchanged. All technical/rendering
+inputs remain hash-identical. No production, test, fixture, gate, comparator, policy or dependency edits.
+
+New non-Sidebar review backlog, retained despite reference approval:
+
+- **UX-RDP-01 — high, observed screenshot geometry defect:** RDP Devices Shared Folders Name and Read-only
+  columns are excessively narrow; headings wrap character-by-character, consume vertical space and obscure
+  the first row (including Light full-resolution capture). Investigate actual mapped dialog and correct in
+  a separately authorized UI/UX package. No correction authorized here.
+- **UX-DLG-01 — medium, interaction review required:** lower RDP/File Transfer configuration content appears
+  outside screenshot viewports. Verify mapped scrolling, keyboard focus/field reachability and footer
+  behavior. Not yet a confirmed interaction defect.
+- **UX-DLG-02 — medium, contrast review required:** Dark secondary explanations appear low-contrast. Measure
+  actual ratios against Relay/accessibility contracts; do not claim a confirmed violation before measurement.
+
+Authorized F message: `feat(environments): integrate sidebar grouping and governed visual references`.
+All27 pending paths form one provisional checkpoint; no accepted-reference registry/manifest is included.
+Mandatory nonvisual stages precede commit; exact results, staging verification, F parent/tree/hash, immutable
+export provenance and118-image comparison are recorded in the external source-F report. A provisional F is
+not final Step9 acceptance. Only after successful immutable reproduction may the owner separately authorize
+approval-only A, followed by the complete mandatory gate using approved full F and final scoped acceptance.
+
+Evidence/authorization/delta/report: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/step9-source-f/`.
+No source-F result is predeclared in this authorization checkpoint. On a failed check or differing immutable
+render, stop and preserve current index/commit/source/evidence without amendment, reset or substituted images.
+
+Historical pre-refactor73FAIL/45PASS/exit1 and separate Relay FAIL/disposition remain. All prior Folder
+concurrency/identity/recovery,alias/Settings-publication,registry/callback/live classification,B–F,UX-N1/N2,
+D2/D3/D5/D8,UX-S9-01–04,accessibility/locales,phase-end performance and actual remote CI requirements remain.
+No approval A,registry activation,default-reference change,push/release/tag or Steps10–11 is authorized.

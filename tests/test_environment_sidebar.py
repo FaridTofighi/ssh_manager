@@ -1,0 +1,409 @@
+"""Actual sidebar composition, view state, guarded drops and non-default UI persistence."""
+import copy
+import unittest
+from unittest import mock
+
+from ophion.environments import EnvironmentRegistry, EnvironmentSettings
+from ophion.gtkui.constants import RowKind, TreeColumn
+from ophion.gtkui.controllers.env_filters import current_filters, filter_rows, toggle_filter
+from ophion.gtkui.controllers.tree_controller import build_tree_rows
+from ophion.gtkui.controllers.ui_state import UiState
+from tests.gtk_window_fixture import WindowSandbox, display_available
+from tests.test_env_grouping import registry, sample
+
+
+class EnvironmentFilterTests(unittest.TestCase):
+    def test_default_ui_keys_remain_absent_and_invalid_values_coerce(self):
+        state = UiState.from_dict({"group_by": "bogus", "env_filter": "Production"})
+        self.assertEqual(state.group_by, "folders"); self.assertEqual(state.env_filter, [])
+        self.assertNotIn("group_by", state.to_dict()); self.assertNotIn("env_filter", state.to_dict())
+
+    def test_nondefault_roundtrip_including_no_environment(self):
+        state = UiState.from_dict({"group_by": "environment", "env_filter": ["Production", "", "Production", False]})
+        self.assertEqual(state.env_filter, ["Production", ""])
+        restored = UiState.from_dict(state.to_dict())
+        self.assertEqual((restored.group_by, restored.env_filter), ("environment", ["Production", ""]))
+
+    def test_stale_names_drop_and_aliases_follow_registry(self):
+        self.assertEqual(current_filters(["prod", "Production", "missing", ""], registry()), ["Production", ""])
+        self.assertEqual(current_filters([""], EnvironmentRegistry(EnvironmentSettings(items=[]))), [])
+
+    def test_single_multiple_active_and_all(self):
+        self.assertEqual(toggle_filter([], "Production"), ["Production"])
+        self.assertEqual(toggle_filter(["Production"], "Production"), [])
+        self.assertEqual(toggle_filter(["Production"], "Staging", True), ["Production", "Staging"])
+        self.assertEqual(toggle_filter(["Production", "Staging"], "Production", True), ["Staging"])
+        self.assertEqual(toggle_filter(["Production"], None), [])
+
+    def test_counts_ignore_chip_but_restricted_rows_prune_and_keep_identities(self):
+        rows = build_tree_rows([(sample(), False)])
+        selected, counts = filter_rows(rows, registry(), ["Production"])
+        self.assertEqual(counts, {"Production": 1, "Staging": 1, "": 1, None: 1})
+        self.assertEqual(selected[0].count, 1)
+        source = next(r for top in rows for r in top.walk() if r.kind is RowKind.HOST)
+        result = next(r for top in selected for r in top.walk() if r.kind is RowKind.HOST)
+        self.assertIs(source, result)
+        self.assertEqual(rows[0].count, 4)
+
+
+@unittest.skipUnless(display_available(), "GTK display required")
+class EnvironmentSidebarTests(unittest.TestCase):
+    store = True
+
+    def setUp(self):
+        from ophion.inventory.openssh import iter_hosts
+        self.sandbox = WindowSandbox(store=self.store)
+        self.addCleanup(self.sandbox.close)
+        self.win = self.sandbox.window
+        self.controller = self.win.environments.sidebar
+        self.controls = self.controller.controls
+        for host in list(iter_hosts(self.win.manager.tree)):
+            candidate = copy.deepcopy(host)
+            candidate.metadata["environment"] = {"web-01": "prod", "web-02": "Staging", "db-primary": "Production"}.get(host.alias, "")
+            ok, message = self.win.manager.update_host(host.parent_group, host.child_group, host.alias, candidate)
+            self.assertTrue(ok, message)
+        self.win.tree.rebuild(refresh=True)
+        self.win.tree_view.expand_all_rows()
+
+    def host(self, alias):
+        return self.win.tree.find_host_by_alias(alias)
+
+    def visible(self):
+        values = []
+        self.win.tree_store.foreach(lambda model, _path, it: values.append(model.get_value(it, TreeColumn.ALIAS))
+                                    if model.get_value(it, TreeColumn.KIND) == "host" else None)
+        return set(values)
+
+    def select(self, alias):
+        host = self.host(alias)
+        self.win.tree.select_host(host.parent_group, host.child_group, host.alias)
+        return host
+
+    def environment_path(self, name):
+        return self.win.tree.find_tree_path(lambda model, it: model.get_value(it, TreeColumn.KIND) == "environment"
+                                           and model.get_value(it, TreeColumn.TEXT) == name)
+
+    def test_controls_visible_and_programmatic_render_never_changes_choice(self):
+        self.assertTrue(self.controls.get_visible())
+        self.assertTrue(self.controls.mode_buttons["environment"].get_visible())
+        self.controls.mode_buttons["environment"].clicked()
+        self.assertEqual(self.controller.mode, "environment")
+        self.controller.render()
+        self.assertEqual(self.controller.mode, "environment")
+        self.assertEqual(self.win.tree_store[0][TreeColumn.KIND], "environment")
+
+    def test_chips_filter_and_counts_ignore_selection(self):
+        self.controls.buttons["Production"].clicked()
+        self.assertEqual(self.visible(), {"web-01", "db-primary"})
+        self.assertEqual(self.controller.counts, {"Production": 2, "Staging": 1, "": 1})
+        self.assertTrue(self.controls.reset.get_visible())
+        self.controls.buttons["Production"].clicked()
+        self.assertEqual(len(self.visible()), 4)
+        self.assertFalse(self.controls.reset.get_visible())
+
+    def test_multiple_selection_and_no_environment(self):
+        self.controller.set_filter("Production")
+        self.controller.set_filter("Staging", True)
+        self.assertEqual(self.visible(), {"web-01", "web-02", "db-primary"})
+        self.controller.set_filter("")
+        self.assertEqual(self.visible(), {"stage-app"})
+
+    def test_combined_constraints_restore_only_when_every_constraint_clears(self):
+        self.select("db-primary")
+        self.win._sidebar.search_entry.set_text("web")
+        self.controller.set_filter("Production")
+        self.assertEqual(self.visible(), {"web-01"})
+        self.assertEqual(self.win.tree.selected_hosts(), [])
+        self.controller.clear()
+        self.assertEqual(self.visible(), {"web-01", "web-02"})
+        self.assertEqual(self.win.tree.selected_hosts(), [])
+        self.win._sidebar.search_entry.set_text("")
+        self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["db-primary"])
+
+    def test_explicit_new_selection_wins_over_excluded_history(self):
+        self.select("web-01")
+        self.controller.set_filter("Staging")
+        self.select("web-02")
+        self.controller.clear()
+        self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["web-02"])
+
+    def test_smart_group_composition_and_no_results_reset(self):
+        from ophion.smart_groups import SmartGroup
+        self.win.tree.smart_groups = [SmartGroup("Production", "environment:prod")]
+        self.win._sidebar.set_smart_groups(["Production"])
+        self.win.tree.on_smart_group_activated(0)
+        self.controller.set_filter("Staging")
+        self.assertEqual(self.visible(), set())
+        self.assertEqual(self.win._sidebar.stack.get_visible_child_name(), "no-results")
+        self.assertIn("Staging", self.controls.buttons)
+        self.win._sidebar.clear_all()
+        self.assertEqual(len(self.visible()), 4)
+        self.assertEqual(self.controller.ui.env_filter, [])
+
+    def test_mode_expansion_is_separate_and_selected_host_survives(self):
+        before = set(self.win.tree_view.expanded_keys)
+        self.select("web-01")
+        self.controller.set_mode("environment")
+        self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["web-01"])
+        grouped = set(self.win.tree_view.expanded_keys)
+        self.assertTrue(grouped)
+        self.assertNotEqual(before, grouped)
+        self.controller.set_mode("folders")
+        self.assertEqual(self.win.tree_view.expanded_keys, before)
+        self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["web-01"])
+        self.controller.set_mode("environment")
+        self.assertEqual(self.win.tree_view.expanded_keys, grouped)
+
+    def test_empty_registry_hides_controls_and_clears_invisible_filter(self):
+        self.controller.set_filter("Production")
+        self.controller.set_mode("environment")
+        self.win.environments.registry.set(EnvironmentSettings(items=[]))
+        self.assertFalse(self.controls.get_visible())
+        self.assertEqual(self.controller.ui.env_filter, [])
+        self.assertEqual(self.controller.mode, "folders")
+        self.assertEqual(len(self.visible()), 4)
+
+    def test_registry_changes_update_counts_and_drop_stale_chips(self):
+        self.controller.set_filter("Production")
+        settings = self.win.environments.registry.settings.copy()
+        settings.items = [env for env in settings.items if env.name != "Production"]
+        self.win.environments.registry.set(settings)
+        self.assertEqual(self.controller.ui.env_filter, [])
+        self.assertNotIn("Production", self.controls.buttons)
+        self.assertEqual(len(self.visible()), 4)
+
+    def test_accessible_names_tooltips_and_nonwrapping_container(self):
+        from gi.repository import Gtk
+        self.assertIsInstance(self.controls.chips, Gtk.Box)
+        button = self.controls.buttons["Production"]
+        self.assertEqual(button.get_accessible().get_name(), "Production, 2 hosts, filter")
+        self.assertEqual(button.get_tooltip_text(), "Production, 2 hosts, filter")
+        self.assertTrue(button.get_can_focus())
+        self.assertEqual(self.controls.scroller.get_policy(), (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER))
+
+    def test_mapped_keyboard_activation_and_narrow_overflow(self):
+        from gi.repository import Gdk
+        from tests.test_native_ui import pump
+        self.sandbox.show_patch.stop()
+        self.win.show_all(); self.win.present()
+        self.win._paned.set_position(220)
+        button = self.controls.buttons["Production"]
+        button.grab_focus()
+        pump(2, until=lambda: button.get_mapped() and self.win.get_focus() is button)
+        self.assertGreater(self.controls.chips.get_allocated_width(), self.controls.scroller.get_allocated_width())
+        self.assertGreaterEqual(button.get_allocated_width(), button.get_preferred_width()[1])
+        for key, expected in ((Gdk.KEY_space, {"web-01", "db-primary"}),
+                              (Gdk.KEY_Return, {"web-01", "web-02", "db-primary", "stage-app"})):
+            for kind in (Gdk.EventType.KEY_PRESS, Gdk.EventType.KEY_RELEASE):
+                event = Gdk.Event.new(kind)
+                event.window = self.win.get_window(); event.send_event = True
+                event.time = Gdk.CURRENT_TIME; event.keyval = key; event.state = Gdk.ModifierType(0)
+                event.hardware_keycode = Gdk.Keymap.get_for_display(self.win.get_display()).get_entries_for_keyval(key)[1][0].keycode
+                event.group = 0
+                event.set_device(self.win.get_display().get_default_seat().get_keyboard())
+                self.win.event(event)  # GtkWindow owns focused-button keyboard activation.
+            pump(2, until=lambda: self.visible() == expected)
+            self.assertEqual(self.visible(), expected)
+            self.assertIs(self.win.get_focus(), button)
+            adjustment = self.controls.scroller.get_hadjustment()
+            def fits():
+                allocation = button.get_allocation()
+                return allocation.x + allocation.width <= adjustment.get_value() + adjustment.get_page_size()
+            pump(2, until=fits)
+            self.assertTrue(fits())
+        last = self.controls.buttons[""]
+        last.grab_focus()
+        adjustment = self.controls.scroller.get_hadjustment()
+        pump(2, until=lambda: adjustment.get_value() > 0)
+        self.assertGreater(adjustment.get_value(), 0)
+        self.assertIs(self.win.get_focus(), last)
+
+    def test_mapped_mode_buttons_support_space_and_enter(self):
+        from gi.repository import Gdk
+        from tests.test_native_ui import pump
+        self.sandbox.show_patch.stop()
+        self.win.show_all(); self.win.present()
+        for mode, key in (("environment", Gdk.KEY_space), ("folders", Gdk.KEY_Return)):
+            button = self.controls.mode_buttons[mode]
+            button.grab_focus()
+            pump(2, until=lambda: button.get_mapped() and self.win.get_focus() is button)
+            for kind in (Gdk.EventType.KEY_PRESS, Gdk.EventType.KEY_RELEASE):
+                event = Gdk.Event.new(kind)
+                event.window = self.win.get_window(); event.send_event = True
+                event.time = Gdk.CURRENT_TIME; event.keyval = key; event.state = Gdk.ModifierType(0)
+                event.hardware_keycode = Gdk.Keymap.get_for_display(self.win.get_display()).get_entries_for_keyval(key)[1][0].keycode
+                event.group = 0
+                event.set_device(self.win.get_display().get_default_seat().get_keyboard())
+                self.win.event(event)
+            pump(2, until=lambda: self.controller.ui.group_by == mode)
+            self.assertEqual(self.controller.ui.group_by, mode)
+            self.assertTrue(button.get_active())
+            self.assertIs(self.win.get_focus(), button)
+            self.assertEqual(self.visible(), {"web-01", "web-02", "db-primary", "stage-app"})
+
+    def test_dense_controls_keep_targets_and_restore_hidden_tree_spacing(self):
+        from gi.repository import Gtk
+        from ophion.gtkui.theme import density
+        from ophion.gtkui.theme.tokens import Layout
+        from tests.test_native_ui import pump
+        self.sandbox.show_patch.stop()
+        self.win.show_all()
+        for preset in ("compact", "comfortable", "compact"):
+            with self.subTest(density=preset):
+                self.win.set_density(preset)
+                self.win._paned.set_position(220 if preset == "compact" else 300)
+                for _ in range(3):
+                    self.win.check_resize(); pump()
+                self.assertEqual(self.win._sidebar._scroller.get_margin_top(), 0)
+                self.assertEqual(self.controls.get_margin_top(), 0)
+                for button in (*self.controls.mode_buttons.values(), *self.controls.buttons.values()):
+                    self.assertGreaterEqual(button.get_allocated_height(), density.MIN_TARGET_PX)
+                    self.assertGreaterEqual(button.get_allocated_width(), density.MIN_TARGET_PX)
+                    label = button.get_child()
+                    self.assertGreaterEqual(label.get_allocated_height(), label.get_preferred_height()[0])
+                    self.assertTrue(button.get_can_focus())
+                self.assertLessEqual(self.controls.mode_row.get_allocated_height(),
+                                     self.controls.chips.get_allocated_height())
+        settings = self.win.environments.registry.settings.copy()
+        self.win.environments.registry.set(EnvironmentSettings(items=[]))
+        pump()
+        self.assertFalse(self.controls.get_visible())
+        self.assertEqual(self.win._sidebar._scroller.get_margin_top(), Layout.Sidebar.TREE_TOP_GAP)
+        self.win.environments.registry.set(settings)
+        pump()
+        self.assertEqual(self.win._sidebar._scroller.get_margin_top(), 0)
+        self.assertEqual(self.controls.scroller.get_policy(), (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER))
+
+    def test_direct_manage_navigation_cancel_preserves_settings(self):
+        from gi.repository import Gtk
+        from ophion.gtkui.dialogs.preferences import PreferencesDialog
+        before = self.win.environments.registry.settings.copy()
+        pages = []
+        def run(dialog):
+            pages.append(dialog.layout.current_page)
+            return Gtk.ResponseType.CANCEL
+        with mock.patch.object(PreferencesDialog, "run", run):
+            self.win.app_dialogs.open_settings("environments")
+        self.assertEqual(pages, ["environments"])
+        self.assertEqual(self.win.environments.registry.settings, before)
+
+    def test_destroy_unsubscribes_registry_and_theme(self):
+        controller = self.controller
+        controller.controls.destroy()
+        self.assertNotIn(controller._changed, controller.registry._subscribers)
+        self.assertNotIn(controller._theme_changed, controller._theme._listeners)
+
+    def begin_drop(self, alias="web-01", destination="Staging"):
+        from ophion.gtkui.controllers import environment_drop
+        from gi.repository import Gtk
+        self.controller.set_mode("environment")
+        self.select(alias)
+        environment_drop.begin(self.win.dnd)
+        payload = copy.deepcopy(self.win.dnd._environment_payload)
+        path = self.environment_path(destination)
+        target = self.win.dnd.resolve_drop_target(path, Gtk.TreeViewDropPosition.INTO_OR_AFTER)
+        return payload, target
+
+    def test_drag_host_to_environment_uses_guarded_persistence(self):
+        payload, target = self.begin_drop()
+        self.assertTrue(self.win.dnd.handle_drop(payload, target))
+        self.win.manager.refresh()
+        self.assertEqual(self.host("web-01").metadata["environment"], "Staging")
+        self.assertIsNone(self.win.dnd._environment_selection)
+
+    def test_drag_stale_environment_is_rejected(self):
+        payload, target = self.begin_drop()
+        host = self.host("web-01"); candidate = copy.deepcopy(host); candidate.metadata["environment"] = "Development"
+        self.assertTrue(self.win.manager.update_host(host.parent_group, host.child_group, host.alias, candidate)[0])
+        self.assertFalse(self.win.dnd.handle_drop(payload, target))
+        self.win.manager.refresh()
+        self.assertEqual(self.host("web-01").metadata["environment"], "Development")
+
+    def test_drag_deleted_replacement_is_not_retargeted(self):
+        from ophion.config import HostEntry
+        payload, target = self.begin_drop()
+        host = self.host("web-01")
+        replacement = HostEntry(host.alias, dict(host.options), metadata=dict(host.metadata))
+        self.assertTrue(self.win.manager.delete_host(host.parent_group, host.child_group, host.alias)[0])
+        self.assertTrue(self.win.manager.add_host(host.parent_group, host.child_group, replacement)[0])
+        if self.store:
+            self.assertNotEqual(self.host("web-01").id, host.id)
+        self.assertFalse(self.win.dnd.handle_drop(payload, target))
+        self.win.manager.refresh()
+        self.assertEqual(self.host("web-01").metadata["environment"], "prod")
+
+    def test_drag_readonly_target_is_skipped_truthfully(self):
+        with mock.patch.object(self.win.creds, "host_is_read_only", return_value=True):
+            payload, target = self.begin_drop()
+            self.assertFalse(self.win.dnd.handle_drop(payload, target))
+        self.win.manager.refresh()
+        self.assertEqual(self.host("web-01").metadata["environment"], "prod")
+        self.assertTrue(any("read-only" in item.text for item in self.win._toasts.history.items()))
+
+    def test_drag_more_than_ten_requires_confirmation_and_cancel_keeps_rows(self):
+        from ophion.config import HostEntry
+        from ophion.gtkui.controllers import environment_drop
+        from gi.repository import Gtk
+        original = self.host("web-01")
+        for index in range(11):
+            entry = HostEntry(f"bulk-{index}", {"hostname": f"bulk-{index}.invalid"})
+            self.assertTrue(self.win.manager.add_host(original.parent_group, original.child_group, entry)[0])
+        self.win.tree.rebuild(refresh=True)
+        self.controller.set_mode("environment")
+        self.win.tree_view.expand_all_rows()
+        selection = self.win.tree_view.get_selection(); selection.unselect_all()
+        for alias in [f"bulk-{i}" for i in range(11)]:
+            host = self.host(alias)
+            selection.select_path(self.win.tree_view.row_path("host", host.parent_group, host.child_group, alias))
+        environment_drop.begin(self.win.dnd)
+        payload = copy.deepcopy(self.win.dnd._environment_payload)
+        target = self.win.dnd.resolve_drop_target(self.environment_path("Staging"), Gtk.TreeViewDropPosition.INTO_OR_AFTER)
+        with mock.patch("ophion.gtkui.controllers.environment_actions._confirm", return_value=False) as confirm:
+            self.assertFalse(self.win.dnd.handle_drop(payload, target))
+            self.assertEqual(confirm.call_args.args[1:], (11, "Staging"))
+        self.win.manager.refresh()
+        self.assertTrue(all(not self.host(f"bulk-{i}").metadata.get("environment") for i in range(11)))
+
+    def test_folder_drop_moves_host_without_changing_environment(self):
+        from gi.repository import Gtk
+        self.controller.set_mode("environment")
+        self.select("web-01")
+        payload = self.win.dnd.serialize_payload()
+        destination = self.host("stage-app")
+        path = self.win.tree_view.row_path("child", destination.parent_group, destination.child_group)
+        target = self.win.dnd.resolve_drop_target(path, Gtk.TreeViewDropPosition.INTO_OR_AFTER)
+        self.assertTrue(self.win.dnd.handle_drop(payload, target))
+        self.win.manager.refresh()
+        moved = self.host("web-01")
+        self.assertEqual((moved.parent_group, moved.child_group), (destination.parent_group, destination.child_group))
+        self.assertEqual(moved.metadata["environment"], "prod")
+
+    def test_row_badge_is_precomputed_and_grouped_hosts_do_not_duplicate_it(self):
+        view = self.win.tree_view; host = self.host("web-01")
+        path = view.row_path("host", host.parent_group, host.child_group, host.alias)
+        with mock.patch.object(self.win.environments.registry, "resolve", side_effect=AssertionError("render must not resolve")):
+            view._row_data(None, view.row_renderer, view.store, view.store.get_iter(path))
+        self.assertEqual(view.row_renderer.environment_badge, "PROD")
+        self.assertIsNotNone(view.row_renderer.environment_style)
+        self.controller.set_mode("environment")
+        path = view.row_path("host", host.parent_group, host.child_group, host.alias)
+        view._row_data(None, view.row_renderer, view.store, view.store.get_iter(path))
+        self.assertEqual(view.row_renderer.environment_badge, "")
+
+    def test_drag_folder_is_refused_without_inventory_mutation(self):
+        from ophion.gtkui.controllers import environment_drop
+        from gi.repository import Gtk
+        self.controller.set_mode("environment")
+        path = self.environment_path("Staging")
+        target = self.win.dnd.resolve_drop_target(path, Gtk.TreeViewDropPosition.INTO_OR_AFTER)
+        self.win.tree.select_child_group("prod", "web.conf")
+        environment_drop.begin(self.win.dnd)
+        payload = copy.deepcopy(self.win.dnd._environment_payload)
+        self.assertFalse(environment_drop.allowed(self.win.dnd, (path, Gtk.TreeViewDropPosition.INTO_OR_AFTER)))
+        self.assertFalse(self.win.dnd.handle_drop(payload, target))
+        self.assertEqual(len(self.visible()), 4)
+
+
+@unittest.skipUnless(display_available(), "GTK display required")
+class FolderEnvironmentSidebarTests(EnvironmentSidebarTests):
+    store = False

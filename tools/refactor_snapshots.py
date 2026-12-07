@@ -12,12 +12,18 @@ keeps the comparison exact without committing images. An image passes when its s
 
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
 import tarfile
 import tempfile
 from pathlib import Path
 from typing import List, Tuple
+
+try:
+    from tools.snapshot_reference import approved_manifest, verify_rendered
+except ModuleNotFoundError:  # direct script invocation from tools/
+    from snapshot_reference import approved_manifest, verify_rendered
 
 ROOT = Path(__file__).resolve().parents[1]
 TOLERANCE = 0.01  # fraction of differing bytes per image: two renders of unchanged code differ by up to 0.45 %
@@ -27,7 +33,7 @@ def render(tree: Path, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     subprocess.run([sys.executable, str(ROOT / "tools" / "run_gtk_tests.py"), "--", sys.executable,
                     str(tree / "tools" / "ui_snapshots.py"), str(out)], check=True, cwd=tree,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                   stdout=subprocess.DEVNULL)
 
 
 def export(tag: str, target: Path) -> None:
@@ -77,14 +83,27 @@ def compare(baseline: Path, current: Path) -> List[str]:
 
 
 def main(argv: List[str]) -> int:
-    tag = argv[argv.index("--tag") + 1] if "--tag" in argv else "pre-refactor"
-    with tempfile.TemporaryDirectory(prefix="ophion-snapshots-") as tmp:
-        work = Path(tmp)
-        export(tag, work / "tree")
-        render(work / "tree", work / "baseline")
-        render(ROOT, work / "current")
-        problems = compare(work / "baseline", work / "current")
-        count = len(list((work / "baseline").glob("*.png")))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", nargs="?", choices=["check"], default="check")
+    parser.add_argument("--tag", default="pre-refactor")
+    tag = parser.parse_args(argv).tag
+    try:
+        manifest = None if tag == "pre-refactor" else approved_manifest(ROOT, tag)
+        with tempfile.TemporaryDirectory(prefix="ophion-snapshots-") as tmp:
+            work = Path(tmp)
+            export(tag, work / "tree")
+            render(work / "tree", work / "baseline")
+            if manifest is not None:
+                verify_rendered(work / "baseline", manifest, reference=True)
+            render(ROOT, work / "current")
+            if manifest is not None:
+                verify_rendered(work / "current", manifest, reference=False)
+            problems = compare(work / "baseline", work / "current")
+            count = len(list((work / "baseline").glob("*.png")))
+    except (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError, TypeError, KeyError, AttributeError) as exc:
+        print(f"snapshots: reference/capture FAILED: {exc}", file=sys.stderr)
+        return 1
+
     for problem in problems:
         print(f"snapshots: {problem}")
     print(f"snapshots: {'FAILED' if problems else 'ok'} ({count} images, {tag} vs working tree)")

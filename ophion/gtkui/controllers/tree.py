@@ -30,6 +30,7 @@ from .tree_controller import (  # noqa: E402
 )
 from .base import ControllerBase  # noqa: E402
 from .env_grouping import view_key  # noqa: E402
+from . import environment_sidebar  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -66,21 +67,9 @@ class TreeController(ControllerBase):
         self.filter_error = error
         self.win._sidebar.set_filter_error(error)
         inventories = self.inventories()
-        rows = build_tree_rows(
-            inventories,
-            query,
-            terms,
-            TreeCallbacks(
-                display_user=self.win.creds.display_username_for_host,
-                status=lambda key: self.host_status.get(key, "unknown"),
-                color=self.win.colors.item_color_for,
-                read_only=lambda host: not self.win.creds.permissions_for_host(host).get("can_edit", True),
-                password=self.win.creds.password_summary,
-                favorite=self.win.favorites.is_favorite_host,
-                environment=self._environment_key,
-            ),
-        )
+        rows = _build_inventory_rows(self, inventories, query, terms)
         filtered = bool(query.strip() or terms)
+        rows, filtered = environment_sidebar.prepare_rows(self, rows, filtered)
         # Model replacement emits selection changes; they are not user intent.
         with _begin_view_rebuild(self, filtered) as selected:
             self.host_lookup.clear()
@@ -96,13 +85,15 @@ class TreeController(ControllerBase):
             # Filtered: the ancestors of the matches, temporarily (clearing restores the user's view).
             temporary = search_reveal_keys_resolved(rows, query, terms, self.win.favorites.is_favorite_host,
                                                     self._environment_key) if filtered else None
+            temporary = environment_sidebar.reveal_keys(self, rows, temporary)
             self.host_iters = self.win.tree_view.populate(rows, temporary=temporary)
             self.win.creds.prune_bindings()  # app store: bindings of deleted hosts go away
             favorites = getattr(self.win, "favorites", None)
             if favorites is not None:
                 favorites.inventory_changed()  # a fresh lookup; favorites of deleted items go away
             self.restore_selection(*selected)
-            self.win._sidebar.set_page(TreePage(sidebar_page_for(inventories, rows, bool(query or terms))))
+            environment_sidebar.after_rebuild(self, selected)
+            self.win._sidebar.set_page(TreePage(sidebar_page_for(inventories, rows, filtered)))
             if hasattr(self.win._sidebar, "set_host_count"):
                 self.win._sidebar.set_host_count(
                     sum(len(group.hosts) for groups in self.win.manager.tree.values() for group in groups.values())
@@ -603,6 +594,15 @@ class TreeController(ControllerBase):
                 read_only=parent.startswith("[Shared] "),
             )
         return details_presenter.empty_detail()
+
+
+def _build_inventory_rows(owner, inventories, query, terms):
+    return build_tree_rows(inventories, query, terms, TreeCallbacks(
+        display_user=owner.win.creds.display_username_for_host,
+        status=lambda key: owner.host_status.get(key, "unknown"), color=owner.win.colors.item_color_for,
+        read_only=lambda host: not owner.win.creds.permissions_for_host(host).get("can_edit", True),
+        password=owner.win.creds.password_summary, favorite=owner.win.favorites.is_favorite_host,
+        environment=owner._environment_key))
 
 
 def _group_context_menu(owner, kind, data, accels):

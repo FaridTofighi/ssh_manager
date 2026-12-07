@@ -122,7 +122,9 @@ class SettingsPageLayout(Gtk.Box):
 
     def show_page(self, page_id: str) -> None:
         row = self._rows.get(page_id)
-        if row is not None:
+        if row is not None and not row.get_no_show_all():
+            row.show_all()
+            self._pages[page_id].show_all()
             self._sidebar.select_row(row)
 
     def set_page_visible(self, page_id: str, visible: bool) -> None:
