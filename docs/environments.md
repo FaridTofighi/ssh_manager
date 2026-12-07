@@ -175,3 +175,20 @@ The approved recovered Sidebar design and narrow25-row Compact contract remain.
 The complete snapshot set now includes all Comfortable connecting/shared icon rows;
 reference approval remains a separate owner decision. Broader Folder concurrency,
 recovery, lifecycle, accessibility, locale and performance debt is not waived.
+
+
+## Step9 scoped acceptance — AAE Mission02, 2026-12-07
+
+The recovered Sidebar design and its owner-approved geometry/density are now
+validated by the complete local mandatory gate against the committed approved
+118-image reference. Folders/Environment grouping, horizontal multi-select chips,
+counts/badges, per-mode state and guarded assignment retain their existing
+behavior. The active reference source is
+`a57985e9963def1fbcc515562467ad2307c2aa4c`; its exact owner decision and immutable
+artifact are repository-accessible. This closes Step9's reference/gate blocker.
+
+Step9 acceptance is local and scoped. Ubuntu renderer compatibility and actual
+remote CI remain unverified. Existing UI/UX/accessibility, Folder concurrency and
+broader engineering debt are not waived. Protected Environment settings remain
+configuration; Step10 Production Safety and Step11 final integration have not
+been implemented or accepted by this checkpoint.
