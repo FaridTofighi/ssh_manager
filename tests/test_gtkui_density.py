@@ -364,7 +364,9 @@ class RealLayoutTests(unittest.TestCase):
         self.assertLessEqual(max(budget["row_heights"].values()), 30 + COMPACT.tree.GROUP_GAP)
         self.assertLessEqual(budget["row_heights"]["host"], 30)
         self.assertGreaterEqual(budget["row_heights"]["host"], 28)
-        self.assertGreaterEqual(budget["tree_rows"], 28)
+        # Owner-approved recovered Sidebar: populated controls at 1920x1041 only.
+        # The 70px control-area increase preserves targets and focus clearance.
+        self.assertGreaterEqual(budget["tree_rows"], 25)
 
     def test_host_panel_never_resizes_the_terminal_and_tabs_overflow(self) -> None:
         result = _run_child("workspace")

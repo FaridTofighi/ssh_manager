@@ -245,8 +245,8 @@ class StarActionTests(FavoritesCase):
 GOLDEN = {
     "comfortable": {"header": (24, 29, 235, 52), "search": (24, 103, 234, 46), "stack": (0, 149, 283, 584),
                     "tree": (0, 169, 283, 564), "footer": (0, 733, 283, 67)},
-    "compact": {"header": (12, 0, 259, 40), "search": (12, 40, 259, 32), "stack": (0, 72, 283, 696),
-                "tree": (0, 78, 283, 690), "footer": (0, 768, 283, 32)},
+    "compact": {"header": (12, 0, 259, 40), "search": (12, 52, 259, 32), "stack": (0, 84, 283, 684),
+                "tree": (0, 90, 283, 678), "footer": (0, 768, 283, 32)},
 }
 GOLDEN_DISPLAY = "private-96dpi"
 
@@ -320,8 +320,12 @@ class SectionVisibilityTests(SectionCase):
                     if os.environ.get("OPHION_TEST_DISPLAY") == GOLDEN_DISPLAY:
                         expected = dict(GOLDEN[preset.value])
                         if populated:
-                            bounds = (0, 120, 283, 648) if preset.value == "compact" else (0, 205, 283, 528)
-                            expected.update(stack=bounds, tree=bounds)
+                            # Exact recovered geometry approved by the owner; the
+                            # stack includes the intentional tree-top spacing.
+                            if preset.value == "compact":
+                                expected.update(stack=(0, 178, 283, 590), tree=(0, 190, 283, 578))
+                            else:
+                                expected.update(stack=(0, 283, 283, 450), tree=(0, 299, 283, 434))
                         self.assertEqual(with_section, expected)
 
     def test_appears_with_one_and_goes_with_the_last(self) -> None:

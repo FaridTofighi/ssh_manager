@@ -216,3 +216,149 @@ def test_session_output_readiness_in_five_independent_processes(tmp_path):
         assert struct.unpack(">II", data[16:24]) == (1920, 1041)
         captures.append(data)
     assert all(data == captures[0] for data in captures)
+
+
+COVERAGE_SCENES = (
+    "tile-two-light-comfortable", "tile-broadcast-dark-comfortable",
+    "tree-icons-dark-comfortable", "tree-icons-light-comfortable",
+    "tree-icons-dark-compact", "tree-icons-light-compact",
+)
+
+COVERAGE_CAPTURE = r'''
+import json, sys
+from pathlib import Path
+from types import SimpleNamespace
+from tools import ui_snapshots as snapshots
+from gi.repository import Gtk, Vte
+from ophion.gtkui.constants import TreeColumn
+
+records = []
+ready = snapshots._wait_snapshot_ready
+snapshots._wait_snapshot_ready = lambda condition, description: ready(condition, description, timeout_ms=15)
+scroller = Gtk.ScrolledWindow()
+try:
+    snapshots._wait_sidebar_scrollbar(SimpleNamespace(_sidebar=SimpleNamespace(_scroller=scroller)))
+except RuntimeError as exc:
+    assert "Sidebar overlay scrollbar fully visible" in str(exc)
+else:
+    raise AssertionError("unmapped scrollbar readiness must fail boundedly")
+finally:
+    snapshots._wait_snapshot_ready = ready
+    scroller.destroy()
+
+# A failed readiness condition restores the real window instead of stranding its widgets.
+window = Gtk.Window()
+child = Gtk.Label(label="readiness cleanup")
+window.add(child)
+before_windows = set(Gtk.Window.list_toplevels())
+def failed_ready():
+    raise RuntimeError("deliberate readiness failure")
+try:
+    snapshots.capture_window(window, Path(sys.argv[1]) / "must-not-exist.png", before_capture=failed_ready)
+except RuntimeError as exc:
+    assert "deliberate readiness failure" in str(exc)
+else:
+    raise AssertionError("capture hid the readiness failure")
+assert window.get_child() is child and child.get_parent() is window
+assert set(Gtk.Window.list_toplevels()) == before_windows
+assert not (Path(sys.argv[1]) / "must-not-exist.png").exists()
+window.destroy()
+
+extent = snapshots._tree_icons_extent
+def checked_extent(window):
+    height = extent(window)
+    tree = window.tree_view
+    model = tree.get_model()
+    path = Gtk.TreePath.new_first()
+    hosts = {}
+    while True:
+        row = model[path]
+        if row[TreeColumn.HOST] is not None:
+            rect = tree.get_background_area(path, tree.get_column(0))
+            _, y = tree.convert_bin_window_to_widget_coords(rect.x, rect.y)
+            _, top = tree.translate_coordinates(window._sidebar.stack, 0, 0)
+            assert top + y >= 0 and top + y + rect.height + 8 <= height
+            hosts[row[TreeColumn.ALIAS]] = dict(status=row[TreeColumn.STATUS],
+                                               read_only=row[TreeColumn.READ_ONLY],
+                                               top=top+y, bottom=top+y+rect.height)
+        if not snapshots._next_visible_path(tree, path):
+            break
+    assert set(hosts) == {"web-stage-01", "web-stage-02", "broker-01", "10.60.110.74",
+                         "apzkrfpspst0103.fns", "apzkrfpspst0107.fns", "zk-connecting", "zk-shared"}
+    assert hosts["zk-connecting"]["status"] == "connecting"
+    assert hosts["zk-shared"]["read_only"]
+    assert hosts["apzkrfpspst0103.fns"]["status"] == "connected"
+    assert hosts["apzkrfpspst0107.fns"]["status"] == "failed"
+    real_height = window._sidebar.stack.get_allocated_height
+    window._sidebar.stack.get_allocated_height = lambda: 1
+    try:
+        extent(window)
+    except RuntimeError as exc:
+        assert "clips an expanded row" in str(exc)
+    else:
+        raise AssertionError("truncated fixture must not silently crop required rows")
+    finally:
+        window._sidebar.stack.get_allocated_height = real_height
+    records.append(dict(kind="tree", height=height, hosts=hosts))
+    return height
+snapshots._tree_icons_extent = checked_extent
+
+capture = snapshots.capture_window
+def checked_capture(window, path, *args, **kwargs):
+    notebook = window.terminal_tabs
+    tabs = notebook.tabs()
+    terminals = [tab._terminal for tab in tabs]
+    broadcast = path.name.startswith("tile-broadcast")
+    assert len(tabs) == (3 if broadcast else 2)
+    assert notebook.current_tab() is tabs[0]
+    assert notebook._broadcast_mode == broadcast
+    if broadcast:
+        assert [notebook._broadcast_included.get(tab, True) for tab in tabs] == [True, True, False]
+    def rendered(holder):
+        assert notebook.tabs() == tabs and all(tab._terminal is term for tab, term in zip(tabs, terminals))
+        assert notebook.current_tab() is tabs[0]
+        text = [(term.get_text_range_format(Vte.Format.TEXT, 0, 0, 10000, -1)[0] or "").strip()
+                for term in terminals]
+        assert text == ["ftofighi@apzkrfpspst0103:~$"] * len(tabs), text
+        scroller = window._sidebar._scroller
+        bar = scroller.get_vscrollbar()
+        adjustment = scroller.get_vadjustment()
+        assert scroller.get_overlay_scrolling() and bar.get_mapped() and bar.get_visible()
+        assert bar.get_opacity() == 1.0
+        assert adjustment.get_upper() > adjustment.get_page_size() > 0
+        records.append(dict(kind="tile", scene=path.name, sessions=len(tabs), broadcast=broadcast,
+                            text=text, opacity=bar.get_opacity(), visible=bar.get_visible(),
+                            adjustment=[adjustment.get_value(), adjustment.get_upper(), adjustment.get_page_size()],
+                            grids=[[term.get_column_count(), term.get_row_count()] for term in terminals]))
+    kwargs["on_rendered"] = rendered
+    assert kwargs["before_capture"] is not None
+    capture(window, path, *args, **kwargs)
+snapshots.capture_window = checked_capture
+output = Path(sys.argv[1])
+snapshots.run(output)
+assert len(records) == 6, records
+(output / "coverage-state.json").write_text(json.dumps(records, indent=2))
+'''
+
+
+@pytest.mark.skipif(not display_available(), reason="needs the private GTK display")
+def test_scrollbar_phase_and_complete_tree_coverage_in_three_processes(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    captures = []
+    for index in range(3):
+        output = tmp_path / str(index)
+        result = subprocess.run(
+            [sys.executable, "-c", COVERAGE_CAPTURE, str(output), *COVERAGE_SCENES],
+            cwd=root, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+            capture_output=True, text=True, timeout=120,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "FAILED" not in result.stdout and " failed:" not in result.stdout, result.stdout
+        images = {p.stem: p.read_bytes() for p in output.glob("*.png")}
+        assert set(images) == set(COVERAGE_SCENES)
+        for name, data in images.items():
+            expected = (1280, 800) if name.startswith("tile-") else (
+                (407, 653) if name.endswith("comfortable") else (283, 476))
+            assert struct.unpack(">II", data[16:24]) == expected
+        captures.append(images)
+    assert captures[0] == captures[1] == captures[2]

@@ -10,7 +10,7 @@ from ..constants import Icons  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.loader import get_theme_manager  # noqa: E402
-from ..theme.tokens import Layout, Size, Space, environment_style  # noqa: E402
+from ..theme.tokens import Layout, Radius, Size, Space, environment_style  # noqa: E402
 from .icon_button import IconButton, set_accessible_name  # noqa: E402
 
 
@@ -25,7 +25,8 @@ class EnvironmentFilters(Gtk.Box):
         self._padding = Gtk.CssProvider()
         self.set_no_show_all(True)
         self.mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.mode_row.get_style_context().add_class("linked")
+        self.mode_row.get_style_context().add_class("environment-mode")
+        self.mode_row.get_style_context().add_provider(self._padding, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
         self.mode_buttons = {}
         for mode, label in (("folders", _("Folders")), ("environment", _("Environment"))):
             button = Gtk.ToggleButton(label=label)
@@ -57,14 +58,26 @@ class EnvironmentFilters(Gtk.Box):
     def apply_density(self, tree_scroller=None) -> None:
         self.set_margin_start(Layout.Sidebar.SIDE)
         self.set_margin_end(Layout.Sidebar.SIDE)
-        self.set_margin_top(0)
         compact = density_tokens.active().compact
-        self.set_spacing(0 if compact else Space.XS)
-        # BUTTON_MIN is also the existing smallest target token. CSS min-height
-        # excludes borders, so subtract those two pixels only in Compact.
-        inner = Size.BUTTON_MIN - (2 if compact else 0)
+        self.set_margin_top(Space.M if compact else Space.L)
+        self.set_spacing(Space.M if compact else Space.L)
+        # Keep the existing outward Relay focus ring inside the chip viewport.
+        # Native colours, typography, focus and button states remain unchanged.
+        inset = Space.S
+        self.chips.set_spacing(Space.M if compact else Space.S)
+        for edge in ("top", "bottom", "start", "end"):
+            getattr(self.chips, f"set_margin_{edge}")(inset)
+        for button in self.mode_buttons.values():
+            button.set_margin_top(Space.S if compact else Space.XS)
+            button.set_margin_bottom(Space.S if compact else Space.XS)
+        self.mode_buttons["folders"].set_margin_start(inset)
+        self.mode_buttons["environment"].set_margin_end(inset)
+        self.mode_row.set_spacing(Space.M if compact else Space.S)
+        inner = Size.BUTTON_MIN + (Space.S if compact else Space.M)
         self._padding.load_from_data(
-            f"button {{ padding-top: 0; padding-bottom: 0; min-height: {inner}px; }}".encode()
+            (f"button {{ padding-top: 0; padding-bottom: 0; min-height: {inner}px; }}"
+             f"box.environment-mode {{ background-color: @sm_bg_input; border: 1px solid @sm_border_input;"
+             f" border-radius: {Radius.INPUT}px; }}").encode()
         )
         if tree_scroller is not None:
             self._tree_scroller = tree_scroller
@@ -107,6 +120,7 @@ class EnvironmentFilters(Gtk.Box):
                 text.set_max_width_chars(24)
                 button.add(text)
                 button.connect("clicked", self._clicked, name)
+                button.connect("focus-in-event", self._focus_visible)
                 self.buttons[name] = button
                 self.chips.pack_start(button, False, False, 0)
             dot = ('<span foreground="{}">●</span> '.format(environment_style(color, dark).dot) if color else "")
@@ -124,20 +138,42 @@ class EnvironmentFilters(Gtk.Box):
 
     def _tree_spacing(self) -> None:
         if self._tree_scroller is not None:
-            # The controls replace the old search-to-tree spacer; hidden controls
-            # restore it exactly. Avoid padding both sides of this inserted band.
-            self._tree_scroller.set_margin_top(0 if self.get_visible() else Layout.Sidebar.TREE_TOP_GAP)
+            self._tree_scroller.set_margin_top(
+                Space.L if self.get_visible() else Layout.Sidebar.TREE_TOP_GAP
+            )
 
     def _fit_chips(self) -> None:
         buttons = list(self.buttons.values())
         width = sum(button.get_preferred_width()[1] for button in buttons)
-        self.chips.set_size_request(width + Space.XS * max(0, len(buttons) - 1), -1)
+        self.chips.set_size_request(width + self.chips.get_spacing() * max(0, len(buttons) - 1), -1)
 
     def _focus_visible(self, _scroller, _allocation) -> None:
+        # A single long chip must fit inside the viewport, including its focus
+        # outline. The complete name remains in its tooltip/accessibility name.
+        available = self.scroller.get_allocated_width() - 2 * self.chips.get_margin_start()
+        resized = False
+        for chip in self.buttons.values():
+            context = chip.get_style_context()
+            padding = context.get_padding(chip.get_state_flags())
+            border = context.get_border(chip.get_state_flags())
+            label = chip.get_child()
+            metrics = label.get_pango_context().get_metrics(None, None)
+            # GtkLabel's character width uses the larger digit/character metric,
+            # rounded up to pixels, rather than the average glyph advance.
+            units = max(metrics.get_approximate_char_width(), metrics.get_approximate_digit_width())
+            char_width = max(1, (units + Pango.SCALE - 1) // Pango.SCALE)
+            text_width = available - padding.left - padding.right - border.left - border.right
+            chars = max(1, min(24, text_width // char_width))
+            if label.get_max_width_chars() != chars:
+                label.set_max_width_chars(chars)
+                resized = True
+        if resized:
+            self._fit_chips()
         button = self.chips.get_focus_child()
         if button is not None and button.has_focus():
             allocation = button.get_allocation()
-            self.scroller.get_hadjustment().clamp_page(allocation.x, allocation.x + allocation.width)
+            inset = self.chips.get_margin_start()
+            self.scroller.get_hadjustment().clamp_page(allocation.x - inset, allocation.x + allocation.width + inset)
 
     def _clicked(self, _button, name) -> None:
         if self._updating:

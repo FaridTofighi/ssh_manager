@@ -204,7 +204,7 @@ class SidebarView(Gtk.Box):
         row.set_spacing(side.SEARCH_GAP)
         row.set_margin_start(side.SIDE)
         row.set_margin_end(side.SEARCH_END)
-        row.set_margin_top(side.SEARCH_TOP)
+        row.set_margin_top(max(side.SEARCH_TOP, Space.L))
         self._search_icon.set_margin_start(side.SEARCH_ICON_INSET)
         self.keycap.set_margin_end(Space.M)
         self._filter_icon.set_pixel_size(size.ICON_FOOTER)

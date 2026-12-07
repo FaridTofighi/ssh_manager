@@ -241,10 +241,10 @@ class EnvironmentSidebarTests(unittest.TestCase):
             self.assertIs(self.win.get_focus(), button)
             self.assertEqual(self.visible(), {"web-01", "web-02", "db-primary", "stage-app"})
 
-    def test_dense_controls_keep_targets_and_restore_hidden_tree_spacing(self):
+    def test_separated_controls_keep_targets_and_restore_hidden_tree_spacing(self):
         from gi.repository import Gtk
         from ophion.gtkui.theme import density
-        from ophion.gtkui.theme.tokens import Layout
+        from ophion.gtkui.theme.tokens import Layout, Space
         from tests.test_native_ui import pump
         self.sandbox.show_patch.stop()
         self.win.show_all()
@@ -254,16 +254,18 @@ class EnvironmentSidebarTests(unittest.TestCase):
                 self.win._paned.set_position(220 if preset == "compact" else 300)
                 for _ in range(3):
                     self.win.check_resize(); pump()
-                self.assertEqual(self.win._sidebar._scroller.get_margin_top(), 0)
-                self.assertEqual(self.controls.get_margin_top(), 0)
+                self.assertEqual(self.win._sidebar._scroller.get_margin_top(), Space.L)
+                self.assertGreaterEqual(self.controls.get_margin_top(), Space.M)
                 for button in (*self.controls.mode_buttons.values(), *self.controls.buttons.values()):
                     self.assertGreaterEqual(button.get_allocated_height(), density.MIN_TARGET_PX)
+                    self.assertGreaterEqual(button.get_allocated_height(), 30 if preset == "compact" else 38)
                     self.assertGreaterEqual(button.get_allocated_width(), density.MIN_TARGET_PX)
                     label = button.get_child()
                     self.assertGreaterEqual(label.get_allocated_height(), label.get_preferred_height()[0])
                     self.assertTrue(button.get_can_focus())
-                self.assertLessEqual(self.controls.mode_row.get_allocated_height(),
-                                     self.controls.chips.get_allocated_height())
+                self.assertGreaterEqual(self.controls.get_spacing(), Space.M)
+                self.assertGreater(self.controls.mode_row.get_allocated_height(),
+                                   self.controls.mode_buttons["folders"].get_allocated_height())
         settings = self.win.environments.registry.settings.copy()
         self.win.environments.registry.set(EnvironmentSettings(items=[]))
         pump()
@@ -271,8 +273,77 @@ class EnvironmentSidebarTests(unittest.TestCase):
         self.assertEqual(self.win._sidebar._scroller.get_margin_top(), Layout.Sidebar.TREE_TOP_GAP)
         self.win.environments.registry.set(settings)
         pump()
-        self.assertEqual(self.win._sidebar._scroller.get_margin_top(), 0)
+        self.assertEqual(self.win._sidebar._scroller.get_margin_top(), Space.L)
         self.assertEqual(self.controls.scroller.get_policy(), (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER))
+
+    def test_focus_clearance_and_long_chips_fit_at_supported_widths(self):
+        from gi.repository import GLib, Gtk
+        from ophion.environments import Environment
+        def settled():
+            loop = GLib.MainLoop()
+            frames = []
+            expired = []
+            clock = self.win.get_frame_clock()
+            def painted(_clock):
+                frames.append(self.win.get_size())
+                if len(frames) >= 5:
+                    loop.quit()
+            def timeout():
+                expired.append(True)
+                loop.quit()
+                return False
+            signal = clock.connect("after-paint", painted)
+            tick = self.win.add_tick_callback(lambda widget, _clock: (widget.queue_draw(), True)[1])
+            deadline = GLib.timeout_add_seconds(3, timeout)
+            try:
+                loop.run()
+            finally:
+                clock.disconnect(signal)
+                self.win.remove_tick_callback(tick)
+                if GLib.MainContext.default().find_source_by_id(deadline):
+                    GLib.source_remove(deadline)
+            self.assertFalse(expired, "mapped layout did not complete")
+        self.sandbox.show_patch.stop()
+        settings = EnvironmentSettings(items=[Environment("Production"), Environment("Staging"),
+                                              Environment("Long environment label for recovery")])
+        self.win.environments.registry.set(settings)
+        self.controller.set_filter("Long environment label for recovery")
+        self.win.show_all()
+        self.win.present()
+        settled()
+        for theme in ("light", "dark"):
+            self.win._apply_theme_mode(theme)
+            for preset, minimum in (("compact", 220), ("comfortable", 300)):
+                self.win.set_density(preset)
+                for width in (minimum, 400, 480):
+                    with self.subTest(theme=theme, density=preset, width=width):
+                        self.win._paned.set_position(width)
+                        settled()
+                        self.assertEqual(self.win._sidebar.get_allocated_width(), width)
+                        controls = self.controls
+                        search = self.win._sidebar._search_row
+                        search_y = search.translate_coordinates(self.win._sidebar, 0, 0)[1]
+                        mode_y = controls.mode_row.translate_coordinates(self.win._sidebar, 0, 0)[1]
+                        self.assertGreaterEqual(mode_y - search_y - search.get_allocated_height(), 6)
+                        # Two outward 2px outlines with 1px offset must not touch.
+                        for button in controls.buttons.values():
+                            button.grab_focus()
+                            settled()
+                            self.assertTrue(button.has_focus())
+                            x, y = button.translate_coordinates(controls.scroller, 0, 0)
+                            context = button.get_style_context()
+                            flags = button.get_state_flags()
+                            halo = context.get_property("outline-width", flags) + context.get_property("outline-offset", flags)
+                            self.assertGreaterEqual(x, halo)
+                            self.assertGreaterEqual(y, halo)
+                            self.assertLessEqual(x + button.get_allocated_width() + halo,
+                                                 controls.scroller.get_allocated_width())
+                            self.assertLessEqual(y + button.get_allocated_height() + halo,
+                                                 controls.scroller.get_allocated_height())
+                            self.assertTrue(button.get_tooltip_text())
+                        self.assertEqual(controls.scroller.get_policy(),
+                                         (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER))
+        self.assertEqual(self.controller.ui.env_filter, ["Long environment label for recovery"])
 
     def test_direct_manage_navigation_cancel_preserves_settings(self):
         from gi.repository import Gtk

@@ -298,7 +298,8 @@ def _wait_snapshot_ready(ready: Callable[[], bool], description: str, timeout_ms
 
 
 # ------------------------------------------------------------------- capture
-def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered=None) -> None:
+def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered=None,
+            before_capture: Callable[[], None] | None = None) -> None:
     offscreen = Gtk.OffscreenWindow()
     offscreen.set_default_size(width, height)
     parent = widget.get_parent()
@@ -307,31 +308,39 @@ def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered
     offscreen.add(widget)
     widget.set_size_request(width, height)
     offscreen.show_all()
-    _pump()
-    # Lay out once and run what that queued (idle callbacks reacting to the final
-    # allocation, e.g. the search keycap), then capture.
-    offscreen.get_surface()
-    _pump()
-    surface = offscreen.get_surface() if offscreen.get_scale_factor() > 1 else None
-    pixbuf = None if surface is not None else offscreen.get_pixbuf()
-    if surface is not None:
-        surface.write_to_png(str(path))  # device pixels (HiDPI: GDK_SCALE=2)
-        print(f"saved {path}")
-    elif pixbuf is not None:
-        pixbuf.savev(str(path), "png", [], [])
-        print(f"saved {path}")
-    else:
-        print(f"FAILED {path}")
-    if on_rendered is not None:
-        on_rendered(widget)
-    offscreen.remove(widget)
-    widget.set_size_request(-1, -1)
-    if parent is not None:
-        parent.add(widget)
-    offscreen.destroy()
+    try:
+        _pump()
+        # Lay out once and run what that queued (idle callbacks reacting to the final
+        # allocation, e.g. the search keycap), then capture.
+        offscreen.get_surface()
+        _pump()
+        if before_capture is not None:
+            before_capture()
+            offscreen.queue_draw()
+            offscreen.get_surface()
+            _pump()
+        surface = offscreen.get_surface() if offscreen.get_scale_factor() > 1 else None
+        pixbuf = None if surface is not None else offscreen.get_pixbuf()
+        if surface is not None:
+            surface.write_to_png(str(path))  # device pixels (HiDPI: GDK_SCALE=2)
+            print(f"saved {path}")
+        elif pixbuf is not None:
+            pixbuf.savev(str(path), "png", [], [])
+            print(f"saved {path}")
+        else:
+            print(f"FAILED {path}")
+        if on_rendered is not None:
+            on_rendered(widget)
+    finally:
+        offscreen.remove(widget)
+        widget.set_size_request(-1, -1)
+        if parent is not None:
+            parent.add(widget)
+        offscreen.destroy()
 
 
-def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: int = 800, on_rendered=None) -> None:
+def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: int = 800, on_rendered=None,
+                   *, before_capture: Callable[[], None] | None = None) -> None:
     """Render a toplevel window (titlebar + content) into ``path``."""
 
     titlebar = window.get_titlebar()
@@ -350,13 +359,15 @@ def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: in
     if child is not None:
         window.remove(child)
         holder.pack_start(child, True, True, 0)
-    _render(holder, path, width, height, on_rendered)
-    if child is not None:
-        holder.remove(child)
-        window.add(child)
-    if titlebar is not None:
-        holder.remove(titlebar)
-        window.set_titlebar(titlebar)
+    try:
+        _render(holder, path, width, height, on_rendered, before_capture)
+    finally:
+        if child is not None:
+            holder.remove(child)
+            window.add(child)
+        if titlebar is not None:
+            holder.remove(titlebar)
+            window.set_titlebar(titlebar)
 
 
 def capture_dialog(dialog: Gtk.Dialog, path: Path, width: int = 0, height: int = 0) -> None:
@@ -868,6 +879,33 @@ def prepare_tree_icons(window) -> None:
     _pump()
 
 
+def _tree_icons_extent(window) -> int:
+    """Bottom of every expanded fixture row, not merely the last row that fits."""
+
+    tree = window.tree_view
+    path = Gtk.TreePath.new_first()
+    following = path.copy()
+    while _next_visible_path(tree, following):
+        path = following.copy()
+    last = tree.get_background_area(path, tree.get_column(0))
+    _bx, last_y = tree.convert_bin_window_to_widget_coords(last.x, last.y)
+    _tx, ty = tree.translate_coordinates(window._sidebar.stack, 0, 0)
+    extent = ty + last_y + last.height + 8
+    if extent > window._sidebar.stack.get_allocated_height():
+        raise RuntimeError("Tree-icon fixture viewport clips an expanded row or its overlay")
+    return extent
+
+
+def _wait_sidebar_scrollbar(window) -> None:
+    """Capture the real overlay thumb after fade-in, before GTK's later fade-out."""
+
+    bar = window._sidebar._scroller.get_vscrollbar()
+    _wait_snapshot_ready(
+        lambda: bar.get_mapped() and bar.get_opacity() == 1.0,
+        "Sidebar overlay scrollbar fully visible",
+    )
+
+
 def snapshot_density(default: str = "compact") -> str:
     """Density for a scenario; ``SSHM_DENSITY`` overrides it (regression runs)."""
 
@@ -1157,20 +1195,17 @@ def run(out_dir: Path) -> None:
 
                 window = _make_window(app, tree_icons_base, dark, density_name)
                 prepare_tree_icons(window)
-                pixbuf, holder = render_window_pixbuf(window, 1280, 1000)
-                x, y, width, height = tree_area(window._sidebar, holder)
-                tree = window.tree_view
-                visible = tree.get_visible_range()
-                rows = height
-                if visible:
-                    last = tree.get_background_area(visible[1], tree.get_column(0))
-                    _bx, last_y = tree.convert_bin_window_to_widget_coords(last.x, last.y)
-                    _tx, ty = tree.translate_coordinates(window._sidebar.stack, 0, 0)
-                    rows = ty + last_y + last.height + 8
-                pixbuf.new_subpixbuf(x, y, width, min(height, rows)).savev(
-                    str(out_dir / f"tree-icons-{theme}-{density_name}.png"), "png", [], [])
-                holder.restore()
-                window.destroy()
+                # Recovered Comfortable controls need more room above this complete icon inventory.
+                height = 1094 if density_name == "comfortable" else 1000
+                pixbuf, holder = render_window_pixbuf(window, 1280, height)
+                try:
+                    x, y, width, _height = tree_area(window._sidebar, holder)
+                    rows = _tree_icons_extent(window)
+                    pixbuf.new_subpixbuf(x, y, width, rows).savev(
+                        str(out_dir / f"tree-icons-{theme}-{density_name}.png"), "png", [], [])
+                finally:
+                    holder.restore()
+                    window.destroy()
 
     for theme, dark in (("dark", True), ("light", False)):
 
@@ -1470,7 +1505,12 @@ def run(out_dir: Path) -> None:
                 def _panes(kind=kind, theme=theme, dark=dark, dens=dens) -> None:
                     window = _make_window(app, density_base, dark, dens)
                     _pane_scene(window, kind)
-                    capture_window(window, out_dir / f"{kind}-{theme}-{dens}.png", 1280, 800)
+                    ready = None
+                    if (kind, theme, dens) in (("tile-two", "light", "comfortable"),
+                                               ("tile-broadcast", "dark", "comfortable")):
+                        ready = lambda: _wait_sidebar_scrollbar(window)
+                    capture_window(window, out_dir / f"{kind}-{theme}-{dens}.png", 1280, 800,
+                                   before_capture=ready)
                     window.destroy()
 
     @scenario("compact-narrow")
