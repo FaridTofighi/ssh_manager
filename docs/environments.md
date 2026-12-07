@@ -63,3 +63,14 @@ The UI grouping mockup is currently unavailable. Newly captured screenshots char
 The native export dialog includes definitions by default: all definitions for a whole inventory, or only referenced definitions for a group/host selection. Aliases resolve through the registry; host text is preserved. Unchecking Environments omits both definitions and host assignments. Reports count definitions, unlisted hosts and omitted assignments. Plain and encrypted version1 exports carry the same data and integrity protection. Safety preferences remain private application settings. An empty registry disables the checked option with a tooltip and preserves unlisted host text. See [export/import](export-import.md#environment-definitions-environment-step6) for the additive schema and compatibility entry point.
 
 Focused export/native UI/golden tests44 pass; dialog/accessibility checks7 pass; eight actual export captures (defined/empty in both themes/densities) inspected. Full Step6 gate exited0:2082 passed,1 documented skip;118 live snapshot comparisons passed. Definition import is still the next step.
+
+
+## Environment import — implemented, Step7 gate pending
+
+The native wizard now reads and reconciles definitions, shows the environment option and conflict policy, and lists proposed additions/updates/kept definitions and protection in Review. Unlisted host text is preserved. Overwrite with environment import disabled preserves the existing host's authoritative raw assignment. Local definitions win by default; imported updates cannot remove protection or silently discard local aliases. Definitions-only imports are supported.
+
+Settings publication occurs on the main thread after confirmed database commit. Save failure leaves committed hosts intact and is visible in the Result/report/notification; a concurrent local definition change is reported instead of overwritten. Cancel and confirmed failure do not apply definitions. These are native-import guarantees, not a resolution of all general Settings persistence or multi-window lifecycle debt.
+
+Focused core/UI/compatibility checks pass, including fresh-profile round trip, idempotent Skip, exact overwrite-off preservation, limits, Unicode, rollback/uncertainty and save failures. Twelve final mapped scenarios across both themes/densities passed;16 captures individually inspected; simulated session/widget/grid/text preserved. Complete Step7 gate is pending. Grouping, sidebar integration and production safeguards remain unfinished.
+
+Step7 validation checkpoint: full gate2118 passed/1 documented skip,118 live snapshot pairs; twelve mapped import outcomes across four theme/density combinations and16 inspected captures. Import settings-save and publication warnings are verified; this is not complete Environment, accessibility or release acceptance. Unicode badges are bounded after uppercasing, including case-expanding letters.

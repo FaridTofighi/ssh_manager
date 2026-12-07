@@ -239,3 +239,16 @@ The additive version1 `environments` list follows `credentials`. Each entry cont
 The integrity hash covers this list; encrypted exports carry it inside the encrypted document. The format identifiers and version remain unchanged. Older readers ignore definitions and retain host Environment text. Application settings remain excluded except for these explicitly selected definitions. Definition import/reconciliation is the next implementation step and is not yet available.
 
 For integrations, `build_export` retains its exact legacy signature and default document bytes. `build_export_environments(..., environments=...)` is the additive Environment-aware entry point; both use the same inventory builder and definition decoration. `ExportOptions.environments` is a keyword-only option, preserving existing positional arguments. No existing persistence golden was regenerated.
+
+
+## Importing environment definitions (Environment Step7)
+
+Import Environments defaults on and appears when the file contains definitions or host assignments. Keep mine adds missing definitions and preserves matched local definitions. Also update colour, badge and protection updates styles and merges aliases; it never removes existing protection or displaces existing aliases. Names and aliases match using the registry's NFC/casefold rules. Ambiguous matches and the 24-definition/8-alias limits are reported in Review. Host values with a match are written using the canonical local name; unmatched text is preserved and counted.
+
+Turning the option off imports neither definitions nor host assignments. When updating an existing host, its current Environment key/value is preserved inside the database transaction, including a missing key, empty string or null. The existing Notes and tags option retains its existing overwrite behavior; this Environment exception does not change it.
+
+Definitions are saved only after the inventory transaction commits, on the GTK thread. The Result, copyable report and notification distinguish committed hosts from a failed settings save. A changed local definition list is not overwritten by a stale import plan. Failed or cancelled inventory transactions return no definition changes; uncertain commit/rollback outcomes require reopening before another import. A failed view refresh after confirmed commit is a warning, not a claim that imported hosts were rolled back.
+
+The legacy planner/commit signatures remain available. `plan_native_environments(..., local_environments=...)` supplies local definitions; `commit_native_deferred` is the worker entry point and `publish_native` publishes on the owner thread. `save_settings_checked` uses the same settings serializer and atomic writer but exposes write errors; existing best-effort `AppSettings.save()` callers remain compatible.
+
+New and old builds import each other's files without changing format version1. Older builds ignore the definition list and retain host Environment text. The cross-version harness now imports both plain and encrypted files into fresh stores and verifies this behavior explicitly. Existing persistence goldens are unchanged; a separate Environment round-trip golden covers the additive format.

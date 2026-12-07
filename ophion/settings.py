@@ -427,41 +427,10 @@ class AppSettings:
         return instance
 
     def save(self) -> None:
-        payload: Dict[str, Any] = {
-            "remember_password_default": self.remember_password_default,
-            "host_key_policy": self.host_key_policy,
-            "timeouts": {
-                "connect": self.connect_timeout,
-                "auth": self.auth_timeout,
-                "banner": self.banner_timeout,
-            },
-            "use_paramiko_vte": self.use_paramiko_vte,
-            "allowed_ciphers": self.allowed_ciphers,
-            "allowed_kex": self.allowed_kex,
-            "secrets_policy": self.secrets_policy,
-            "enable_audit_logging": self.enable_audit_logging,
-            "audit_log_path": self.audit_log_path,
-            "git_watch_enabled": self.git_watch_enabled,
-            "git_watch_path": self.git_watch_path,
-            "git_watch_interval": self.git_watch_interval,
-            "terminal_appearance": self.terminal_appearance.to_dict(),
-            "file_transfer": self.file_transfer.to_dict(),
-            "remote_desktop": self.remote_desktop.to_dict(),
-            "terminal_input": self.terminal_input.to_dict(),
-            "shortcuts": self.shortcuts,
-            "local_shell": self.local_shell.to_dict(),
-            "macros": self.macros.to_dict(),
-        }
-        self.environments.write_into(payload)  # only what differs from the defaults
-        if not (Path(self.config_path).parent / "keybox.json").exists():
-            # Before the keybox exists these steer the migration; afterwards they are never written again.
-            payload["master_password_hash"] = self.master_password_hash
-            payload["master_password_disabled"] = self.master_password_disabled
-            payload["passwords_off"] = self.passwords_off
         try:
-            write_json_atomic(self.config_path, payload, mode=0o600)
+            save_settings_checked(self)
         except OSError:
-            # Best effort; if settings cannot be saved we silently ignore here.
+            # Preserve the legacy best-effort contract; transfer uses the checked entry point.
             pass
 
     def secrets_policy_with_defaults(self) -> Dict[str, Any]:
@@ -474,3 +443,39 @@ class AppSettings:
             if key in defaults:
                 defaults[key] = value
         return defaults
+
+
+def save_settings_checked(settings: AppSettings) -> None:
+    """Persist the same settings payload, allowing callers to report write failures."""
+    payload: Dict[str, Any] = {
+        "remember_password_default": settings.remember_password_default,
+        "host_key_policy": settings.host_key_policy,
+        "timeouts": {
+            "connect": settings.connect_timeout,
+            "auth": settings.auth_timeout,
+            "banner": settings.banner_timeout,
+        },
+        "use_paramiko_vte": settings.use_paramiko_vte,
+        "allowed_ciphers": settings.allowed_ciphers,
+        "allowed_kex": settings.allowed_kex,
+        "secrets_policy": settings.secrets_policy,
+        "enable_audit_logging": settings.enable_audit_logging,
+        "audit_log_path": settings.audit_log_path,
+        "git_watch_enabled": settings.git_watch_enabled,
+        "git_watch_path": settings.git_watch_path,
+        "git_watch_interval": settings.git_watch_interval,
+        "terminal_appearance": settings.terminal_appearance.to_dict(),
+        "file_transfer": settings.file_transfer.to_dict(),
+        "remote_desktop": settings.remote_desktop.to_dict(),
+        "terminal_input": settings.terminal_input.to_dict(),
+        "shortcuts": settings.shortcuts,
+        "local_shell": settings.local_shell.to_dict(),
+        "macros": settings.macros.to_dict(),
+    }
+    settings.environments.write_into(payload)  # only what differs from the defaults
+    if not (Path(settings.config_path).parent / "keybox.json").exists():
+        # Before the keybox exists these steer the migration; afterwards they are never written again.
+        payload["master_password_hash"] = settings.master_password_hash
+        payload["master_password_disabled"] = settings.master_password_disabled
+        payload["passwords_off"] = settings.passwords_off
+    write_json_atomic(settings.config_path, payload, mode=0o600)

@@ -52,7 +52,7 @@ from ...importers.native import (  # noqa: E402
     NativeJob,
     NativePlan,
     apply_mapping,
-    commit_native,
+    commit_native_deferred as commit_native,
     plan_native,
     read_native,
     render_native_report,
@@ -69,6 +69,8 @@ from ..widgets.forms import FormSection  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.searchable_list import SearchableList  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
+from .native_environment_options import import_checks, prepare_plan, committed_result  # noqa: E402
+from ..widgets.environment_combo import registry_of  # noqa: E402
 from .base import BaseDialog, DialogSize  # noqa: E402
 from .confirm import confirm  # noqa: E402
 from .credentials import CredentialEditDialog  # noqa: E402
@@ -209,33 +211,9 @@ class NativeImportDialog(BaseDialog):
         where.add_widget(self.destination)
         self.under_radio.connect("toggled", lambda *_a: self._sync_options())
         page.pack_start(where, False, False, 0)
-        what = FormSection(_("What to import"))
-        self.colors_check = Gtk.CheckButton.new_with_mnemonic(_("Import _colours"))
-        self.colors_check.set_active(True)
-        self.colors_check.connect("toggled", lambda *_a: self._sync_options())
-        what.add_widget(self.colors_check)
-        self.color_policy = Gtk.ComboBoxText()
-        for policy, label in ((ColorPolicy.IF_EMPTY, _("Only where a group or host has no colour yet")),
-                              (ColorPolicy.OVERWRITE, _("Replace existing colours")),
-                              (ColorPolicy.NONE, _("Don't change colours"))):
-            self.color_policy.append(policy.value, label)
-        self.color_policy.set_active_id(ColorPolicy.IF_EMPTY.value)
-        what.add(_("Colours of existing _groups"), self.color_policy)
-        self.notes_check = Gtk.CheckButton.new_with_mnemonic(_("Import _notes and tags"))
-        self.notes_check.set_active(True)
-        what.add_widget(self.notes_check)
-        self.ssh_check = Gtk.CheckButton.new_with_mnemonic(_("_SSH hosts"))
-        self.rdp_check = Gtk.CheckButton.new_with_mnemonic(_("_RDP hosts"))
-        self.transfer_check = Gtk.CheckButton.new_with_mnemonic(_("_FTP / FTPS / SFTP hosts"))
-        for check in (self.ssh_check, self.rdp_check, self.transfer_check):
-            check.set_active(True)
-            check.connect("toggled", lambda *_a: self._update_selection_label())
-            what.add_widget(check)
-        self.skip_empty_check = Gtk.CheckButton.new_with_mnemonic(_("Skip _empty groups"))
-        what.add_widget(self.skip_empty_check)
-        self.smart_check = Gtk.CheckButton.new_with_mnemonic(_("Import s_mart groups"))
-        self.smart_check.set_no_show_all(True)
-        what.add_widget(self.smart_check)
+        (what, self.colors_check, self.color_policy, self.notes_check, self.ssh_check, self.rdp_check,
+         self.transfer_check, self.skip_empty_check, self.smart_check,
+         self.environment_controls) = import_checks(self._sync_options, self._update_selection_label)
         page.pack_start(what, False, False, 0)
         return page
 
@@ -395,7 +373,8 @@ class NativeImportDialog(BaseDialog):
         ready = {
             Step.FILE: self.document is not None,
             Step.OPTIONS: self._options_valid(),
-            Step.SELECT: self._selected_host_count() > 0 or self._selected_group_count() > 0,
+            Step.SELECT: self._selected_host_count() > 0 or self._selected_group_count() > 0
+                         or self.environment_controls.has_definitions(self.document),
             Step.CREDENTIALS: all(row.decided for row in self._rows.values()),
             Step.CONFLICTS: self.plan is not None,
             Step.REVIEW: self.job is not None and not self.job.nothing_to_do and not self.plan.destination_missing,
@@ -542,6 +521,9 @@ class NativeImportDialog(BaseDialog):
                      integrity=integrity)]
         if value.encrypted:
             lines.append(_("Decrypted with the passphrase."))
+        if value.environments:
+            lines.append(_("Environments: {n} in the file").format(n=len(value.environments)))
+        self.environment_controls.show_document(value)
         self.file_summary.set_text("\n".join(lines))
         self.smart_check.set_visible(bool(value.smart_groups))
         self._fill_group_tree(value)
@@ -583,6 +565,7 @@ class NativeImportDialog(BaseDialog):
             color_policy=ColorPolicy(self.color_policy.get_active_id() or ColorPolicy.IF_EMPTY.value),
             import_notes=self.notes_check.get_active(),
             import_smart_groups=self.smart_check.get_visible() and self.smart_check.get_active(),
+            **self.environment_controls.values(),
         )
 
     # ========================================================== step 3: select
@@ -696,7 +679,9 @@ class NativeImportDialog(BaseDialog):
     def _enter_credentials(self) -> None:
         document, options, excluded = self.document, self.options(), self.excluded_groups()
         existing = ExistingInventory.from_manager(self._manager)
-        self._run_worker(lambda: plan_native(document, options, excluded, existing), self._on_planned)
+        definitions = tuple(registry_of(self.get_transient_for()).items)
+        self._run_worker(lambda: prepare_plan(plan_native(document, options, excluded, existing), definitions),
+                         self._on_planned)
 
     def _on_planned(self, value, error) -> None:
         if error is not None:
@@ -963,8 +948,7 @@ class NativeImportDialog(BaseDialog):
 
     def _on_committed(self, value, error) -> None:
         self._commit_lock.release()
-        if error is not None:
-            value = NativeImportReport(ImportStatus.FAILED, _("Import failed, no changes were made."))
+        value = committed_result(self, value, error)
         self.report = value
         titles = {ImportStatus.SUCCESS: _("Import complete"), ImportStatus.NOTHING: _("Nothing to import"),
                   ImportStatus.FAILED: _("Import failed"), ImportStatus.CANCELLED: _("Import cancelled")}
@@ -973,7 +957,7 @@ class NativeImportDialog(BaseDialog):
         self.progress.set_text("")
         text = render_native_report(self.plan, self.job, value,
                                     source_name=self.source_path.name if self.source_path else "")
-        detail = value.message
+        detail = "\n".join([value.message, *value.warnings])
         try:
             value.log_path = save_native_report(text, self._report_dir)
             detail += "\n" + _("Report saved to {path}").format(path=value.log_path)

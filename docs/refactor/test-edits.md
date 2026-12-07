@@ -96,3 +96,12 @@ First execution: six passed, one failed. The failing modal-time intervention is 
 - Add modal concurrent-tags/notes/options preservation and Folder detached-write, failure/recovery, revision/identity and batch regressions. Existing meaningful success, cancellation, rejection and persistence assertions remain intact.
 
 - Remove the obsolete `HostActions` class-growth allowance: extracting authoritative tag persistence reduces the class to459 lines, below its464-line baseline. This tightens the existing ratchet; no baseline or size limit is increased.
+
+
+## Environment Step7 — 2026-12-07
+
+No existing behavioral assertion removed or weakened. New `tests/test_native_environment_import.py` covers definitions, policies, raw overwrite-off state, independent commit/publication outcomes, settings failure, actual wizard callbacks, cancellation and round trips. New `persist_environment_roundtrip.json` was generated only for that new test; existing goldens remain byte-identical. `tools/crossversion_data.py` now adds Environment data, checks recognized definitions against the actual file, imports plain/encrypted exports into fresh stores, and asserts preserved host text on both builds. Its equality normalization omits the new definition field only after those explicit assertions, because old readers intentionally ignore it; all old comparisons remain.
+
+Class-size governance: Code's exact30-line entry adds the three v3 import issue codes; AppSettings' obsolete202-line entry is removed after its serializer extraction. No baseline regeneration, API exception or broad allowance. The wizard's existing commit patch target has additive interception coverage after worker/publication separation.
+
+Additive Unicode badge coverage verifies import validation and explicit/derived display remain at most four characters after case expansion. No existing assertion changed. This closes a shared-validator defect exposed by the Step7 import review.

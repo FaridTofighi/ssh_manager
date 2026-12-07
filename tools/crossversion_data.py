@@ -57,12 +57,19 @@ def create(folder: Path) -> None:
         store.create_group(None, "Empty")
         web = store.add_host(NewHost(prod.id, "web-01", "web.internal", 2222, "deploy",
                                      options={"proxyjump": "jump@bastion", "serveraliveinterval": "30"},
-                                     metadata={"tags": ["web"], "notes": "front"}))
+                                     metadata={"tags": ["web"], "notes": "front", "environment": "Disaster Recovery"}))
         db = store.add_host(NewHost(dbs.id, "db-01", "db.internal", 5432, "postgres"))
         store.add_host(NewHost(prod.id, "files", "files.internal", 22, "u", protocol="sftp"))
         group_colors, host_colors = {"Prod": "#aa0000"}, {"Prod::Databases::db-01": "#123456"}
         doc, _report = build_export(store, group_colors=group_colors, host_colors=host_colors,
                                     credential_for=lambda _id: None, now=0, app_version="crossversion")
+        from ophion.exporters import native as native_export
+        if hasattr(native_export, "build_export_environments"):
+            from ophion.environments import Environment
+            doc, _report = native_export.build_export_environments(
+                store, group_colors=group_colors, host_colors=host_colors,
+                credential_for=lambda _id: None, now=0, app_version="crossversion",
+                environments=[Environment("Disaster Recovery", "#123456", "DR", True, ("dr",))])
         favorite = f"host:{web.id}"
     finally:
         store.close()
@@ -152,7 +159,38 @@ def read(folder: Path) -> dict:
     macros.unlock_with_key(keybox.subkey("macros"), keybox.id)
 
     def document(path, passphrase=None):
-        found = dataclasses.asdict(read_native(path.read_bytes(), passphrase))
+        from ophion import native_format as native_format
+        from ophion.importers.native import apply_mapping, commit_native, plan_native, ImportStatus
+        import tempfile
+
+        incoming = read_native(path.read_bytes(), passphrase)
+        raw = json.loads(path.read_bytes())
+        if passphrase:
+            raw = json.loads(native_format.decrypt_document(raw, passphrase))
+        expected = raw.get("environments", [])
+        if hasattr(incoming, "environments"):
+            assert [dataclasses.asdict(item) | {"aliases": list(item.aliases)}
+                    for item in incoming.environments] == expected
+        with tempfile.TemporaryDirectory(prefix="native-import-", dir=folder) as target:
+            target_store = InventoryStore(Path(target) / "inventory.db")
+            try:
+                target_manager = StoreConfigManager(target_store)
+                # The fixture exports no credential references or host-specific credentials.
+                class NoCredentials:
+                    def get(self, _key):
+                        return None
+                    def bind_many(self, _mapping):
+                        pass
+                report = commit_native(apply_mapping(plan_native(incoming), {}, {}), target_manager, NoCredentials())
+                assert report.status is ImportStatus.SUCCESS
+                assert next(h for h in target_store.list_hosts() if h.alias == "web-01").metadata["environment"] == "Disaster Recovery"
+                if hasattr(report, "environments_to_add"):
+                    assert [e.name for e in report.environments_to_add] == [e["name"] for e in expected]
+            finally:
+                target_store.close()
+        found = dataclasses.asdict(incoming)
+        # Separately verified additive definitions are unknown to old readers; all legacy fields still compare.
+        found.pop("environments", None)
         for volatile in ("encrypted", "size"):
             found.pop(volatile, None)
         return json.loads(json.dumps(found, default=str))

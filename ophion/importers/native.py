@@ -32,6 +32,12 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
+from ..i18n import _
+from ..environments import Environment
+from .native_environments import (
+    EnvironmentDocument, EnvironmentImportOptions, EnvironmentImportPlan, EnvironmentImportChanges,
+    EnvironmentPolicy, FileEnvironment, plan_environments, prepare_job, read_environments, review_lines, transfer_fields,
+)
 from ..config import HostEntry
 from ..identity import APP_NAME
 from ..native_format import (
@@ -103,6 +109,9 @@ class Code(str, Enum):
     KEY_FILE_MISSING = "key_file_missing"
     HOST_SPECIFIC = "host_specific_password"
     FIELD_CLEANED = "field_cleaned"
+    INVALID_ENVIRONMENT = "invalid_environment"
+    ENVIRONMENT_UNLISTED = "environment_unlisted"
+    ENVIRONMENT_CONFLICT = "environment_conflict"
 
 
 @dataclass(frozen=True)
@@ -157,7 +166,7 @@ class FileCredential:
 
 
 @dataclass
-class NativeDocument:
+class NativeDocument(EnvironmentDocument):
     version: int
     app_version: str
     exported_at: str
@@ -288,7 +297,8 @@ def read_native(source: Union[bytes, bytearray, Path, str], passphrase: Optional
     groups = reader.groups(value.get("groups"), (), 1)
     return NativeDocument(version, _short(value.get("app_version")), _short(value.get("exported_at")),
                           _short(value.get("scope")) or "all", groups, credentials, smart, integrity, issues,
-                          encrypted, len(data))
+                          encrypted, len(data), environments=read_environments(value.get("environments"),
+                              lambda message: issues.append(Issue(Severity.WARNING, Code.INVALID_ENVIRONMENT, message))))
 
 
 def _short(value: Any) -> str:
@@ -483,7 +493,7 @@ class ColorPolicy(str, Enum):
 
 
 @dataclass(frozen=True)
-class NativeImportOptions:
+class NativeImportOptions(EnvironmentImportOptions):
     destination: Destination = Destination.NEW_TOP_LEVEL
     target_group: Tuple[str, ...] = ()
     conflict_policy: ConflictPolicy = ConflictPolicy.SKIP
@@ -534,7 +544,7 @@ class PlannedGroup:
 
 
 @dataclass
-class NativePlan:
+class NativePlan(EnvironmentImportPlan):
     document: NativeDocument
     options: NativeImportOptions
     groups: List[PlannedGroup]
@@ -661,6 +671,16 @@ def plan_native(document: NativeDocument, options: NativeImportOptions = NativeI
                       existing, excluded_hosts, filtered, destination_missing)
 
 
+def plan_native_environments(document: NativeDocument, options: NativeImportOptions = NativeImportOptions(),
+                             excluded_groups: Iterable[Tuple[int, ...]] = (),
+                             existing: Optional[ExistingInventory] = None, *,
+                             local_environments: Sequence[Environment] = ()) -> NativePlan:
+    """Add local definitions without changing the legacy planner's signature."""
+    plan = plan_native(document, options, excluded_groups, existing)
+    plan.local_environments = tuple(local_environments)
+    return plan
+
+
 def discover_users(hosts: Sequence[PlannedHost]) -> List[UsernameEntry]:
     """Every distinct effective user (a credential's username, else the host's user), most used first.
 
@@ -722,7 +742,7 @@ def suggest_credentials(plan: NativePlan, credentials: Sequence[object]) -> Dict
 
 # ---------------------------------------------------------- credential mapping
 @dataclass
-class NativeJob:
+class NativeJob(EnvironmentImportChanges):
     plan: NativePlan
     inserts: List[Tuple[Tuple[str, ...], HostEntry, PlannedHost]]
     updates: List[Tuple[HostEntry, PlannedHost]]
@@ -748,7 +768,7 @@ class NativeJob:
 
     @property
     def nothing_to_do(self) -> bool:
-        return not self.inserts and not self.updates and not self.plan.new_groups
+        return not (self.inserts or self.updates or self.plan.new_groups or self.environments_to_add or self.environments_to_update)
 
 
 def group_color_key(path: Sequence[str]) -> str:
@@ -893,11 +913,17 @@ def apply_mapping(
                             f"{len(private)} host(s) will ask for their password on first connect."))
     names = {cid: str(getattr(credentials[cid], "name", cid)) for cid in resolved.values() if cid}
     smart = list(plan.document.smart_groups) if options.import_smart_groups else []
-    return NativeJob(plan, inserts, updates, bindings, private, kept_tunnels, group_colors, host_colors, issues,
-                     skipped, renamed, dict(resolved), names, smart)
+    job = prepare_job(NativeJob(plan, inserts, updates, bindings, private, kept_tunnels, group_colors, host_colors, issues,
+                               skipped, renamed, dict(resolved), names, smart))
+    issues.extend(Issue(Severity.WARNING, Code.ENVIRONMENT_CONFLICT, text) for text in job.environment_plan.conflicts)
+    if job.environment_hosts_unlisted:
+        issues.append(Issue(Severity.INFO, Code.ENVIRONMENT_UNLISTED,
+                            _("{n} host environments kept as unlisted text.").format(n=job.environment_hosts_unlisted)))
+    return job
 
 
 __all__ = [
+    "FileEnvironment", "EnvironmentPolicy", "plan_environments", "plan_native_environments", "commit_native_deferred", "publish_native",
     "NativeDocument", "FileGroup", "FileHost", "FileCredential", "read_native", "sniff", "plan_native",
     "NativeImportOptions", "ColorPolicy", "NativePlan", "PlannedHost", "PlannedGroup", "discover_users",
     "suggest_credentials", "apply_mapping", "NativeJob", "Issue", "Code", "NativeFormatError",
@@ -912,7 +938,7 @@ FAILED_PREFIX = "Import failed, no changes were made"
 
 
 @dataclass
-class NativeImportReport(ImportReport):
+class NativeImportReport(ImportReport, EnvironmentImportChanges):
     """:class:`ImportReport` plus what the caller saves after the database commit (UI state, smart groups)."""
 
     group_colors: Dict[str, str] = field(default_factory=dict)
@@ -929,6 +955,37 @@ def commit_native(
     progress: Optional[Callable[[int, int], None]] = None,
     should_cancel: Optional[Callable[[], bool]] = None,
 ) -> NativeImportReport:
+    """Commit and publish for existing synchronous callers."""
+    report = commit_native_deferred(job, manager, credential_store, progress=progress, should_cancel=should_cancel)
+    return publish_native(report, manager)
+
+
+def publish_native(report: NativeImportReport, manager) -> NativeImportReport:
+    """Publish on the owner's thread; a failed refresh cannot undo a committed import."""
+    try:
+        manager.refresh()
+    except Exception:
+        manager._native_import_uncertain = True
+        report.warnings.append(_("The inventory could not be refreshed. Reopen it before importing again."))
+    return report
+
+
+def _import_outcome_uncertain(store, ready: bool) -> bool:
+    try:
+        return ready or store.conn.in_transaction
+    except Exception:
+        return True  # a lost connection cannot establish rollback authority
+
+
+def _uncertain_import(manager) -> NativeImportReport:
+    manager._native_import_uncertain = True
+    return NativeImportReport(ImportStatus.FAILED,
+                              _("The import outcome is uncertain. Reopen the inventory before retrying."))
+
+
+def commit_native_deferred(job: NativeJob, manager, credential_store, *,
+                           progress: Optional[Callable[[int, int], None]] = None,
+                           should_cancel: Optional[Callable[[], bool]] = None) -> NativeImportReport:
     """Write the job in **one** store transaction (groups, hosts, updates, tunnels, bindings) or change nothing.
 
     Host ids are chosen before writing, so an RDP host's ``via_ssh`` can point to a host of the same import.
@@ -943,6 +1000,8 @@ def commit_native(
 
     plan = job.plan
     parents = plan.top_level
+    if getattr(manager, "_native_import_uncertain", False):
+        return NativeImportReport(ImportStatus.FAILED, _("Reopen the inventory before importing again."))
     if job.nothing_to_do:
         return NativeImportReport(ImportStatus.NOTHING, "Nothing new to import: every host already exists.")
     if plan.destination_missing:
@@ -966,8 +1025,11 @@ def commit_native(
         rdp = dict(entry.metadata.get("rdp") or {})
         rdp["via_ssh"] = ids_by_ref[ref]
         entry.metadata["rdp"] = rdp
+    ready_to_commit = False
     try:
         with store.transaction():
+            if store._depth != 1:
+                return NativeImportReport(ImportStatus.FAILED, _("Import requires its own commit boundary; no import changes were made."))
             if plan.options.destination is Destination.EXISTING_GROUP:
                 target_id = plan.existing.group_id(plan.options.target_group)
                 if target_id is None or store.get_group(target_id) is None:
@@ -993,19 +1055,29 @@ def commit_native(
                     store.set_position("host", entry.id, host.file.position)
             for entry, _host in job.updates:
                 hostname, port, user, rest = host_columns(entry.options)
+                metadata = dict(entry.metadata)
+                if not plan.options.import_environments:
+                    current = store.get_host(entry.id)
+                    if current is None:
+                        raise LookupError("an existing host was deleted meanwhile")
+                    if "environment" in current.metadata:
+                        metadata["environment"] = current.metadata["environment"]
                 store.update_host(entry.id, hostname=hostname, port=port, user=user, options=rest,
-                                  metadata=dict(entry.metadata), protocol=entry.protocol)
+                                  metadata=metadata, protocol=entry.protocol)
             binding_map = {entry.id: cid for entry, cid in job.bindings if entry.id}
             if binding_map:
                 credential_store.bind_many(binding_map)  # a failure rolls the database back as well
             check_cancel()
             if progress is not None:
                 progress(total, total)
+            ready_to_commit = True
     except ImportCancelled:
-        manager.refresh()
+        if _import_outcome_uncertain(store, False):
+            return _uncertain_import(manager)
         return NativeImportReport(ImportStatus.CANCELLED, "Import cancelled, no changes were made.")
     except Exception as exc:  # sqlite3.Error, InventoryError, SecureStoreError, KeyError, LookupError…
-        manager.refresh()
+        if _import_outcome_uncertain(store, ready_to_commit):
+            return _uncertain_import(manager)
         return NativeImportReport(ImportStatus.FAILED, f"{FAILED_PREFIX}: {exc}" if str(exc) else FAILED_PREFIX)
     warnings: List[str] = []
     failed_private = 0
@@ -1016,7 +1088,6 @@ def commit_native(
             failed_private += 1
     if failed_private:
         warnings.append(f"{failed_private} host(s) could not be marked as using a host-specific password.")
-    manager.refresh()
     new_groups = len(plan.new_groups)
     message = f"Imported {job.host_count} host(s)"
     if job.overwritten:
@@ -1024,7 +1095,7 @@ def commit_native(
     message += f"; {new_groups} new group(s)."
     return NativeImportReport(ImportStatus.SUCCESS, message, job.host_count, new_groups, parents,
                               group_colors=dict(job.group_colors), host_colors=dict(job.host_colors),
-                              smart_groups=list(job.smart_groups), warnings=warnings)
+                              smart_groups=list(job.smart_groups), warnings=warnings, **transfer_fields(job))
 
 
 def merge_smart_groups(existing: Sequence[object], incoming: Sequence[Mapping[str, str]]) -> Tuple[list, int]:
@@ -1080,6 +1151,10 @@ def render_native_report(plan: NativePlan, job: Optional[NativeJob] = None, repo
                   f"  SSH tunnels kept: {len(job.tunnels)}"]
         if job.smart_groups:
             lines.append(f"  Smart groups: {len(job.smart_groups)}")
+    if job is not None:
+        lines.extend(review_lines(job))
+    if report is not None:
+        lines.extend(getattr(report, "warnings", ()))
     all_issues = plan.issues + (job.issues if job is not None else [])
     counts: Dict[str, int] = {}
     for issue in all_issues:

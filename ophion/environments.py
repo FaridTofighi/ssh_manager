@@ -79,7 +79,7 @@ class Environment:
 def badge_text(env: Environment) -> str:
     """The badge: its own, else the first letters of the name (at most 4), upper-case."""
 
-    return (env.badge or "".join(ch for ch in env.name if not ch.isspace())[:MAX_BADGE]).upper()
+    return (env.badge or "".join(ch for ch in env.name if not ch.isspace())).upper()[:MAX_BADGE]
 
 
 DEFAULT_ENVIRONMENTS: Tuple[Environment, ...] = (
@@ -115,7 +115,7 @@ def parse_environment(data: object, where: str = "an environment") -> Optional[E
     name = _clean(name)
     color = normalize_color(data.get("color")) if isinstance(data.get("color"), str) else ""
     badge = data.get("badge")
-    badge = _clean(badge)[:MAX_BADGE].upper() if isinstance(badge, str) and not _has_control(badge) else ""
+    badge = _clean(badge).upper()[:MAX_BADGE] if isinstance(badge, str) and not _has_control(badge) else ""
     protected = data.get("protected") is True
     aliases: List[str] = []
     raw = data.get("aliases")

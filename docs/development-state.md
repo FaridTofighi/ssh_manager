@@ -1,8 +1,8 @@
 # Ophion development checkpoint
 
-Updated: 2026-12-07. Branch `feature/environments`; current HEAD `843d6cb498031765d6f9cd9f1524355a763b8116`. Historical checkpoint HEADs below are preserved.
+Updated: 2026-12-07. Branch `feature/environments`; current HEAD `f0027330e9d49622e8c7f5e9924098f7441f4f41`. Historical checkpoint HEADs below are preserved.
 
-**Current outcome: integrity correction committed as843d6cb, full gate green. Step6 Environment export is validated (2082 passed,1 skipped; full snapshot gate exit0). Steps7–11 follow without further routine approval. Packages A/Q remain scoped accepted; Folder concurrency remains deferred debt; historical Relay remains FAIL with owner disposition; remote CI remains UNVERIFIED.**
+**Current outcome: integrity correction843d6cb and Environment exportf002733 are committed and validated. Step7 import is implemented with focused/mapped checks passing; full gate pending. Steps8–11 follow without routine approval. Folder concurrency remains deferred; historical Relay remains FAIL with owner disposition; remote CI remains UNVERIFIED.**
 
 ## Authority and authorization
 
@@ -286,7 +286,7 @@ The owner superseded per-file approvals, repeated audits and package-by-package 
 
 | Priority | Remaining work / boundary |
 |---|---|
-| Next feature work | Correction checkpoint validated; resume original Step6 Environment export, followed by steps7–11. |
+| Next feature work | Correction and Step6 export committed; complete Step7 import validation, then grouping, sidebar, production safety and final integration. |
 | Blocking relevant feature step | Import must expose settings-save failures; protection decisions must preserve aliases/raw values and use current authoritative targets. Address narrowly when implementing import/safety. |
 | Important nonblocking | Folder concurrent writers (including other/old application processes) can still race checks and replacement. No durable Folder host identity; refresh/replacement invalidates guarded plans. B2/B3 admission, namespace markers and locking are deferred. |
 | Important nonblocking | Broader B/C settings partial outcomes; D alias-limit/Unicode/untouched metadata; E registry/window synchronization and task lifecycle, except where directly needed for current feature correctness. |
@@ -313,3 +313,16 @@ Correction commit843d6cb has14 explicitly staged files and a verified clean post
 
 
 Step6 final gate exited0 in700.96s:2082 passed,0 failed,1 documented installer skip;118 live snapshot pairs, security, cross-version, smoke, API/boundary/metrics and exact-version Ruff/mypy pass. All technical input hashes match the gate record. Eight mapped exports (defined/empty, four theme/density combinations) and their screenshots were inspected. First gate failure and corrective evidence are preserved: removed an exporter/helper runtime import cycle by injecting the existing normalizer; shortened only the external synthetic TMPDIR to avoid generated-report-path wrapping in an unchanged MobaXterm snapshot. No reference, mask, threshold or gate policy changed. Optional AppImage/phase-end benchmarks were not run. Next: commit Step6, then Step7 import; technical evidence at `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/`.
+
+
+## Step7 — Environment import (validated)
+
+Added GTK-free definition validation/reconciliation, keyword-only additive model fields, canonical host mapping, local-wins/update/skip policies, never-remove-protection and explicit conflict/limit reporting. Overwrite with import disabled reads the current raw Environment inside the Store transaction. Legacy function signatures/patch targets remain available through thin wrappers; no format/schema/crypto change. Worker import no longer refreshes the manager tree; GTK completion publishes and applies checked settings effects before rendering Result. A stale local settings list is not overwritten. Confirmed rollback, uncertain transaction outcome and committed-data/publication failure are distinct; the reopen block applies to native imports only.
+
+The checked settings writer shares the unchanged payload/atomic mechanism with legacy best-effort save. Dialog construction/effects are extracted into small helpers. Exact justified v3 size entry: `ophion.importers.native.Code 30` (three required additive issue codes, original27 retained); obsolete `AppSettings 202` allowance removed because extraction shrinks it below baseline. No API/metric baseline or threshold changed. Existing test assertions stay intact; one new Environment round-trip golden only. The cross-version helper adds actual import assertions and removes only the separately verified additive definition field from the legacy equality view.
+
+Focused tests and mapped checks are recorded under `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/`. Initial new-test failures were two fixture errors (nested fault injection and a nonexistent window.settings accessor), corrected without weakening persisted-state assertions. Native core/UI/persistence/boundary selection61 passed; expanded selection123 passed; final API/patch/alias/UI selection56 passed; additional outcome checks pending final collection. Both directions of the extended cross-version harness pass. Twelve final mapped success/save-failure/Cancel scenarios and16 inspected captures preserve simulated session/widget/grid/text. Full gate pending; no Step7 acceptance or commit yet. Next: complete gate, checkpoint import, then pure grouping.
+
+Step7 Unicode correction: the shared validator truncated badges before uppercasing, allowing `ßßßß` to expand to eight characters. Validation and derived display now enforce the four-character limit after uppercasing; an additive import/display regression covers both paths. The first gate was deliberately terminated with signal15 after this discovery (522.62s, incomplete), not recorded as a passing suite. The corrected focused selection65 tests and mandatory static checks pass; a second complete gate is running with unchanged policies. Original evidence remains preserved.
+
+Step7 final validation: full `bash tools/refactor_gate.sh --snapshots` exit0 in705.83s;2118 passed,0 failed,1 documented installer skip;118 live snapshot pairs. Security93 tests, both cross-version directions, smoke, API/patch/alias/boundary/metrics and approved-version Ruff/mypy pass. All technical input hashes match. Twelve mapped scenarios and16 individually inspected final screenshots cover success, settings-save failure and Cancel across both themes/densities with simulated session/widget/grid/text preservation. Existing goldens and protected archives/references remain unchanged; only the new Environment round-trip golden was added. Optional AppImage and phase-end benchmarks were not run. Local import commit follows; next authorized step is pure Environment grouping (Step8).

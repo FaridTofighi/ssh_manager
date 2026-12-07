@@ -32,6 +32,7 @@ from ..dialogs.native_export import NativeExportDialog  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..tasks import run_task  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
+from .native_import_effects import apply_other_settings, import_message  # noqa: E402
 from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -234,6 +235,7 @@ class NativeTransferController(ControllerBase):
         self.wizard = NativeImportDialog(self.win, self.win.manager, self.credential_store,
                                          report_dir=import_report_dir(), group_colors=self.win.colors.group_colors,
                                          host_colors=self.win.colors.host_colors)
+        self.wizard.after_commit = self.apply_after_commit
         try:
             if path:
                 self.wizard.load_file(Path(path))
@@ -241,6 +243,7 @@ class NativeTransferController(ControllerBase):
             if self.wizard.busy:  # closed while writing: wait for the rollback
                 self.wizard.wait()
             report = self.wizard.report
+            effects_applied = getattr(self.wizard, "after_commit_applied", False)
         finally:
             self.wizard.destroy()
             self.wizard = None
@@ -249,36 +252,20 @@ class NativeTransferController(ControllerBase):
         LOGGER.info("Ophion import: %s, %d host(s), %d group(s)", report.status.value, report.hosts,
                     report.groups)
         if report.status is ImportStatus.SUCCESS:
-            warnings = self.apply_after_commit(report)
+            warnings = [] if effects_applied else self.apply_after_commit(report)
             self.win.tree.rebuild()
             self.win.tree.reveal_imported(report.parents)
-            self.notify(ngettext("Imported {n} host from the Ophion export.",
-                                      "Imported {n} hosts from the Ophion export.", report.hosts).format(
-                n=report.hosts), Level.SUCCESS)
+            self.notify(import_message(report), Level.SUCCESS)
             for warning in warnings + list(report.warnings):
                 self.notify_warning(warning)
         elif report.status is ImportStatus.FAILED:
-            self.notify(_("The import failed; no changes were made."), Level.ERROR)
+            self.notify(report.message, Level.ERROR)
 
     def apply_after_commit(self, report) -> List[str]:
         """Colours (one UI-state save) and smart groups, after the database commit. Returns warnings."""
 
-        warnings: List[str] = []
-        if report.group_colors or report.host_colors:
-            self.win.colors.apply_imported(report.group_colors, report.host_colors)
-            try:
-                self.save_ui_state()
-            except Exception as exc:  # the inventory import itself stays committed
-                LOGGER.warning("Ophion import: the colours could not be saved (%s)", type(exc).__name__)
-                warnings.append(_("The hosts were imported, but their colours could not be saved."))
-        if report.smart_groups:
-            from ...importers.native import merge_smart_groups
-            from ...smart_groups import load_smart_groups, save_smart_groups
+        return apply_other_settings(self, report)
 
-            merged, added = merge_smart_groups(load_smart_groups(), report.smart_groups)
-            if added and not save_smart_groups(merged):
-                warnings.append(_("The smart groups could not be saved."))
-        return warnings
 
 
 __all__ = ["NativeTransferController", "app_version", "show_text"]
