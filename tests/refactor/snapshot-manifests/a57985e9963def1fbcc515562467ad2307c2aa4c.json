@@ -1,0 +1,600 @@
+{
+  "version": 2,
+  "source_commit": "a57985e9963def1fbcc515562467ad2307c2aa4c",
+  "artifact": {
+    "path": "tests/refactor/snapshot-artifacts/a57985e9963def1fbcc515562467ad2307c2aa4c.zip",
+    "sha256": "b016d28ec6fae3360f663235ba96a5d36c2d9e370e3c85a1878190918873e5d6"
+  },
+  "images": {
+    "broadcast-strip-dark.png": {
+      "sha256": "5548f8b297e9231777ae2d17e199512b7bfdeb2870936b99d49a91bf4a12226e",
+      "width": 872,
+      "height": 91
+    },
+    "broadcast-strip-light.png": {
+      "sha256": "01085f4f2cb9ba41117780fe8ad3d1a257f487559b3c32dde853f57186c2011b",
+      "width": 872,
+      "height": 91
+    },
+    "broadcast-violet-dark.png": {
+      "sha256": "e8f56afe3fa18c1f4eed0e78e2a6891bba0225f2757b266a01e43216f96d32e2",
+      "width": 1280,
+      "height": 800
+    },
+    "broadcast-violet-light.png": {
+      "sha256": "c53f553cb007bea08d920f35b0a75154f1d45aea54c16149c7794b6efc959150",
+      "width": 1280,
+      "height": 800
+    },
+    "comfortable-session-dark.png": {
+      "sha256": "6613e8fb23c3fcc93c6771f7894bcaa1d7a24ec745612766deb5dbdbba741f49",
+      "width": 1920,
+      "height": 1041
+    },
+    "compact-empty-dark.png": {
+      "sha256": "91cc4d4620daf072d980dd06e0f3e5961161a9726f6123d538b38f367c89cf87",
+      "width": 1920,
+      "height": 1041
+    },
+    "compact-empty-light.png": {
+      "sha256": "d3c1ef8c129e30c9bb20c6cc6a6650628d2d8dfbb62f603f3a7b527fb4837aee",
+      "width": 1920,
+      "height": 1041
+    },
+    "compact-focus.png": {
+      "sha256": "941a31beb5fc9cf150585bc50ac6ad8016470af64954aff340b2bc4e76064c67",
+      "width": 1920,
+      "height": 1041
+    },
+    "compact-host-activity.png": {
+      "sha256": "af54dce2f7094b0094a38eef3a6e29ea8ea3dd03d00edcbfb8670ac5ef65b0b8",
+      "width": 1920,
+      "height": 1041
+    },
+    "compact-host-details.png": {
+      "sha256": "4681bb21a358e8cd1233f8ab357292a417fc1c7029777bff8ab2ad155a447916",
+      "width": 1920,
+      "height": 1041
+    },
+    "compact-narrow.png": {
+      "sha256": "3e8919d049c4d4abf5c4f0fe9423a94cbe2fe9236cb71a5104dd8dd6615cd4f7",
+      "width": 960,
+      "height": 720
+    },
+    "compact-session-dark.png": {
+      "sha256": "cea58f285fc7914d6168ab172d4665dc73a670a890af4a56ace76fbf7937e143",
+      "width": 1920,
+      "height": 1041
+    },
+    "compact-session-light.png": {
+      "sha256": "e4c1503e7c35c9ba5aee0e849c1d707e4ff9a8472481b2edf565efc0f561059b",
+      "width": 1920,
+      "height": 1041
+    },
+    "dialog-config-viewer.png": {
+      "sha256": "44b2c4fc8f1b00b8ec6e61709287a717b5714c9cd52b25642db4e644d6a855e8",
+      "width": 680,
+      "height": 510
+    },
+    "dialog-credentials.png": {
+      "sha256": "f8eb4d79f2ec1dc9f0548d3a7b64b6e19bad2df0b5969b94f50f410db15ccb19",
+      "width": 476,
+      "height": 340
+    },
+    "dialog-host-password-notset-dark.png": {
+      "sha256": "c51aa937049b1ff3311dd2cacc07c4ce942dc00c99d543deddcebcbddafbec64",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-password-notset-light.png": {
+      "sha256": "dd4b7559fa6df5752bf89ebc295c66dc6e83a210e1a9ef735ac759735b208033",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-password-saved-dark.png": {
+      "sha256": "7c2ef8d21731efd74f0c605b3ed4132542cfe5086a1b318dfaaac78983be49fc",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-password-saved-light.png": {
+      "sha256": "33868a99e08aef67d4578956cff546b99b0eb8b9a8b48bbd983d3725d16a3ecc",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-compact.png": {
+      "sha256": "4bab4d4705bea12d2e23f31bda21f0797bb43424840640e201af5466dbd9a239",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-connection-dark.png": {
+      "sha256": "95d2e5d97462cecd0e75fcecf106dc208f4f0eaa3422b9cdca9e6e556e7c52f8",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-connection-light.png": {
+      "sha256": "d1279774854ba3d0f3a0743a1d06b6fe02d275c045a4f8466e0fbd5dfc22f557",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-dark.png": {
+      "sha256": "61116f3ede01996fc4558d17ffb220003397ee710a4b4fe3c5e873ec79765cff",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-devices-dark.png": {
+      "sha256": "db97af341182d0d8e7d433ddc831c686c68a8fb7a61ba70059460e97a1681237",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-devices-light.png": {
+      "sha256": "015d2225b49495b2b3fb1ba62b6dec68ea069e492c75dfed201fafcd8d6ade20",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-display-dark.png": {
+      "sha256": "920c0e207a2f6f0e20b55bd36ce0e2ea2ac7eac0e5c74695b8b6dc9c7cf9115f",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-display-light.png": {
+      "sha256": "4cf0d829c980158627e5ce328fee358e1e5c407545d50eb533563796e9e6aeb0",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-rdp-light.png": {
+      "sha256": "4bab4d4705bea12d2e23f31bda21f0797bb43424840640e201af5466dbd9a239",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-transfer-dark.png": {
+      "sha256": "420c876a8ae40c4235ba58be6ae9356fca32f86d7771d5a6988f5bac337193f6",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host-transfer-light.png": {
+      "sha256": "50e68cb918e47c76f4f0316544e87a94850b878384bdae27676b2294d6973564",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-host.png": {
+      "sha256": "0a24bc7bd120728d32646d1ddf25259737876b6952f795c71c1d2ecefaf9d863",
+      "width": 765,
+      "height": 552
+    },
+    "dialog-password-retry-dark.png": {
+      "sha256": "79ec4731d38f8b1084b02d1839e213df0da0ef262e03e8311860f7e4cde911fa",
+      "width": 357,
+      "height": 192
+    },
+    "dialog-password-retry-light.png": {
+      "sha256": "86deff5c24085caa21aeec071a8fa8e483ed54fcc760f41802bd9832859b47e8",
+      "width": 357,
+      "height": 192
+    },
+    "dialog-password-save-dark.png": {
+      "sha256": "e4de70ad2b7455420fbbba168eddf51fb434428d80e92ca5ead28edb4d22e015",
+      "width": 360,
+      "height": 183
+    },
+    "dialog-password-save-light.png": {
+      "sha256": "90502847ec24557bcc583ac39c4545e1ffa4e68cfa233ea1dd8640b28a7062a1",
+      "width": 360,
+      "height": 183
+    },
+    "dialog-rdp-diagnostics-dark.png": {
+      "sha256": "3305c73a7fedd899763a8b53b5615cde0537e0718ed3a4a710ce5cf5df5c54a3",
+      "width": 476,
+      "height": 418
+    },
+    "dialog-rdp-diagnostics-light.png": {
+      "sha256": "7436e4f0c501108d60016d62d75dd3160c51418348fd0fafd4a67148d4487845",
+      "width": 476,
+      "height": 418
+    },
+    "dialog-settings-file-transfer-dark.png": {
+      "sha256": "fdfeeab87e13f47e1a69ef8f339c5d5166de1379d6a01ec186f9c94aac9b86ed",
+      "width": 697,
+      "height": 527
+    },
+    "dialog-settings-file-transfer-light.png": {
+      "sha256": "e88b215e02b9088d40a66f9424bba8d31efec782549c8e8d11ea307cbc51d36d",
+      "width": 697,
+      "height": 527
+    },
+    "dialog-settings-remote-desktop-dark.png": {
+      "sha256": "a0b62e4221164cb7da52678006202bd0a93fc99b83384735eae4240d99198d61",
+      "width": 697,
+      "height": 527
+    },
+    "dialog-settings-remote-desktop-light.png": {
+      "sha256": "c45e87d865126ba0e3d4f0f26e93e0b60dcda5566db640d8a014553c3a14ff84",
+      "width": 697,
+      "height": 527
+    },
+    "dialog-settings.png": {
+      "sha256": "d0136d2243aca82a2906d08236f2d2c48828f70f1cbd1febd5c040db23a908ab",
+      "width": 697,
+      "height": 527
+    },
+    "duplicate-session-dark-comfortable.png": {
+      "sha256": "fc2df54828adc9fc3af9d8b84e5321753178584300e5166fe074605d797cdb94",
+      "width": 1280,
+      "height": 800
+    },
+    "duplicate-session-dark-compact.png": {
+      "sha256": "4a60a62b5a1ef952dc3ef3b7bafb5c30c998f87529b412bb67467c8b13602813",
+      "width": 1280,
+      "height": 800
+    },
+    "duplicate-session-light-comfortable.png": {
+      "sha256": "c24601b2cfd5b0a75cb4f2c9792dc23e56c319128a2a6bcd16c21aed729e9a35",
+      "width": 1280,
+      "height": 800
+    },
+    "duplicate-session-light-compact.png": {
+      "sha256": "4c8639ea4dcd76086a8f0654e30f9ca53c3818e6a6132f2fe5d64a6d38f49f8e",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-dark-comfortable.png": {
+      "sha256": "dfd29db59f293dc4cc4ccea590da24135225e35f1917fd48df695abed546383f",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-dark-compact.png": {
+      "sha256": "ce85d32ea16835f66e28c7f28e87b8412fc24c98d3bb3843e9d07efae78d8777",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-light-comfortable.png": {
+      "sha256": "d0cbdd8efd5be0b5322fa2a2e0ce891b738756f7af0cd670625edc4605bd1d82",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-light-compact.png": {
+      "sha256": "73af19a4793d2e04ae89a80a2944e18e7265cbee451b8db8d29ec3459ae24701",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-log-dark.png": {
+      "sha256": "58d9f72910960e8474afd74b40a7d08b3cf936effb4be0ced712983a7e57645c",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-log-light.png": {
+      "sha256": "00852dbd4d0dfbebc30dba853bc89c49acf0862b683cf6084fd7c3b64145f519",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-transfers-dark.png": {
+      "sha256": "fb70b0c5465a7c85be4ca4d132c1cc30c35ed0840e6ef98712d746e6936ca41c",
+      "width": 1280,
+      "height": 800
+    },
+    "file-browser-transfers-light.png": {
+      "sha256": "933dde8bc94e226cfe2bd666209ba3572ff46d659b27b46ac2233e3d01aaff2a",
+      "width": 1280,
+      "height": 800
+    },
+    "import-wizard-1-file-dark.png": {
+      "sha256": "fa98d5eee2ac62ad2062cae32f46a1d4b348f516fb5e40f9412ca7677775f114",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-1-file-light.png": {
+      "sha256": "cb7fb4b7127d08665b95cb6d615fede3bddc446a9b52f268a6f1f726d9869559",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-2-options-dark.png": {
+      "sha256": "a6efe8b2ca64bbfbb363ca30f2548e83fbc0c26c6a0cf4acdf39eb1cf7a72889",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-2-options-light.png": {
+      "sha256": "6929cbfea28beed3ae3a8283f60ef31999595eb494f0e9aa1c190f80743373b4",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-3-credentials-dark.png": {
+      "sha256": "2e3efdae3cf84f1d0675530873dba483bfadde636eb35ac11389c2573b295e3a",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-3-credentials-light.png": {
+      "sha256": "24a3259a96e57a44f4a7052a83f968998d121dca2b3373889d0afeb272582a6a",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-4-review-dark.png": {
+      "sha256": "7643b2456f49fbd6fdfa8000aaf32e46bc40e8facce41a1553dbf59b5672a3c0",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-4-review-light.png": {
+      "sha256": "2b0cee6fd523dc9fe6a684f49312aaf8278eede8b72ef482f973db258696f8eb",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-5-result-dark.png": {
+      "sha256": "37b1de5c634cf1c10b1207f456ae0dc7176b6170a199f0a2d05800ec931ad2c2",
+      "width": 697,
+      "height": 561
+    },
+    "import-wizard-5-result-light.png": {
+      "sha256": "ae9fe917df4dbbfd22f283453035bc4f51b258d44a1a400bc9834422f2d9d60b",
+      "width": 697,
+      "height": 561
+    },
+    "inventory-store-dark.png": {
+      "sha256": "5114824b1a8d7e6a6062700ed91c9af05498d6446e50a4fa58853ea871040df8",
+      "width": 1280,
+      "height": 800
+    },
+    "inventory-store-light.png": {
+      "sha256": "4dcb8a2e77953ff0adf7c5640d80ec47c6995e19f2b694b4d12d3e95545b0b60",
+      "width": 1280,
+      "height": 800
+    },
+    "main-broadcast.png": {
+      "sha256": "096372fde66b1ad6999c0193a236c46a0efe905859ed5a8ea1f7d7c1a0b83bfa",
+      "width": 1280,
+      "height": 800
+    },
+    "main-empty-dark.png": {
+      "sha256": "a6e47c79385cadb30c61aa61a88081d0135862a33c1544034245fff8bff6549a",
+      "width": 1280,
+      "height": 800
+    },
+    "main-empty-light.png": {
+      "sha256": "7946a373ae1ae06971ec80278fc53ccebae649d0c9b297b95053b8084bcbf145",
+      "width": 1280,
+      "height": 800
+    },
+    "main-hosts-dark.png": {
+      "sha256": "e34e2c0444ff82c89addadeb04eede0406c0d0cfcbcf1fce514f8b2534f5eafb",
+      "width": 1280,
+      "height": 800
+    },
+    "main-hosts-light.png": {
+      "sha256": "4f33752cfd663c23fc7f7868ae95b6721db5ca06072c985072830a87554197cd",
+      "width": 1280,
+      "height": 800
+    },
+    "main-tile-mode.png": {
+      "sha256": "5887cf64bf223be21f7c41419dd82acb321121537f455a6b46e6dbd66ae0ed95",
+      "width": 1280,
+      "height": 800
+    },
+    "main-two-tabs-dark.png": {
+      "sha256": "c70b000a72521f8dea34c794af39f00d54adb3574b6ad2c3a643abdc33c0677a",
+      "width": 1280,
+      "height": 800
+    },
+    "main-two-tabs-light.png": {
+      "sha256": "c01f9800cc85f59876d5b6e0de4c73d4f2aa55da76b2721da836f43f7c9e6fb4",
+      "width": 1280,
+      "height": 800
+    },
+    "neutral-dark-match.png": {
+      "sha256": "c7b1abec7f4d928fd931136e87b6c06adc79828fd25a320f5b2782ca12b37be7",
+      "width": 1920,
+      "height": 1041
+    },
+    "popovers-dark.png": {
+      "sha256": "da7a44581ef3b25449fd9fd800f1674bd0473a67844b2454ee6a3b38ff306e51",
+      "width": 1285,
+      "height": 606
+    },
+    "rdp-session-connected-dark.png": {
+      "sha256": "89ea6898036cb1e621bb095283134aa83ecf4676b43b4a1a0d5e9fd490b330cb",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-connected-light.png": {
+      "sha256": "5505757366fed16e76a90b07c6bc5e9d46ad5f7f93ba22dc2a827a10e7899a96",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-connecting-dark.png": {
+      "sha256": "639b6c56cb59de79ce9e6192dd89d20da4e82797699202f25dc0d6609660e98f",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-connecting-light.png": {
+      "sha256": "970401549756a1735bd2fe67f4addb9a71b1160c2131a3055254aff5f83d505b",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-embedded-dark.png": {
+      "sha256": "7fa79dffd5e8fd8b3a1e45b880eaad3c4e42e752875b398a90cb29b361bae0c7",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-embedded-light.png": {
+      "sha256": "ece226fb82293aa9f16fcf5b9f0cf984e8db0e13cb7aaab2a19e27e6e8535705",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-failed-dark.png": {
+      "sha256": "bb8d4c00919c057336d9e90b1ef6e408283fcf03b6e73dd4c39d9828614a379a",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-failed-light.png": {
+      "sha256": "4e210d1df4c533afa5e858c03cabaa7285aa839edd8f3413c857d5ae5ef2955d",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-reconnecting-dark.png": {
+      "sha256": "41d2251d787daa59992e308872333e297fbac0f65abf5efbe8f76be93ac176db",
+      "width": 1280,
+      "height": 800
+    },
+    "rdp-session-reconnecting-light.png": {
+      "sha256": "582bd73c0122ddae9b9588b413eb4bde48a1dc550e6e090e2ad55a3a5dafb58b",
+      "width": 1280,
+      "height": 800
+    },
+    "relay-compact.png": {
+      "sha256": "073cdfadf00c5d5c6397de38df9a8208e8ddc18e9edf5a351a87afd6d009f730",
+      "width": 960,
+      "height": 720
+    },
+    "relay-dark.png": {
+      "sha256": "73cc86c6a0f3ddd8bc14b3992723c1d16a84ce91136ba5bc2593390b0690a8d4",
+      "width": 1852,
+      "height": 934
+    },
+    "relay-match.png": {
+      "sha256": "88e0163d3717ecf6132630fe93c65979cb786f5332c0b324c15197253e61f03a",
+      "width": 1852,
+      "height": 934
+    },
+    "sidebar-after-adwaita-dark-dark.png": {
+      "sha256": "1930d9a705e1e4754e1ad85f0d5846cbda016cdb9f31eb123f11d92a9e229d0f",
+      "width": 407,
+      "height": 858
+    },
+    "sidebar-after-adwaita-dark-light.png": {
+      "sha256": "cce217cbbea4be11157865909a1cd883f1f6181905300fcd2d87ff3017d2e7fd",
+      "width": 407,
+      "height": 858
+    },
+    "sidebar-after-adwaita-dark.png": {
+      "sha256": "a9715a6bdcef31115c4e5503b958fb2e8e23952d1e3749185093781b209750e8",
+      "width": 407,
+      "height": 858
+    },
+    "sidebar-after-adwaita-light.png": {
+      "sha256": "4703d4a404eb6dbd14065fc18eeae37e9d4b9779585cbce10e95a397f4ef7f54",
+      "width": 407,
+      "height": 858
+    },
+    "sidebar-after-highcontrast-dark.png": {
+      "sha256": "661afe28f0d720eb3d7d17da5e0be7fd0a49f90b01dad646f8385f0fa6fc1223",
+      "width": 407,
+      "height": 858
+    },
+    "sidebar-after-highcontrast-light.png": {
+      "sha256": "1ed4ab51e63c0cb6e36598609caccc9af522b01747eac31a0e60bcd18021850a",
+      "width": 407,
+      "height": 858
+    },
+    "sidebar-collapsed-dark.png": {
+      "sha256": "e8223bef55d823bbc7462fbd1e46626108365489099d3fa3b1f5a7e95b8700e9",
+      "width": 1280,
+      "height": 800
+    },
+    "sidebar-collapsed-light.png": {
+      "sha256": "c922bfbe08e1689abab61eae32d43398b2eadbeb1c414ec86480b604496d0974",
+      "width": 1280,
+      "height": 800
+    },
+    "split-two-panes-dark-comfortable.png": {
+      "sha256": "521e854ab4d2a8890a5debaaac33b718ea9f46ef16d868e93b268147ee3c0d58",
+      "width": 1280,
+      "height": 800
+    },
+    "split-two-panes-dark-compact.png": {
+      "sha256": "5b0d26358525100b60af8031087c778fa1e213ffa837d5528963bbc4c94aa8b8",
+      "width": 1280,
+      "height": 800
+    },
+    "split-two-panes-light-comfortable.png": {
+      "sha256": "0145501b810f9645ac256969dfe981496a31cc953e24c26d374f756f9acae54f",
+      "width": 1280,
+      "height": 800
+    },
+    "split-two-panes-light-compact.png": {
+      "sha256": "8c83ac949d0833ee4e1bb1b3c7f8d5d8544f52dbfb091e88bd4a1531b9ec2c21",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-broadcast-dark-comfortable.png": {
+      "sha256": "4d7b9ac3842282b488421afac56ed0094e1b5f8286842f4d2341fcb4f183ada2",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-broadcast-dark-compact.png": {
+      "sha256": "5a798f54576c5260a888ed7b94252e4e10f3dc81ceb61e4db4c9220c1cb29f9c",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-broadcast-light-comfortable.png": {
+      "sha256": "8d1297e0d306b9251f1c53c3dc27a405bc20738541d4690606005958d1102795",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-broadcast-light-compact.png": {
+      "sha256": "d19d0863e2b588c6e018e473aed7bed0eefdf0a8af222c05843a803fe8310a7a",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-four-dark-comfortable.png": {
+      "sha256": "e42c27436dfc98c98b113f0f3cc49ef3007708df732eb2846c7aad5fda08a727",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-four-dark-compact.png": {
+      "sha256": "175b8a87e04fb3ed3dd33b6f2f4483ffdc3a6f3c2700e7dacdce636f067cd209",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-four-light-comfortable.png": {
+      "sha256": "8fe72b36fa7b52ca8b103a20651b11aac49512882a6694ac6076a39bf91a4b83",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-four-light-compact.png": {
+      "sha256": "4a4b6143980b3c61f206bde24e447125a20b56f0651115ec3025ec3c1211cd54",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-two-dark-comfortable.png": {
+      "sha256": "e5ac39d6085c0b54afaeba400f48a40f8c8c0ff75b32cdd559cb32e62b627a67",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-two-dark-compact.png": {
+      "sha256": "6c84728170ac501d1806786fb9b83fedc17b5855518728c9a0fb8f01162e87e9",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-two-light-comfortable.png": {
+      "sha256": "72237923dde647da65665ffb6d1edb2aa8969e98bd288a6e65837ba86221dd5d",
+      "width": 1280,
+      "height": 800
+    },
+    "tile-two-light-compact.png": {
+      "sha256": "aa816d963ed40da8dd2125eb4d4a9a0f2bc774434244c31e0bf76db8d5978773",
+      "width": 1280,
+      "height": 800
+    },
+    "toasts-dark.png": {
+      "sha256": "0289ed9c0537a3cf8b3400342a340ef8b49b3824d99e7b3e931ff3ab36e6a1a6",
+      "width": 1280,
+      "height": 800
+    },
+    "tree-icons-dark-comfortable.png": {
+      "sha256": "f3a618932c30ab837d995cf2ba7af85db0b9815ccfa80586357b8fca9447555b",
+      "width": 407,
+      "height": 653
+    },
+    "tree-icons-dark-compact.png": {
+      "sha256": "e81cca58897411cb90a17533287677ea1ee35a5f37106510358f04d32274db2a",
+      "width": 283,
+      "height": 476
+    },
+    "tree-icons-light-comfortable.png": {
+      "sha256": "d7e2603eefaac5d8ca2a076f7cddcece68c19a1985bea82d345c06c99f31012c",
+      "width": 407,
+      "height": 653
+    },
+    "tree-icons-light-compact.png": {
+      "sha256": "1fbd61c673cd6224583d77859da35bb312c2cf0e1b8137a6998221ca4faa939c",
+      "width": 283,
+      "height": 476
+    }
+  }
+}

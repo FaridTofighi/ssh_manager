@@ -404,3 +404,16 @@ or application runtime dependency is added. Font and GTK/Pango/Cairo builds stil
 differ between Debian and Ubuntu; matching family names does not prove pixel
 compatibility. The actual remote render remains UNVERIFIED until separately
 executed, and any comparator failure remains mandatory rather than waived.
+
+
+### AAE Mission02 approved artifact activation — 2026-12-07
+
+Owner approval now selects full source `a57985e9963def1fbcc515562467ad2307c2aa4c`.
+The committed registry records the exact scoped decision and approved hashes; its
+version2 manifest and9,230,308-byte ZIP are copied unchanged from reviewed evidence.
+Normal local/CI `bash tools/refactor_gate.sh --snapshots` uses this committed active
+selection. Exact118 image integrity precedes the unchanged1% visual comparison.
+No current-image promotion or regeneration-authenticity requirement is introduced.
+Earlier absent-reference and historical failure records above remain historical.
+Activation alone does not establish full-gate or remote CI success; actual results
+and final Step9 disposition are recorded in development state and the Mission02 report.

@@ -1,8 +1,8 @@
 # Ophion development checkpoint
 
-Updated: 2026-12-07. Branch `feature/environments`; mission started at `40c250a2b331b36afd872ba7eb34d975bc30172f` (provisional source F, preserved). Coherent local AAE checkpoints follow F; exact final commit identities and clean-state evidence are in the integrated report linked below.
+Updated: 2026-12-07. Branch `feature/environments`; AAE Mission02 starts from `a57985e9963def1fbcc515562467ad2307c2aa4c`, tree `cc34369ece0c8b0cb026ebd1aff907a773371b49`, clean index and working tree.
 
-**Current outcome: MISSION IMPLEMENTED — FINAL REFERENCE APPROVAL REQUIRED. W1–W6 implementation and applicable nonvisual validation are complete. The full gate correctly fails only at missing committed visual approval. F and historical evidence remain preserved; the recovered Sidebar design, scoped25-row density and geometry remain approved. Local checkpoints are provisional, not push-ready; no reference activation or remote write.**
+**Current outcome: APPROVED REFERENCE ACTIVATION IN PROGRESS. The owner approved the exact AAE118-image artifact and source. Mission02 activates those immutable bytes and validates the full gate/clean checkout; Step9 acceptance remains pending these checks. No remote writes or broader Steps10–11.**
 
 ## Authority and authorization
 
@@ -672,3 +672,14 @@ The candidate ZIP is about9.23MB and will be repository-accessible only after ex
 Next owner action: review the single portable bundle and approve or reject its exact source/manifest/artifact identities. After approval, a separate activation checkpoint can add the hash-bound artifact, manifest and committed active approval, then run the full gate. No reapproval is needed for ordinary current-source changes that pass the same approved reference. Broader Steps10–11 remain deferred.
 
 Integrated report: [operational-reliability-mission-report.md](/home/farid/Documents/ophion-evidence/environment-delivery-20261207/aae-mission/operational-reliability-mission-report.md). Durable logs, failed attempts, source hashes and portable review bundle: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/aae-mission/`. Validation runs precede local commits and are attributed through exact final technical equivalence; no post-commit rerun is claimed for documentation-only closeout.
+
+
+## AAE Mission02 — owner reference approval and activation, 2026-12-07
+
+The owner explicitly approved source `a57985e9963def1fbcc515562467ad2307c2aa4c` as a scoped visual regression reference after independently checking the review archive,441 payload hashes, nested artifact,118 image hashes/dimensions and manifests. The approval is recorded in `tests/refactor/snapshot-references.json` with the concrete owner-message title, exact decision quote, scope and approved identities. The documented scrollbar variation is accepted within the unchanged comparator; its cause remains unverified.
+
+Preflight verified the expected branch/HEAD/tree, empty index, clean working tree and all892 approved source-file hashes. Approved ZIP SHA-256 `b016d28ec6fae3360f663235ba96a5d36c2d9e370e3c85a1878190918873e5d6`; version2 manifest `2bb1f0dd29ec5430ef27263b845bea64c943316b4ffe7fbdbb4d8e9685d88f4c`. Both are copied byte-for-byte into their existing source-bound repository paths. Image manifest `7733c4d8dacbb2af28fc1fcd3e4f6e94cf4d7fc504d06c7af93382d9cd578441`, source manifest `065decc98f810369a26ef16ae5f9c703c8ea69f6b734591aaee8649d90038e38` and review archive `1fa877df78ce175a80ccb12b9bbdb690ef80fef8c2b7d12471d869dd7aa0f5ca` also match. Every118 image hash/dimension and441 archive payload hash verifies.
+
+Activation changes only the approved ZIP/manifest/registry and current engineering documentation. No application, fixture, comparator, mask, threshold, scene inventory, dependency or CI implementation change. Full gate follows the activation commit because the loader deliberately reads committed HEAD. Previous F, superseded approvals, reports, artifacts and historical pre-refactor73FAIL/45PASS/RelayFAIL remain preserved; no historical failure is relabeled.
+
+Step9 acceptance, exact gate result and final readiness will be recorded after actual validation. Remote rendering equivalence remains unverified until an appropriate available Ubuntu24.04 environment or authorized remote execution proves it. All existing product/engineering debt remains; protected Environment configuration is not Production Safety. Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261207/aae-mission-02/`.
