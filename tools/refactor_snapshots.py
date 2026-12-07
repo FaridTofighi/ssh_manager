@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""UI snapshots against the pre-refactor build (R11).
+"""UI snapshots against an explicitly approved reference or the historical build (R11).
 
     tools/refactor_snapshots.py [check] [--tag TAG]    # exit 1 on a difference (TAG: pre-refactor)
 
-``tools/ui_snapshots.py`` renders the windows and dialogs offscreen (118 images). It runs twice on the private
-X server of ``tools/run_gtk_tests.py`` (96 dpi, fixed GTK settings): once on TAG, exported (``git archive``)
-into a temporary folder, and once on the working tree. Rendering both on the same machine at the same time
-keeps the comparison exact without committing images. An image passes when its size is the same and at most
-``TOLERANCE`` of its bytes differ (the noise of two renders of the same code; see docs/refactor/baseline.md).
+``check --approved`` uses the committed active approval and its immutable image artifact.
+``check --tag pre-refactor`` (also the CLI default) retains the historical source comparison.
+``regenerate --tag FULL_COMMIT --output DIR`` reproduces approved source diagnostically.
+The comparator and controlled current rendering are shared by all modes. See docs/refactor/baseline.md.
 """
 
 from __future__ import annotations
@@ -17,13 +16,14 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import List, Tuple
 
 try:
-    from tools.snapshot_reference import approved_manifest, verify_rendered
+    from tools.snapshot_reference import active_reference, approved_manifest, materialize_artifact, verify_rendered
 except ModuleNotFoundError:  # direct script invocation from tools/
-    from snapshot_reference import approved_manifest, verify_rendered
+    from snapshot_reference import active_reference, approved_manifest, materialize_artifact, verify_rendered
 
 ROOT = Path(__file__).resolve().parents[1]
 TOLERANCE = 0.01  # fraction of differing bytes per image: two renders of unchanged code differ by up to 0.45 %
@@ -84,29 +84,49 @@ def compare(baseline: Path, current: Path) -> List[str]:
 
 def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", nargs="?", choices=["check"], default="check")
-    parser.add_argument("--tag", default="pre-refactor")
-    tag = parser.parse_args(argv).tag
+    parser.add_argument("command", nargs="?", choices=["check", "regenerate"], default="check")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--tag", default="pre-refactor")
+    selection.add_argument("--approved", action="store_true")
+    parser.add_argument("--output", type=Path, help="new directory for diagnostic source regeneration")
+    args = parser.parse_args(argv)
     try:
+        tag = active_reference(ROOT) if args.approved else args.tag
         manifest = None if tag == "pre-refactor" else approved_manifest(ROOT, tag)
         with tempfile.TemporaryDirectory(prefix="ophion-snapshots-") as tmp:
             work = Path(tmp)
-            export(tag, work / "tree")
-            render(work / "tree", work / "baseline")
+            stored = manifest is not None and manifest["version"] == 2
+            if stored:
+                materialize_artifact(ROOT, manifest, work / "baseline")
+            else:
+                export(tag, work / "tree")
+                render(work / "tree", work / "baseline")
+                if manifest is not None:
+                    verify_rendered(work / "baseline", manifest, reference=True)
+            current = work / "current"
+            if args.command == "regenerate":
+                if manifest is None or not stored or args.output is None or args.output.exists():
+                    raise ValueError("regeneration requires an approved artifact reference and a new --output directory")
+                export(tag, work / "tree")
+                current = args.output
+                render(work / "tree", current)
+            else:
+                if args.output is not None:
+                    raise ValueError("--output is only valid for diagnostic regeneration")
+                render(ROOT, current)
             if manifest is not None:
-                verify_rendered(work / "baseline", manifest, reference=True)
-            render(ROOT, work / "current")
-            if manifest is not None:
-                verify_rendered(work / "current", manifest, reference=False)
-            problems = compare(work / "baseline", work / "current")
+                verify_rendered(current, manifest, reference=False)
+            problems = compare(work / "baseline", current)
             count = len(list((work / "baseline").glob("*.png")))
-    except (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError, TypeError, KeyError, AttributeError) as exc:
+    except (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError, zipfile.BadZipFile,
+            TypeError, KeyError, AttributeError, RuntimeError) as exc:
         print(f"snapshots: reference/capture FAILED: {exc}", file=sys.stderr)
         return 1
 
     for problem in problems:
         print(f"snapshots: {problem}")
-    print(f"snapshots: {'FAILED' if problems else 'ok'} ({count} images, {tag} vs working tree)")
+    subject = "regenerated source (diagnostic)" if args.command == "regenerate" else "working tree"
+    print(f"snapshots: {'FAILED' if problems else 'ok'} ({count} images, {tag} vs {subject})")
     return 1 if problems else 0
 
 

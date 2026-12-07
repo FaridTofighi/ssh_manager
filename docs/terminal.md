@@ -21,10 +21,10 @@ Settings → Terminal → *Mouse and selection* (`settings.json`: `terminal_inpu
 friends), unshifted clicks go to it. Right-click is handled *after* VTE's own
 handler, as gnome-terminal does: VTE consumes every press it reports, so the
 menu appears only when nothing in the terminal reads the mouse. VTE has no
-public getter for this. A non-default middle-click setting looks at VTE's pointer
-instead: VTE shows an arrow instead of its text pointer while a program reads
-the mouse. With the default (paste the selection), middle-click is left to VTE
-entirely.
+public getter for this. Middle-click uses VTE's pointer to preserve mouse reporting:
+VTE shows an arrow instead of its text pointer while a program reads the mouse.
+When the click is a Paste action, it uses the same effective input targets as the
+keyboard and menu, retaining PRIMARY versus clipboard selection semantics.
 
 **The menu** acts on the pane under the pointer: Copy, Copy as Plain Text, Paste,
 Paste Selection, Select All · Clear Scrollback, Reset Terminal · Zoom In / Out /
@@ -85,10 +85,34 @@ Window actions without a key by default (set one if you use them often):
 Command on Hosts, see `docs/multi-run.md`), `ssh-keys.open` (SSH Keys, see
 `docs/ssh-keys.md`).
 
-The terminal actions act only on the focused terminal. In a text field (the
+Terminal actions originate from the focused terminal; input actions follow the
+Broadcast and isolation rules below. Copy, Select All, Zoom and other management
+actions are not broadcast. In a text field (the
 search box, a dialog) they do the field's own copy / paste / select all —
 Shift+Insert in the search box pastes there, never into a terminal behind it —
 and anywhere else nothing.
+
+## Broadcast input and single-session isolation
+
+Typing, Paste (Ctrl+Shift+V), Paste Selection (Shift+Insert), terminal menu Paste,
+configured mouse Paste and terminal control input share one effective target policy.
+The originating pane receives input once, and eligible included connected sessions
+receive it once each. Each destination VTE applies its own bracketed-paste handling;
+clipboard text is not logged. Existing macro confirmation and control-sequence
+behavior remain. Desktop/compositor-reserved shortcuts may never reach Ophion.
+
+Maximizing one tile with its session maximize action temporarily routes terminal
+input only to that session. The strip reads **Broadcast paused — Single session mode**.
+Membership stays unchanged. Restoring the tiled layout resumes Broadcast only if
+it remains enabled; explicitly stopping Broadcast while isolated stays stopped.
+Maximizing the entire application window does not isolate input.
+
+Asynchronous clipboard requests freeze their recipients and input-policy revision.
+Eligibility is checked again before delivery. A transition in Broadcast, connection
+or isolation state cancels the pending request; it never adds recipients or silently
+retries. Paste again after the transition if needed. Closed or disconnected targets
+and hidden isolated peers cannot receive routed input. Authentication and credential
+delivery remain separate existing mechanisms, not Broadcast clipboard content.
 
 ## The local shell ("New tab")
 

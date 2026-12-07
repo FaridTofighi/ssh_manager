@@ -172,3 +172,73 @@ Exact additive class entries: UiState122 replaces120 for two serializer hooks; S
 - Existing16-fixture test and every previous assertion unchanged. Final fixture tests2 PASS; separate173
   existing focused checks PASS, including37 reference-governance and17 Package Q tests. No skip or weakened
   assertion. Full mandatory gate remains deferred to approved immutable-reference bootstrap.
+
+
+## Step9 owner-directed Sidebar visual recovery — 2026-12-07
+
+- `tests/test_environment_sidebar.py`: rename the compressed-controls test to separated-controls; replace only the obsolete zero-gap and mode-container≤chip-height assertions with token-based separation and framed-segment containment. The latest owner direction expressly rejects the zero-gap layout. Preserve all target-size, text-height, focusability, hidden-registry tree-spacing and horizontal/nonwrapping policy assertions. No density or Favorites geometry golden changed.
+- Add mapped focus-clearance coverage, inherited for Store and Folder: light/dark × Compact/Comfortable × minimum/400/480px; every chip's actual focused border/outline fits the viewport; full tooltip and filter selection remain. Require sufficient search/selector separation. Use bounded frame-clock completion and clean up its temporary signal/tick/deadline.
+- Preserve initial failures externally. Fix the new test's missing top-level activation with `present()` before asserting real keyboard focus. No product behavior was altered to accommodate that test. The long-chip regression exposed actual label sizing based on GTK's rounded maximum digit/character metric; corrected in the widget.
+- Final focused selection206 passed,2 failed: the unchanged binding28-row requirement (actual25) and previous no-Favorites geometry. No skips/waivers, golden replacement or reference changes. Owner disposition remains required; this is not a green complete gate.
+
+
+## Owner-approved recovered Sidebar contracts — 2026-12-07
+
+- `tests/test_gtkui_density.py`: change only `RealLayoutTests.test_compact_gives_the_terminal_the_window`'s complete-row minimum28→25 for its existing populated-controls1920x1041 fixture. Owner explicitly accepts70px more control area (tree846→776px) for spacing/targets/focus. All other density assertions, including host height28–30px, Comfortable geometry, terminal shares and Sidebar widths, remain unchanged. No global28→25 replacement.
+- `tests/test_favorites_ui.py`: exact Compact empty GOLDEN search(12,40,259,32)→(12,52,259,32), stack(0,72,283,696)→(0,84,283,684), tree(0,78,283,690)→(0,90,283,678). Comfortable empty values unchanged. Previously approved populated stack=tree Compact(0,120,283,648)/Comfortable(0,205,283,528) are replaced by separately measured stack/tree: Compact(0,178,283,590)/(0,190,283,578); Comfortable(0,283,283,450)/(0,299,283,434). Search follows the empty-registry values. These exact owner-approved differences account for the intentional tree-top margin; no tolerance/skip introduced.
+- Header/footer values, both densities/registry states, hidden/unmapped Favorites, removal without allocation change, ordering/activation/accessibility assertions are preserved. Original values above and original reports/screenshots remain historical evidence.
+- `tests/test_environment_sidebar.py`: retain all existing target/focus/text assertions and add minimum30px Compact/38px Comfortable button targets, enforcing the recovered design rather than only the lower generic target floor.
+- No production, snapshot-fixture, comparator, threshold, mask, reference-selection or gate change. Actual validation and reproducibility outcomes are recorded externally and in the next continuity checkpoint; an approved design is not an automatically approved reference image set.
+
+
+Validation outcome:264 focused tests PASS,0 skips, including all approved density/geometry expectations; mandatory static/API/metrics/boundary/patch/alias checks PASS. No further assertion adaptation was needed. The two full candidate renders exposed separate strict-hash and tree-icon coverage blockers, retained externally; no threshold, mask, fixture or scene assertion was changed in response. Full candidate visual review stopped as expressly required on new nondeterminism.
+
+## AAE mandatory active-reference selection — 2026-12-07
+
+`tests/test_snapshot_reference.py::test_enclosing_gate_forwards_reference_and_failure`
+now passes `--snapshot-reference=pre-refactor` explicitly for its historical case.
+The same exact forwarded arguments and failure assertions remain. The owner
+approved normal milestone/CI selection of the committed active image artifact;
+new tests separately prove the default fails without approval. The standalone
+snapshot CLI's historical-default regression is unchanged. No comparator, scene,
+threshold, mask or existing geometry assertion is relaxed.
+
+## AAE snapshot coverage and scrollbar phase — 2026-12-07
+
+Owner-authorized fixture recovery changes `tools/ui_snapshots.py` only for the two
+identified tiled Comfortable overlay-scrollbar captures and complete tree-icon
+coverage. The scrollbar now reaches its actual fully visible fade-in state before
+capture, with a bounded failure; production animation and visible thumb remain.
+The Comfortable icon-fixture window grows1000→1094px and the crop derives from the
+last expanded row, not the last row that happened to fit. This restores connecting
+and shared rows/overlays and fails explicitly on insufficient viewport. New candidate
+sizes are407×653 Comfortable and283×476 Compact, pending image-reference approval.
+`tests/test_snapshot_fixtures.py` adds three-process checks, actual control/content
+assertions, expanded-row coverage and timeout/cleanup negatives. Earlier17 fixture
+corrections and their assertions remain. No production geometry, scene inventory,
+comparison mathematics, masks, historical images or density contracts change.
+
+## AAE terminal input routing — 2026-12-07
+
+Four existing tests receive mechanical adaptations to the authorized input policy:
+`tests/test_terminal_mouse.py` marks the spawned synthetic terminal connected and
+asserts retrieved PRIMARY text reaches the selected split pane; it restores ended
+state before checking Reconnect. `tests/test_shortcuts_ui.py` similarly uses a live
+fixture and real PRIMARY text, awaits GTK delivery and checks `paste_text` after
+rebinding. `tests/refactor/test_terminal_components_characterization.py` retains
+active/explicit-pane assertions with supported VTE paste/control APIs; the old
+`inject_terminal_control(create=True)` mock hid an API absent from VTE0.80.1, so
+Interrupt now asserts `feed_child(b'\x03')`. `tests/test_gtkui_pane_clicks.py` expects
+the routed middle-click Paste to be consumed, preventing a second native paste;
+activation/focus/right-click/menu assertions remain. Nineteen additive mapped PTY
+regressions cover the new routing, isolation and asynchronous cancellation contract.
+
+AAE R7 connection-order adaptation: `tests/refactor/test_connect_order.py` now
+asserts the exact five additive connections at their precise construction phases
+(two window destroy cleanup hooks, two VTE paste-action hooks, one standalone
+session-status invalidation hook). After those exact assertions it compares every
+original connection in its original order against the unchanged `connect_order`
+golden. Missing, duplicated or reordered old connections still fail. This is an
+explicit behavioral extension for lifecycle cleanup and safe Paste, not a golden
+regeneration or a generic signal exclusion. The first integrated gate's original
+characterization failure is retained externally.

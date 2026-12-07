@@ -206,7 +206,7 @@ exit {status}
 fi
 echo '2022 passed, 1 skipped'
 ''')
-        args = ["--quick", "--snapshots"] if source == "pre-refactor" else ["--quick", f"--snapshot-reference={source}"]
+        args = ["--quick", f"--snapshot-reference={source}"]
         output = case.run_gate("reference forwarding", 1 if status else 0, *args)
         assert (case.root / "snapshot.args").read_text().splitlines() == [
             "tools/refactor_snapshots.py", "check", "--tag", source]

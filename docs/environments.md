@@ -129,3 +129,49 @@ match exactly; all16 earlier corrections remain preserved. The candidate is read
 review, still UNAPPROVED. Historical comparison failures and F/A bootstrap/full-gate prerequisites remain.
 No Sidebar redesign, production lifecycle fix, full Step9 or wider product acceptance is implied. All prior
 Folder/recovery, alias/publication, registry/lifecycle, UX/accessibility and engineering debt remains.
+
+
+### Step9 visual recovery proposal — 2026-12-07, not accepted
+
+The latest owner review suspended the previous candidate approval. The current uncommitted Sidebar separates search, the segmented mode selector, horizontal filter chips and the inventory tree using existing density tokens. Focused chips retain their full focus boundary inside the horizontal viewport, including at supported minimum widths; long names ellipsize to available width and remain available through full tooltips and accessibility names. Filtering/grouping and existing result counts are unchanged. Compact and Comfortable have30/38px control targets respectively, with unchanged typography and row heights.
+
+Mapped interaction and session preservation checks pass in both themes/densities. This is a design proposal: Compact currently shows25 complete rows in the binding28-row scene, and prior no-Favorites geometry expectations fail. Those contracts have not been amended. A new owner decision is required before reference preparation or acceptance. Prior reports and references remain historical evidence; no new approved baseline or completed Production Safety is implied. Broader debt listed in development state remains unresolved.
+
+
+### Recovered Sidebar design accepted — 2026-12-07
+
+The owner approved the recovered spacing, framed text-only selector, horizontal nonwrapping chips and focus clearance in both themes/densities. The narrow Compact acceptance amendment is25 complete rows in the existing populated-controls1920x1041 scene; host-row height, typography, terminal geometry and minimum widths remain unchanged. Exact empty/populated1200x800 geometry expectations are separately approved and documented in test-edit governance. This supersedes the pending design disposition above without rewriting its history.
+
+The new deterministic118-image reference candidate still requires explicit owner review; no reference activation, F2/A or final Step9 acceptance follows. UX-S9-05 records the observed Comfortable CONNECTION MANAGER caption truncation at minimum width as a nonblocking review item. Overflow/full-name access and secondary/selected/disabled contrast reviews remain; no unmeasured contrast violation is asserted. All earlier product/engineering debt remains unresolved.
+
+
+The approved recovered-layout contracts now pass the focused validation. Reference candidate preparation remains BLOCKED:116/118 equivalent captures match exactly, two tiled Comfortable scenes have unclassified scrollbar-state variation, and two Comfortable tree-icon crops omit final status/shared rows. No production layout or fixture was changed to hide these findings. Design approval remains scoped; a new immutable reference and final Step9 acceptance are still pending.
+
+## Operational-reliability management recovery — 2026-12-07
+
+Settings → Environments is now visible from normal Settings navigation and direct
+Manage actions. The existing page supports user-defined names, colors, badges,
+protected flags, aliases and ordering; it is not a second registry subsystem.
+Create/edit validation rejects duplicate names/aliases and an overflowing rename
+alias list instead of silently discarding a prior alias. Associated-host deletion
+keeps the existing explicit choice to leave unlisted assignments or move them.
+
+Settings are saved from a detached candidate before definitions are published or
+requested host rewrites begin. A failed save leaves definitions and hosts intact.
+Stale Settings dialogs are rejected when another window changed the registry.
+Confirmed saved definitions with failed host rewrites or view refresh produce
+truthful partial feedback; settings and inventory remain separate operations.
+This is not a new cross-store atomic transaction or universal recovery guarantee.
+
+Windows of the same application/profile share the registry. Open Environment
+combos refresh and retain untouched raw aliases and unknown values; choices come
+from the current registry. Destroyed views unsubscribe and late page callbacks
+cannot update them. Dark Mode badge colors now use the actual theme property.
+Restart persistence and mapped create/assign/rename/delete workflows are exercised
+with synthetic Store and Folder inventories in both themes/densities. Configuring
+protected environments does not establish completion of Step10's broader safeguards.
+
+The approved recovered Sidebar design and narrow25-row Compact contract remain.
+The complete snapshot set now includes all Comfortable connecting/shared icon rows;
+reference approval remains a separate owner decision. Broader Folder concurrency,
+recovery, lifecycle, accessibility, locale and performance debt is not waived.

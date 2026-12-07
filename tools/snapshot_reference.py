@@ -7,10 +7,12 @@ an engineering trust boundary, not a cryptographic identity/signature of the own
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import struct
 import subprocess
+import zipfile
 from pathlib import Path
 
 APPROVAL_PATH = "tests/refactor/snapshot-references.json"
@@ -160,8 +162,14 @@ def approved_manifest(root: Path, source: str) -> dict:
     if hashlib.sha256(raw).hexdigest() != record.get("manifest_sha256"):
         raise ValueError("approved snapshot manifest hash mismatch")
     manifest = json.loads(raw)
-    if manifest.get("version") != 1 or manifest.get("source_commit") != source:
+    if manifest.get("version") not in (1, 2) or manifest.get("source_commit") != source:
         raise ValueError("snapshot manifest version/source mismatch")
+    if manifest["version"] == 2:
+        artifact = manifest.get("artifact")
+        if (not isinstance(artifact, dict)
+                or artifact.get("path") != f"tests/refactor/snapshot-artifacts/{source}.zip"
+                or not re.fullmatch(r"[0-9a-f]{64}", str(artifact.get("sha256", "")))):
+            raise ValueError("invalid immutable snapshot artifact identity")
     entries = manifest.get("images")
     if not isinstance(entries, dict) or set(entries) != SCENES:
         raise ValueError("snapshot manifest must contain exactly the existing 118 scene names")
@@ -170,6 +178,34 @@ def approved_manifest(root: Path, source: str) -> dict:
                 or any(type(entry.get(k)) is not int or entry[k] <= 0 for k in ("width", "height"))):
             raise ValueError(f"invalid snapshot manifest entry: {name}")
     return manifest
+
+
+def active_reference(root: Path) -> str:
+    """Resolve only the committed owner-selected reference; never guess a baseline."""
+    approvals = json.loads(committed_bytes(root, APPROVAL_PATH))
+    source = approvals.get("active_source")
+    if approvals.get("version") != 1 or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source):
+        raise ValueError("no committed owner-approved active snapshot reference")
+    return source
+
+
+def materialize_artifact(root: Path, manifest: dict, directory: Path) -> None:
+    """Read hash-bound images from HEAD, with no archive paths or fallback rendering."""
+    artifact = manifest["artifact"]
+    raw = committed_bytes(root, artifact["path"])
+    if hashlib.sha256(raw).hexdigest() != artifact["sha256"]:
+        raise ValueError("approved snapshot artifact hash mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        entries = archive.infolist()
+        if len(entries) != len(SCENES) or {entry.filename for entry in entries} != SCENES:
+            raise ValueError("snapshot artifact must contain exactly the 118 scene files")
+        for entry in entries:
+            if entry.is_dir() or (entry.external_attr >> 16) & 0o170000 == 0o120000:
+                raise ValueError("snapshot artifact contains a non-image entry")
+        directory.mkdir(parents=True, exist_ok=False)
+        for entry in entries:
+            (directory / entry.filename).write_bytes(archive.read(entry))
+    verify_rendered(directory, manifest, reference=True)
 
 
 def verify_rendered(directory: Path, manifest: dict, *, reference: bool) -> None:
