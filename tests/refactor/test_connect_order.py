@@ -66,7 +66,24 @@ class ConnectOrderTests(unittest.TestCase):
         result = {"window_built": recorded[:built], "tab_opened": recorded[built:opened],
                   "tab_split": recorded[opened:]}
         self.assertTrue(result["window_built"] and result["tab_opened"] and result["tab_split"])
-        golden.check(self, "connect_order", result)
+        # AAE adds lifecycle cleanup and guarded clipboard input. Assert their exact
+        # phase/position before projecting the original sequence onto its immutable
+        # golden. Missing, duplicated or reordered original connections still fail.
+        self.assertEqual(result["window_built"][:2], [
+            ["window", "destroy", "<lambda>", ""],  # registry unsubscribe
+            ["window", "destroy", "<lambda>", ""],  # window-local CSS cleanup
+        ])
+        self.assertEqual(result["tab_opened"][1:3], [
+            ["vte", "paste-clipboard", "paste", ""],
+            ["tab", "status-changed", "<lambda>", ""],
+        ])
+        self.assertEqual(result["tab_split"][1], ["vte", "paste-clipboard", "paste", ""])
+        original = {
+            "window_built": result["window_built"][2:],
+            "tab_opened": result["tab_opened"][:1] + result["tab_opened"][3:],
+            "tab_split": result["tab_split"][:1] + result["tab_split"][2:],
+        }
+        golden.check(self, "connect_order", original)
 
 
 if __name__ == "__main__":

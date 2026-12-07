@@ -311,9 +311,15 @@ class PaneClickTests(unittest.TestCase):
                 tab.activate_pane(first)
                 del self.presses[:]
                 del self.menus[:]
-                screen.press(second, 40, 40, button=button)
+                with mock.patch.object(tab, "paste_primary", wraps=tab.paste_primary) as paste:
+                    screen.press(second, 40, 40, button=button)
                 self.assertActive(tab, second, frames, frames[1])
-                self.assertEqual(self.presses, [(second, button)])
+                if button == 2:
+                    paste.assert_called_once_with(second)
+                    self.assertEqual(self.presses, [])  # routed once; VTE must not paste a second time
+                else:
+                    paste.assert_not_called()
+                    self.assertEqual(self.presses, [(second, button)])
                 self.assertEqual(self.menus, [second] if button == 3 else [])  # the menu of the clicked pane
 
     def test_split_drag_select_still_selects(self) -> None:

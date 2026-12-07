@@ -99,6 +99,9 @@ class AppDialogs(ControllerBase):
         }
 
     def apply_preferences(self, values: PreferencesValues) -> None:
+        # Persist first; a failed save must not publish a registry or rewrite hosts.
+        if not environment_settings.persist_preferences(self, values):
+            return
         self.win._apply_theme_mode(values.theme_mode)
         self.win.terminal_tabs.set_default_font_scale(values.terminal_font_scale)
         self.win.terminal_tabs.apply_font_scale_to_all(values.terminal_font_scale)
@@ -130,9 +133,6 @@ class AppDialogs(ControllerBase):
         settings.terminal_appearance = values.terminal_appearance
         if values.file_transfer is not None:
             settings.file_transfer = values.file_transfer
-        registry = getattr(self.win, "shortcut_registry", None)
-        if values.shortcuts is not None and registry is not None and values.shortcuts != registry.to_dict():
-            registry.from_dict(values.shortcuts)  # applies the accelerators and saves (window listener)
         if values.local_shell is not None:
             vars(settings.local_shell).update(vars(values.local_shell))  # shared with the notebook
         if values.terminal_input is not None:
@@ -143,14 +143,14 @@ class AppDialogs(ControllerBase):
             settings.remote_desktop = values.remote_desktop
             if changed:
                 self.win.sessions.refresh_rdp_engines()
-        if values.environments is not None:
-            settings.environments = values.environments
-        settings.save()
         environment_settings.apply(self, values, getattr(self, "_environments_page", None))
+        registry = getattr(self.win, "shortcut_registry", None)
+        if values.shortcuts is not None and registry is not None and values.shortcuts != registry.to_dict():
+            registry.from_dict(values.shortcuts)  # listener saves the fully published settings, including environments
         self.save_ui_state()
         self.win.terminal_tabs.set_appearance(values.terminal_appearance)
         self.win.inventory.refresh_git_watch()
-        self.notify(_("Settings saved."), Level.SUCCESS)
+        environment_settings.notify_saved(self)
 
     def export_settings_snapshot(self) -> None:
         timestamp = datetime.datetime.utcnow().isoformat(timespec="seconds") + "Z"

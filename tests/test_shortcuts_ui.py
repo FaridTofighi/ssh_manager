@@ -78,7 +78,7 @@ class WindowShortcutTests(unittest.TestCase):
         save.start()
         self.addCleanup(save.stop)
         self.calls = []
-        for name in ("paste_primary", "paste_clipboard", "copy_clipboard", "copy_clipboard_format"):
+        for name in ("paste_text", "copy_clipboard", "copy_clipboard_format"):
             patcher = mock.patch(f"gi.repository.Vte.Terminal.{name}",
                                  lambda term, *a, n=name: self.calls.append((n, term)), create=True)
             patcher.start()
@@ -97,11 +97,17 @@ class WindowShortcutTests(unittest.TestCase):
         event.set_device(Gdk.Display.get_default().get_default_seat().get_keyboard())
         # What GtkWindow's key-press handler does: accelerators / mnemonics first, then the focused widget.
         # (Called directly: the sandbox window is never mapped, so it is not the "active" window for GTK.)
-        return self.win.activate_key(event.key) or self.win.propagate_key_event(event.key)
+        handled = self.win.activate_key(event.key) or self.win.propagate_key_event(event.key)
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+        return handled
 
     def terminal(self):
         host = self.win.tree.find_host_by_alias("web-01")
         tab = self.win.terminal_tabs.new_terminal(host, autostart=False)
+        tab._set_status("Connected", True)
+        from gi.repository import Gdk, Gtk
+        Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY).set_text("synthetic selection", -1)
         self.win.set_focus(tab._terminal)
         return tab._terminal
 
@@ -127,7 +133,7 @@ class WindowShortcutTests(unittest.TestCase):
         term = self.terminal()
         del self.calls[:]
         self.key("<Shift>Insert")
-        self.assertEqual(self.calls, [("paste_primary", term)])
+        self.assertEqual(self.calls, [("paste_text", term)])
         del self.calls[:]
         self.key("<Primary>Insert")
         self.assertTrue(self.calls and self.calls[0][1] is term and self.calls[0][0].startswith("copy"))
@@ -138,7 +144,7 @@ class WindowShortcutTests(unittest.TestCase):
         self.key("<Shift>Insert")  # the old binding is gone
         self.assertEqual(self.calls, [])
         self.key("<Primary><Alt>v")
-        self.assertEqual(self.calls, [("paste_primary", term)])
+        self.assertEqual(self.calls, [("paste_text", term)])
         self.assertIn("V", accel_label("paste-primary"))
         self.assertEqual(self.win._settings.shortcuts, {"paste-primary": [registry.effective_accels("paste-primary")[0]]})
         registry.set_accels("paste-primary", [])  # disabled
@@ -148,7 +154,7 @@ class WindowShortcutTests(unittest.TestCase):
         registry.reset_all()
         del self.calls[:]
         self.key("<Shift>Insert")
-        self.assertEqual(self.calls, [("paste_primary", term)])
+        self.assertEqual(self.calls, [("paste_text", term)])
 
     def test_hints_follow_the_bindings(self) -> None:
         from ophion.gtkui.controllers.shortcuts import refresh_shortcuts_window

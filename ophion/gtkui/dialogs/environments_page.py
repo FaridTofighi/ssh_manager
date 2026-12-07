@@ -27,9 +27,11 @@ from ...environments import (  # noqa: E402
     EnvironmentRegistry,
     EnvironmentSettings,
     badge_text,
+    edit_error,
     fold,
     move,
     name_error,
+    parse_environment,
     remove,
     rename,
 )
@@ -69,7 +71,7 @@ def _is_dark() -> bool:
     try:
         from ..theme.loader import get_theme_manager
 
-        return bool(get_theme_manager().is_dark())
+        return bool(get_theme_manager().is_dark)
     except Exception:  # no theme manager
         return False
 
@@ -129,6 +131,7 @@ class EnvironmentEditDialog(BaseDialog):
         self.add_primary(_("_Save") if env else _("_Add"))
         self.set_initial_focus(self.name_entry)
         self.name_entry.connect("changed", lambda *_a: self._validate())
+        self.aliases_entry.connect("changed", lambda *_a: self._validate())
         self.set_response_validator(lambda _response: self._validate(show=True))
         self._validate()
 
@@ -147,7 +150,8 @@ class EnvironmentEditDialog(BaseDialog):
                 return _("“{name}” is already used by {other}.").format(name=name.strip(), other=other.name)
         if self._original is None and len(self._settings.items) >= MAX_ENVIRONMENTS:
             return _("At most {n} environments can be defined.").format(n=MAX_ENVIRONMENTS)
-        return None
+        problem = edit_error(self._settings, self.environment(), self._original)
+        return _(problem) if problem else None
 
     def _validate(self, show: bool = False) -> bool:
         problem = self.error()
@@ -348,6 +352,7 @@ class EnvironmentsPage:
         self._hosts = list(hosts)
         self._counts: Optional[Dict[str, int]] = None
         self._parent = parent
+        self._alive = True
         self._dark = _is_dark()
         self.page = layout.new_page(PAGE_ID, _("Environments"),
                                     _("Production, staging … : the environments hosts belong to, and the safety "
@@ -355,6 +360,7 @@ class EnvironmentsPage:
         if hasattr(layout, "move_page"):
             layout.move_page(PAGE_ID, after)
         self._build()
+        self.page.connect("destroy", lambda *_args: setattr(self, "_alive", False))
         self._refresh()
         self._count_hosts()
 
@@ -433,6 +439,8 @@ class EnvironmentsPage:
         run_task(counts, hosts, registry, name="sshm-env-count", on_result=self._counted)
 
     def _counted(self, result: Dict[str, int]) -> None:
+        if not self._alive:
+            return
         self._counts = result
         self._refresh()
 
@@ -516,7 +524,14 @@ class EnvironmentsPage:
         if answer is None:
             return
         env, _update = answer
-        self.settings.items.append(env)
+        problem = edit_error(self.settings, env)
+        if problem:
+            self._message(_(problem))
+            return
+        normalized = parse_environment(env.to_dict())
+        if normalized is None:
+            return  # validation above reports invalid edits; defensive against a malformed dialog adapter
+        self.settings.items.append(normalized)
         self._refresh(select=env.name)
 
     def edit(self, dialog_factory: Callable[..., EnvironmentEditDialog] = EnvironmentEditDialog) -> None:
@@ -534,11 +549,21 @@ class EnvironmentsPage:
 
         before = self._registry()
         index = self.settings.items.index(old)
-        self.settings.items[index] = replace(new, name=old.name)
+        problem = edit_error(self.settings, new, old)
+        if problem:
+            self._message(_(problem))
+            return
+        normalized = parse_environment(new.to_dict())
+        if normalized is None:
+            return  # invalid edits were already reported above
+        new = normalized
+        candidate = self.settings.copy()
+        candidate.items[index] = replace(new, name=old.name)
         if new.name != old.name:
-            self.settings = rename(self.settings, old.name, new.name)
+            candidate = rename(candidate, old.name, new.name)
             if update_hosts:
                 self._record(rewrite(self._hosts, before, old.name, new.name))
+        self.settings = candidate
         self._refresh(select=new.name)
 
     def remove_selected(self, dialog_factory: Callable[..., EnvironmentRemoveDialog] = EnvironmentRemoveDialog) -> None:
@@ -590,6 +615,8 @@ class EnvironmentsPage:
                  on_result=lambda changes: self._matched(changes, dialog_factory))
 
     def _matched(self, changes: Sequence[Change], dialog_factory: Callable[..., MatchDialog] = MatchDialog) -> None:
+        if not self._alive:
+            return
         if not changes:
             self._message(_("Every host already uses the exact name of its environment."))
             return

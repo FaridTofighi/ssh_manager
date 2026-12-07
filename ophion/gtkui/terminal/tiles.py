@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
+from . import input_targets
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Vte  # type: ignore
@@ -45,6 +46,7 @@ class TileHost(Protocol):
     _tile_mode: Any
     _tile_wrappers: Any
     _update_placeholder: Any
+    _update_broadcast_ui: Any
     _user_layout_change: Any
     _zoomed_tile: Any
     close_tab: Any
@@ -91,26 +93,20 @@ class NotebookTiles(Component):
         for child in list(self._tab._tile_grid.get_children()):
             self._tab._tile_grid.remove(child)
         self._tab._tile_wrappers.clear()
-        self._tab._zoomed_tile = None
+        self._tab._zoomed_tile = input_targets.isolated(self._tab) if input_targets.isolated(self._tab) in self._tab._tabs else None
         count = len(self._tab._tabs)
         for index, tab in enumerate(self._tab._tabs):
             row, column = self._g.session_tile_position(index, count)
             self._tab._tile_grid.attach(self._tab._create_tile_wrapper(tab), column, row, 1, 1)
         self._tab._tile_grid.show_all()
+        input_targets.restore_zoom(self._tab)
         self._tab._sync_tile_frames()
 
     def _sync_tile_frames(self) -> None:
-        """Focused tile, broadcast borders and titles of the tile frames."""
-
-        current = self._tab._current_tab()
-        for tab, frame in self._tab._tile_wrappers.items():
-            frame.set_focused(tab is current, dim_others=len(self._tab._tile_wrappers) > 1)
-            frame.set_broadcast(self._tab._broadcast_mode and self._tab._broadcast_included.get(tab, True))
-            ctx = frame.style()
-            (ctx.add_class if self._tab._broadcast_mode else ctx.remove_class)("broadcasting")
+        input_targets.sync_frames(self._tab)
 
     def toggle_tile_zoom(self, tab: Optional[TerminalTab] = None) -> None:
-        """Show one tile alone without leaving tile mode; again to restore the grid."""
+        """Show one tile alone and isolate its input; restore without losing membership."""
 
         if not self._tab._tile_mode:
             return
@@ -122,11 +118,12 @@ class NotebookTiles(Component):
             frame.set_zoomed(zoom)
         if tab is not None:
             self._tab._focus_tab(tab)
+        self._tab._update_broadcast_ui()
 
     def _focus_neighbor_tile(self, tab: TerminalTab, direction: str) -> bool:
         """Alt+arrows in tile mode: the tile next to ``tab`` in the grid."""
 
-        if not self._tab._tile_mode or tab not in self._tab._tabs or len(self._tab._tabs) < 2:
+        if not self._tab._tile_mode or tab not in self._tab._tabs or len(self._tab._tabs) < 2 or input_targets.isolated(self._tab) is not None:
             return False
         count = len(self._tab._tabs)
         positions = {t: self._g.session_tile_position(i, count) for i, t in enumerate(self._tab._tabs)}
@@ -201,6 +198,6 @@ class NotebookTiles(Component):
         :meth:`_on_tab_activated`. Returns whether the active pane of ``tab`` changed.
         """
 
-        if tab not in self._tab._tabs:
+        if tab not in self._tab._tabs or input_targets.isolated(self._tab) not in (None, tab):
             return False
         return tab.activate_pane(terminal)

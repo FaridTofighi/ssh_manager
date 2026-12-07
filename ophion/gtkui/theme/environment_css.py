@@ -81,7 +81,7 @@ class EnvironmentCss:
         try:
             from .loader import get_theme_manager
 
-            return bool(get_theme_manager().is_dark())
+            return bool(get_theme_manager().is_dark)
         except Exception:
             return False
 

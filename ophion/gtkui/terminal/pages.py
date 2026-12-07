@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
+from .input_targets import bind
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
@@ -110,7 +111,7 @@ class NotebookPages(Component):
             tab.connect("reconnect-requested", lambda t: self._tab.reconnect_with_broadcast_peers(t))
         tab.on_activated = self._tab._on_tab_activated
         tab.on_focus_neighbor = lambda direction, t=tab: self._tab._focus_neighbor_tile(t, direction)
-        tab.set_input_observer(self._tab._on_tab_input)
+        bind(self._tab, tab)
         tab.connect_activity(self._tab._on_tab_activity)
         if hasattr(tab, "set_input_settings"):  # terminals (file browsers have none)
             tab.set_input_settings(self._tab.input_settings)

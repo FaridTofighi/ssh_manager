@@ -41,25 +41,35 @@ class TabTestCase(unittest.TestCase):
 
 class InputTests(TabTestCase):
     def test_clear_reset_paste_interrupt_act_on_the_active_terminal(self) -> None:
+        self.tab._session_active = True
         term = self.tab._terminal
+        from gi.repository import Gdk, Gtk
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("synthetic paste", -1)
         with mock.patch.object(term, "feed") as feed, mock.patch.object(term, "reset") as reset, \
-                mock.patch.object(term, "paste_clipboard") as paste, \
-                mock.patch.object(term, "inject_terminal_control", create=True) as inject:
+                mock.patch.object(term, "paste_text") as paste, \
+                mock.patch.object(term, "feed_child") as inject:
             self.tab.clear_scrollback()
             self.tab.reset_terminal()
             self.tab.paste_clipboard()
             self.tab.send_interrupt()
+            pump()
         feed.assert_called_once_with(b"\x1b[3J")
         reset.assert_called_once_with(True, False)
-        paste.assert_called_once_with()
-        inject.assert_called_once_with(3)
+        paste.assert_called_once_with("synthetic paste")
+        inject.assert_called_once_with(b"\x03")
 
     def test_an_explicit_terminal_and_none_active(self) -> None:
+        self.tab._session_active = True
         other = mock.Mock()
         self.tab.clear_scrollback(other)
         self.tab.reset_terminal(other)
-        self.tab.paste_clipboard(other)
-        self.assertEqual([c[0] for c in other.mock_calls], ["feed", "reset", "paste_clipboard"])
+        from gi.repository import Gdk, Gtk
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("explicit pane", -1)
+        with mock.patch.object(self.tab, "_terminals", return_value=[other]):
+            self.tab.paste_clipboard(other)
+            pump()
+        self.assertEqual([c[0] for c in other.mock_calls], ["feed", "reset", "paste_text"])
+        other.paste_text.assert_called_once_with("explicit pane")
         with mock.patch.object(self.tab, "_active_terminal", return_value=None):
             self.tab.clear_scrollback()
             self.tab.reset_terminal()

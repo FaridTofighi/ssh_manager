@@ -866,7 +866,7 @@ class HostDialog(BaseDialog):
                 options["forwardagent"] = "yes"
 
         metadata: Dict[str, object] = {
-            "environment": self.environment_entry.get_text().strip(),
+            "environment": self.environment_entry.get_text(),
             "owner": self.owner_entry.get_text().strip(),
             "service": self.service_entry.get_text().strip(),
             "notes": self.notes_entry.get_text().strip(),

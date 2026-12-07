@@ -105,15 +105,18 @@ class BroadcastStrip(Gtk.Revealer):
         self.add(box)
 
     def set_target_count(self, count: int) -> None:
-        text = ngettext(
-            "Broadcast is ON — typing is mirrored to {n} session.",
-            "Broadcast is ON — typing is mirrored to {n} sessions.",
-            count,
-        ).format(n=count)
-        self._label.set_text(text)
-        accessible = self.get_accessible()
-        if accessible is not None:
-            accessible.set_name(text)
+        _broadcast_text(self, ngettext("Broadcast is ON — typing is mirrored to {n} session.",
+                                        "Broadcast is ON — typing is mirrored to {n} sessions.", count).format(n=count))
+
+    def set_isolated(self) -> None:
+        _broadcast_text(self, _("Broadcast paused — Single session mode"))
+
+
+def _broadcast_text(strip: BroadcastStrip, text: str) -> None:
+    strip._label.set_text(text)
+    accessible = strip.get_accessible()
+    if accessible is not None:
+        accessible.set_name(text)
 
 
 TAB_DRAG_TARGET = "application/x-sshm-session-tab"

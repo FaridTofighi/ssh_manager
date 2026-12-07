@@ -225,9 +225,33 @@ def rename(settings: EnvironmentSettings, old: str, new: str) -> EnvironmentSett
             aliases = [a for a in env.aliases if fold(a) != fold(new)]
             if fold(old) != fold(new) and fold(old) not in {fold(a) for a in aliases}:
                 aliases.insert(0, env.name)
-            result.items[index] = replace(env, name=_clean(new), aliases=tuple(aliases[:MAX_ALIASES]))
+            candidate = replace(env, name=_clean(new), aliases=tuple(aliases))
+            problem = edit_error(settings, candidate, env)
+            if problem:
+                raise ValueError(problem)
+            result.items[index] = candidate
     result.items = clean_list(result.items)
     return result
+
+
+def edit_error(settings: EnvironmentSettings, env: Environment, original: Optional[Environment] = None) -> Optional[str]:
+    """Validate explicit edits without the lossy recovery used when loading malformed files."""
+    problem = name_error(env.name)
+    if problem:
+        return problem
+    if original is None and len(settings.items) >= MAX_ENVIRONMENTS:
+        return f"At most {MAX_ENVIRONMENTS} environments can be defined."
+    aliases = {fold(alias): alias for alias in env.aliases if fold(alias) != fold(env.name)}
+    if original is not None and fold(original.name) != fold(env.name):
+        aliases[fold(original.name)] = original.name
+    if len(aliases) > MAX_ALIASES:
+        return "At most 8 aliases are allowed, including the previous name when renaming. Remove an alias explicitly first."
+    if any(name_error(alias) for alias in aliases.values()):
+        return "Aliases must be valid Environment names (1–32 characters, without control characters)."
+    keys = {fold(env.name), *aliases}
+    if any(keys.intersection(other.keys()) for other in settings.items if other is not original):
+        return "The name or an alias is already used by another environment."
+    return None
 
 
 def remove(settings: EnvironmentSettings, name: str) -> EnvironmentSettings:
@@ -276,8 +300,15 @@ class EnvironmentRegistry:
 
         self._settings = settings
         self._rebuild()
+        failures = []
         for callback in list(self._subscribers):
-            callback(self)
+            try:
+                callback(self)
+            except Exception as exc:
+                LOGGER.exception("An Environment registry subscriber could not refresh")
+                failures.append(exc)
+        if failures:
+            raise failures[0]
 
     def subscribe(self, callback: Callable[["EnvironmentRegistry"], None]) -> Callable[[], None]:
         """Call ``callback(registry)`` after each change; returns the function that unsubscribes it."""

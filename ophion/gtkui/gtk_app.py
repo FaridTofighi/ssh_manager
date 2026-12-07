@@ -14,6 +14,8 @@ import logging
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
+from .terminal.input_targets import control as route_terminal_control
+
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -801,7 +803,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         ok, keyval = event.get_keyval()
         if not ok or Gdk.keyval_to_lower(keyval) != key:
             return False
-        focus.feed_child(data)
+        route_terminal_control(self.terminal_tabs, focus, data)
         return True
 
     def toggle_host_details(self) -> None:

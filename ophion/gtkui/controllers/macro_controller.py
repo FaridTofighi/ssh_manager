@@ -35,6 +35,8 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from ..terminal.input_targets import allowed as input_allowed
+
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -125,9 +127,9 @@ class _Sink:
 
     def _alive(self) -> bool:
         playback = self._playback
-        if playback.tab.is_session_active():
+        if playback.tab.is_session_active() and input_allowed(playback.tab):
             return True
-        playback.reason = "disconnected"
+        playback.reason = "stopped" if playback.tab.is_session_active() else "disconnected"
         if playback.player is not None:
             playback.player.stop()
         return False

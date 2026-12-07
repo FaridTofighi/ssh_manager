@@ -70,9 +70,12 @@ class EnvironmentCombo(Gtk.Box):
         self._original = ""
         self._unlisted = ""
         self.set_text(value)
+        unsubscribe = self.registry.subscribe(lambda _registry: self.refresh())
+        self.connect("destroy", lambda *_args: unsubscribe())
 
     # ------------------------------------------------------------------ entries
     def _fill(self, selected: str) -> None:
+        self._original_id = self._id_for(self._original)
         self.store.clear()
         self.store.append([NONE_ID, GLib.markup_escape_text(_("None"))])
         for env in self.registry.items:
@@ -98,14 +101,14 @@ class EnvironmentCombo(Gtk.Box):
     def set_text(self, value: object) -> None:
         """Select ``value`` (a name, an alias, unlisted text or ``""``); it becomes the unchanged value."""
 
-        text = str(value or "").strip()
+        text = str(value or "")
         self._original = text
         self._unlisted = text if text and self.registry.resolve(text) is None else ""
         self._fill(self._id_for(text))
 
     def get_text(self) -> str:
         active = self.combo.get_active_id() or NONE_ID
-        if active == self._id_for(self._original):
+        if active == self._original_id and (active != UNLISTED_ID or self._unlisted == self._original):
             return self._original  # untouched: exactly what was stored
         if active == NONE_ID:
             return ""
@@ -125,8 +128,8 @@ class EnvironmentCombo(Gtk.Box):
         """Re-read the registry (after "Manage environments…"), keeping the selection."""
 
         current, original = self.get_text(), self._original
-        unlisted = [v for v in (original, current) if v and self.registry.resolve(v) is None]
-        self._unlisted = unlisted[0] if unlisted else ""  # the stored value stays selectable
+        unlisted = [v for v in (current, original) if v and self.registry.resolve(v) is None]
+        self._unlisted = unlisted[0] if unlisted else ""  # keep the user's selected value after deletion
         self._fill(self._id_for(current))
 
     def _on_manage(self) -> None:

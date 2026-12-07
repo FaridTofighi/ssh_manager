@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol
 
 from . import Component
+from . import input_targets
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gdk, Vte  # type: ignore
@@ -50,7 +51,7 @@ class TabBroadcast(Component):
 
     def feed_input(self, data: str) -> None:
         term = self._tab._active_terminal()
-        if term and data:
+        if term and data and input_targets.allowed(self._tab):
             term.feed_child(data.encode("utf-8"))
 
     def _on_terminal_key_press(self, _term: Vte.Terminal, event: Gdk.EventKey) -> bool:
@@ -73,6 +74,9 @@ class TabBroadcast(Component):
             if not self._tab._session_active:
                 self._tab._request_close_ended()
                 return True
+        blocked = input_targets.key_disposition(self._tab, modifiers, self._g)
+        if blocked is not None:
+            return blocked
         payload = self._g.terminal_key_event_payload(event)
         if payload:
             self._tab._last_key_input = (_term, payload, self._g.time.monotonic())
@@ -88,7 +92,7 @@ class TabBroadcast(Component):
         return self._g.GObject.signal_has_handler_pending(self._tab, self._g.GObject.signal_lookup(signal, self._g.TerminalTab), 0, False)
 
     def _request_close_ended(self) -> None:
-        """The user closes this ended session (``q``, the banner): in broadcast, its ended peers go too."""
+        """Close this ended session and, when enabled, its ended broadcast peers."""
 
         if self._tab._has_handler("close-ended-requested"):
             self._tab.emit("close-ended-requested")
@@ -96,7 +100,7 @@ class TabBroadcast(Component):
             self._tab._request_close()
 
     def _request_reconnect(self) -> None:
-        """The user reconnects this ended session (``r``, the banner): in broadcast, its ended peers too."""
+        """Reconnect this session and its eligible ended broadcast peers."""
 
         if self._tab._has_handler("reconnect-requested"):
             self._tab.emit("reconnect-requested")
@@ -140,6 +144,7 @@ class NotebookBroadcastHost(Protocol):
     close_tab: Any
     emit: Any
     ended_broadcast_peers: Any
+    macro_targets: Any
     focus_neighbor: Any
     reconnect: Any
     set_broadcast_mode: Any
@@ -176,9 +181,12 @@ class NotebookBroadcast(Component):
         return [tab for tab in self._tab._tabs if tab.is_terminal]
 
     def _update_broadcast_ui(self) -> None:
+        input_targets.invalidate(self._tab)
         targets = [t for t in self._tab._terminal_tabs()
                    if self._tab._broadcast_included.get(t, True) and self._tab._tab_status.get(t, False)]
         self._tab._broadcast_strip.set_target_count(len(targets))
+        if input_targets.isolated(self._tab) is not None:
+            self._tab._broadcast_strip.set_isolated()
         self._tab._broadcast_strip.set_reveal_child(self._tab._broadcast_mode)
         for tab in self._tab._tabs:
             # In tile mode the tile frame shows it; the tab's own outline is for tabs mode.
@@ -190,25 +198,13 @@ class NotebookBroadcast(Component):
         self._tab._update_broadcast_ui()
 
     def macro_targets(self, source: TerminalTab) -> List[TerminalTab]:
-        """Sessions a macro run from ``source`` types into: ``source`` first, then what typed input reaches.
-
-        The same rule as typed input (:func:`broadcast_target_tabs`): with broadcast on and ``source``
-        included, every other included, connected terminal session (in tab order); otherwise only
-        ``source``. ``[]`` when ``source`` is not a connected terminal session.
-        """
-
-        if source not in self._tab._tabs or not getattr(source, "is_terminal", False) \
-                or not self._tab._tab_status.get(source, False):
-            return []
-        if not self._tab._broadcast_mode:
-            return [source]
-        others = self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included, self._tab._tab_status)
-        return [source] + self._tab._in_tab_order(others, source)
+        """Authoritative effective targets shared by typing, paste and command playback."""
+        return input_targets.effective(self._tab, source, self._g)
 
     def macro_unreachable(self, source: TerminalTab) -> List[TerminalTab]:
         """Sessions included in the broadcast that a macro from ``source`` skips because they are not connected."""
 
-        if not self._tab._broadcast_mode or source not in self._tab._tabs:
+        if not self._tab._broadcast_mode or source not in self._tab._tabs or input_targets.isolated(self._tab) is not None:
             return []
         everyone = {tab: True for tab in self._tab._terminal_tabs()}
         reachable = set(self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included,
@@ -228,9 +224,9 @@ class NotebookBroadcast(Component):
             self._tab._on_tab_activated(source)  # typing into a pane makes it the broadcast source
         if not self._tab._broadcast_mode or not data:
             return
-        for target in self._g.broadcast_target_tabs(self._tab._terminal_tabs(), source, self._tab._broadcast_included,
-                                            self._tab._tab_status):
-            target.feed_input(data)
+        for target in self._tab.macro_targets(source):
+            if target is not source:
+                target.feed_input(data)
 
     def ended_broadcast_peers(self, tab: SessionPage) -> List[SessionPage]:
         """The other ended terminal sessions in the broadcast, in tab order; ``[]`` unless broadcast is on and

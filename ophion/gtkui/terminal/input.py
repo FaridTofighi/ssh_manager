@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
+from . import input_targets
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gdk  # type: ignore
@@ -42,6 +43,8 @@ class InputHost(Protocol):
     increase_font: Any
     is_split: Any
     on_open_preferences: Any
+    paste_clipboard: Any
+    paste_primary: Any
     reconnect: Any
     reset_font: Any
     reset_terminal: Any
@@ -56,6 +59,7 @@ class TabInput(Component):
     """The input part of ``TerminalTab``."""
 
     def _connect_mouse(self, term: Vte.Terminal) -> None:
+        input_targets.connect_actions(self._tab, term, self._g)
         term.connect("button-press-event", self._tab._on_terminal_button_press)
         # After VTE's own handler: it runs only when VTE did not take the press, i.e. the program in the
         # terminal has no mouse reporting on (VTE consumes every press it reports).
@@ -92,8 +96,6 @@ class TabInput(Component):
         if event.button == 3 and shift:  # the menu, even while a program reads the mouse
             return self._tab._perform_mouse_action(term, self._g.MouseAction.SHOW_MENU, event)
         if event.button == 2:
-            if not shift and settings.middle_click == "paste_primary":
-                return False  # VTE pastes PRIMARY itself (or reports the click to the program)
             tracking = not shift and self._tab._mouse_reporting(term)
             action = self._g.decide_mouse_action(2, shift, ctrl, tracking, settings)
             if action is not self._g.MouseAction.PASS_TO_TERMINAL:
@@ -123,9 +125,9 @@ class TabInput(Component):
         if action is self._g.MouseAction.SHOW_MENU:
             self._tab.show_terminal_menu(term, event)
         elif action is self._g.MouseAction.PASTE_CLIPBOARD:
-            term.paste_clipboard()
+            self._tab.paste_clipboard(term)
         elif action is self._g.MouseAction.PASTE_PRIMARY:
-            term.paste_primary()
+            self._tab.paste_primary(term)
         self._tab._handled_buttons.add((term, event.button))
         return True
 
@@ -146,9 +148,7 @@ class TabInput(Component):
                 pass
 
     def paste_primary(self, term: Optional[Vte.Terminal] = None) -> None:
-        term = term or self._tab._active_terminal()
-        if term is not None:
-            term.paste_primary()
+        input_targets.request_paste(self._tab, term or self._tab._active_terminal(), self._g.Gdk.SELECTION_PRIMARY, self._g)
 
     def clear_scrollback(self, term: Optional[Vte.Terminal] = None) -> None:
         term = term or self._tab._active_terminal()
@@ -168,9 +168,7 @@ class TabInput(Component):
             self._g._copy_selection(term)
 
     def paste_clipboard(self, term: Optional[Vte.Terminal] = None) -> None:
-        term = term or self._tab._active_terminal()
-        if term:
-            term.paste_clipboard()
+        input_targets.request_paste(self._tab, term or self._tab._active_terminal(), self._g.Gdk.SELECTION_CLIPBOARD, self._g)
 
     def show_terminal_menu(self, term: Optional[Vte.Terminal] = None, event: Optional[Gdk.Event] = None) -> None:
         term = term or self._tab._active_terminal()
@@ -193,8 +191,8 @@ class TabInput(Component):
                          sensitive=has_selection),
             self._g.MenuItemSpec(self._g._("Copy as Plain _Text"), lambda: self._tab.copy_as_plain_text(term),
                          tooltip=self._g._("The selection, else the whole session, without colours")),
-            self._g.MenuItemSpec(self._g._("_Paste"), lambda: term.paste_clipboard(), accel=self._g.accel_label("paste"), sensitive=can_paste),
-            self._g.MenuItemSpec(self._g._("Paste _Selection"), lambda: term.paste_primary(), accel=self._g.accel_label("paste-primary")),
+            self._g.MenuItemSpec(self._g._("_Paste"), lambda: self._tab.paste_clipboard(term), accel=self._g.accel_label("paste"), sensitive=can_paste),
+            self._g.MenuItemSpec(self._g._("Paste _Selection"), lambda: self._tab.paste_primary(term), accel=self._g.accel_label("paste-primary")),
             self._g.MenuItemSpec(self._g._("Select _All"), lambda: self._tab.select_all_terminal(term),
                          accel=self._g.accel_label("select-all-terminal")),
         ])
@@ -247,6 +245,8 @@ class TabInput(Component):
     def macro_send(self, term: Vte.Terminal, data: bytes = b"", paste: Optional[str] = None) -> None:
         """Macro playback: straight to ``term`` (no broadcast; VTE's ``commit`` is ignored meanwhile)."""
 
+        if not input_targets.allowed(self._tab):
+            return
         self._tab._macro_feeding = True
         try:
             if paste is not None:
@@ -257,6 +257,4 @@ class TabInput(Component):
             self._tab._macro_feeding = False
 
     def send_interrupt(self) -> None:
-        term = self._tab._active_terminal()
-        if term:
-            term.inject_terminal_control(3)
+        input_targets.interrupt(self._tab)
