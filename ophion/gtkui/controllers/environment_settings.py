@@ -37,10 +37,12 @@ def persist_preferences(owner: Any, values: Any) -> bool:
     from ...settings import save_settings_checked
 
     owner._environment_feedback = []
+    owner._preferences_saved = False
+    owner._preferences_error = ""
     page = getattr(owner, "_environments_page", None)
     if values.environments is not None and page is not None and page._initial != owner.settings.environments:
-        owner.notify(_("Environments changed in another window. Reopen Settings before applying your changes."),
-                     Level.WARNING)
+        owner._preferences_error = _("Environments changed in another window. Reopen Settings before applying your changes.")
+        owner.notify(owner._preferences_error, Level.WARNING)
         return False
     candidate = deepcopy(owner.settings)
     for field in fields(values):
@@ -50,8 +52,10 @@ def persist_preferences(owner: Any, values: Any) -> bool:
     try:
         save_settings_checked(candidate)
     except (OSError, ValueError):
-        owner.notify(_("Settings could not be saved. Environment definitions and hosts were not changed."), Level.ERROR)
+        owner._preferences_error = _("Settings could not be saved. Environment definitions and hosts were not changed.")
+        owner.notify(owner._preferences_error, Level.ERROR)
         return False
+    owner._preferences_saved = True
     return True
 
 

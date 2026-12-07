@@ -390,3 +390,8 @@ terminal that gains or loses a row reflows and its content jumps).
   overshoot.
 - Don't bind global accelerators to keys terminals need. Ctrl+K is passed
   through to a focused terminal (readline kill-line).
+
+
+## Settings subsystem
+
+The owner-authorized native Settings redesign follows [Settings design standard](settings-design-system.md): grouped searchable navigation, fixed page header and GTK response footer, shared responsive cards, real service-backed actions and checked draft publication. Its scoped theme rules do not restyle the accepted inventory Sidebar or workspace. Actual native visual acceptance and reference promotion remain separate owner decisions.

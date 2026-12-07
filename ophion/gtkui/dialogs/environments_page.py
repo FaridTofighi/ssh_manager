@@ -41,6 +41,10 @@ from ..theme.tokens import environment_style  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.forms import FormSection, entry, wrapped_label  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .settings_page_details import (  # noqa: E402
+    action_row, add_action, wrap_action, environment_name, environment_list, register_environment_reset,
+)
 
 PAGE_ID = "environments"
 SAFETY_LABELS: Tuple[Tuple[str, str], ...] = (
@@ -117,7 +121,7 @@ class EnvironmentEditDialog(BaseDialog):
         section.add(_("_Badge"), self.badge_entry, help_text=_("Up to 4 letters; empty uses the name."))
         self.protected_check = Gtk.CheckButton.new_with_mnemonic(_("_Protected — production-like"))
         self.protected_check.set_active(bool(env and env.protected))
-        section.add(_("Safety"), self.protected_check, help_text=_("Extra confirmations and warnings."))
+        section.add(_("Safety"), self.protected_check, help_text=_("Protected classification; connection and command protections are not yet enforced."))
         self.aliases_entry = entry(", ".join(env.aliases) if env else "", _("prod, live"))
         section.add(_("Al_iases"), self.aliases_entry,
                     help_text=_("Other spellings in existing hosts that map here (comma-separated)."))
@@ -360,14 +364,14 @@ class EnvironmentsPage:
         if hasattr(layout, "move_page"):
             layout.move_page(PAGE_ID, after)
         self._build()
+        register_environment_reset(layout, self.reset)
         self.page.connect("destroy", lambda *_args: setattr(self, "_alive", False))
         self._refresh()
         self._count_hosts()
 
-    # ----------------------------------------------------------------- build
     def _build(self) -> None:
-        section = FormSection(_("Environments"))
-        self.list = Gtk.ListBox()
+        section = SettingsSection(_("Environments"))
+        self.list = environment_list()
         self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.list.get_style_context().add_class("frame")
         self.list.connect("row-activated", lambda *_a: self.edit())
@@ -384,7 +388,7 @@ class EnvironmentsPage:
         section.add_widget(self.list, full_width=True)
         section.add_widget(self.empty, full_width=True)
 
-        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        buttons = action_row()
         self.add_button = Gtk.Button.new_with_mnemonic(_("_Add…"))
         self.edit_button = Gtk.Button.new_with_mnemonic(_("_Edit…"))
         self.remove_button = Gtk.Button.new_with_mnemonic(_("_Remove…"))
@@ -400,7 +404,7 @@ class EnvironmentsPage:
         self.up_button.connect("clicked", lambda *_a: self.move_selected(-1))
         self.down_button.connect("clicked", lambda *_a: self.move_selected(1))
         for button in (self.add_button, self.edit_button, self.remove_button, self.up_button, self.down_button):
-            buttons.pack_start(button, False, False, 0)
+            add_action(buttons, button)
         section.add_widget(buttons, full_width=True)
 
         more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -411,13 +415,15 @@ class EnvironmentsPage:
         self.reset_button.connect("clicked", lambda *_a: self.reset())
         self.match_button = Gtk.Button.new_with_mnemonic(_("_Match hosts to the list…"))
         self.match_button.connect("clicked", lambda *_a: self.match_hosts())
-        more.pack_start(self.found_button, False, False, 0)
-        more.pack_start(self.match_button, False, False, 0)
-        more.pack_start(self.reset_button, False, False, 0)
-        section.add_widget(more, full_width=True)
+        more.pack_start(wrap_action(self.found_button), False, False, 0)
+        more.pack_start(wrap_action(self.match_button), False, False, 0)
+        more.pack_start(wrap_action(self.reset_button), False, False, 0)
         self.page.append(section)
+        maintenance = SettingsSection(_("Host values"))
+        maintenance.add_widget(more)
+        self.page.append(maintenance)
 
-        safety = FormSection(_("Safety"), _("Cues and confirmations for hosts in protected environments."))
+        safety = SettingsSection(_("Safety"), _("These preferences are saved, but protected-session warnings and confirmations are not yet enforced."))
         self.safety_checks: Dict[str, Gtk.CheckButton] = {}
         for name, label in SAFETY_LABELS:
             check = Gtk.CheckButton.new_with_mnemonic(label)
@@ -427,7 +433,6 @@ class EnvironmentsPage:
             self.safety_checks[name] = check
         self.page.append(safety)
 
-    # ---------------------------------------------------------------- state
     def _registry(self) -> EnvironmentRegistry:
         return EnvironmentRegistry(self.settings)
 
@@ -454,9 +459,7 @@ class EnvironmentsPage:
             margin(4)
         dot = Gtk.Label()
         dot.set_markup(dot_markup(color))
-        name = Gtk.Label(label=env.name)
-        name.set_xalign(0.0)
-        name.set_ellipsize(Pango.EllipsizeMode.END)
+        name = environment_name(env.name)
         badge = Gtk.Label()
         badge.set_markup(badge_markup(env, color, self._dark))
         box.pack_start(dot, False, False, 0)
@@ -594,6 +597,7 @@ class EnvironmentsPage:
                                          _("Your environments are replaced by Production, Staging and Development. "
                                            "Hosts keep their environment text.")):
             return
+        self.changes.clear()  # Reset promises to preserve every host's existing raw Environment.
         self.settings.items = list(DEFAULT_ENVIRONMENTS)
         self._refresh()
 

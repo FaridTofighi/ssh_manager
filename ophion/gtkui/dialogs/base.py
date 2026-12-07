@@ -35,10 +35,10 @@ from ..theme.tokens import Size, Space  # noqa: E402
 
 class DialogSize(IntEnum):
     """Standard dialog widths in pixels."""
-
     SMALL = 420
     MEDIUM = 560
     LARGE = 760
+    SETTINGS = 1040
 
 
 ResponseValidator = Callable[[int], bool]

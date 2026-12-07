@@ -16,16 +16,14 @@ from gi.repository import Gtk  # type: ignore  # noqa: E402
 
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
-from ..widgets.forms import FormSection  # noqa: E402
+from ..widgets.forms import FormSection as FormSection, wrapped_label  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .settings_page_details import wrap_action  # noqa: E402
 
 
 def _help(text: str) -> Gtk.Label:
-    label = Gtk.Label(label=text)
-    label.set_xalign(0.0)
-    label.set_line_wrap(True)
-    label.get_style_context().add_class("form-help")
-    return label
+    return wrapped_label(text, css_class="form-help")
 
 
 class SecurityPage(Gtk.Box):
@@ -62,10 +60,10 @@ class SecurityPage(Gtk.Box):
         button = Gtk.Button.new_with_mnemonic(label)
         button.set_halign(Gtk.Align.START)
         button.connect("clicked", lambda _b: (callback(), self.refresh()))
-        return button
+        return wrap_action(button)
 
     def _migration_section(self, state) -> None:
-        section = FormSection(_("Migration"))
+        section = SettingsSection(_("Migration"))
         section.add_widget(_help(_("Saved passwords could not be moved. Nothing was lost. Finish the migration to "
                                    "use them again.")))
         self.finish_button = self._button(_("_Finish Migration…"), self.actions.finish_migration)
@@ -73,7 +71,7 @@ class SecurityPage(Gtk.Box):
         self.pack_start(section, False, False, 0)
 
     def _password_section(self, state) -> None:
-        section = FormSection(_("Master Password"))
+        section = SettingsSection(_("Master Password"))
         section.add_widget(_help(_("It encrypts your saved passwords and macros on this computer. Changing it "
                                    "only updates the key file.")))
         self.change_button = self._button(_("_Change Master Password…"), self.actions.change_password)
@@ -81,7 +79,7 @@ class SecurityPage(Gtk.Box):
         self.pack_start(section, False, False, 0)
 
     def _unlock_section(self, state) -> None:
-        section = FormSection(_("When Ophion Starts"))
+        section = SettingsSection(_("When Ophion Starts"))
         self.ask_radio = Gtk.RadioButton.new_with_mnemonic(None, _("_Ask for the master password"))
         self.remember_radio = Gtk.RadioButton.new_with_mnemonic_from_widget(
             self.ask_radio, _("_Remember on this computer (no prompt)"))
@@ -105,7 +103,7 @@ class SecurityPage(Gtk.Box):
         self.refresh()  # shows what is in effect (a cancelled confirmation goes back)
 
     def _recovery_section(self, state) -> None:
-        section = FormSection(_("Recovery Key"))
+        section = SettingsSection(_("Recovery Key"))
         section.add_widget(_help(_("A recovery key is set up. It opens your saved passwords if you forget the "
                                    "master password.") if state.has_recovery else
                                  _("No recovery key: if you forget the master password, the saved passwords "
@@ -116,7 +114,7 @@ class SecurityPage(Gtk.Box):
         self.pack_start(section, False, False, 0)
 
     def _saved_section(self, state) -> None:
-        section = FormSection(_("Saved Passwords"))
+        section = SettingsSection(_("Saved Passwords"))
         if state.passwords_off:
             text = _("Saving passwords is turned off: Ophion asks for them every time.")
         elif state.store_error:
@@ -152,7 +150,7 @@ class SecurityPage(Gtk.Box):
     def _leftovers_section(self, state) -> None:
         if not state.keyring_leftovers:
             return
-        section = FormSection(_("From Older Versions"))
+        section = SettingsSection(_("From Older Versions"))
         section.add_widget(_help(_("Copies of saved passwords are still in the system keyring.")))
         self.leftovers_button = self._button(_("Remove Old Copies from the System _Keyring"),
                                              self.actions.remove_keyring_copies)

@@ -53,10 +53,16 @@ class EnvironmentManagementTests(unittest.TestCase):
         from gi.repository import Gtk
         from ophion.gtkui.dialogs.preferences import PreferencesDialog
         response = Gtk.ResponseType.OK if response is None else response
+        attempted = False
         def run(dialog):
+            nonlocal attempted
+            if attempted:  # a failed checked save keeps the draft; this test then discards it
+                return Gtk.ResponseType.CANCEL
+            attempted = True
             action(dialog, self.win.app_dialogs._environments_page)
             return response
-        with mock.patch.object(PreferencesDialog, 'run', run):
+        with mock.patch.object(PreferencesDialog, 'run', run), \
+                mock.patch('ophion.gtkui.dialogs.preferences_lifecycle.confirm_discard', return_value=True):
             self.win.app_dialogs.open_settings(page)
 
     def test_navigation_row_and_page_are_visible_before_dialog_runs(self):

@@ -25,6 +25,9 @@ from ..i18n import _  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from .confirm import confirm  # noqa: E402
+from ..widgets.forms import wrapped_label  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .settings_page_details import shortcut_row, add_action  # noqa: E402
 
 
 def show_message(parent: Optional[Gtk.Window], title: str, detail: str) -> None:
@@ -186,9 +189,12 @@ class ShortcutsPage(Gtk.Box):
         reset_all = Gtk.Button.new_with_mnemonic(_("Reset _All"))
         reset_all.connect("clicked", lambda *_: self._reset_all())
         top.pack_end(reset_all, False, False, 0)
-        self.pack_start(top, False, False, 0)
+        search_card = SettingsSection(_("Find a shortcut"))
+        search_card.add_widget(top)
+        self.pack_start(search_card, False, False, 0)
         self.listbox = Gtk.ListBox()
         self.listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.listbox.get_style_context().add_class("settings-card")
         self.listbox.set_filter_func(self._filter)
         self.listbox.set_header_func(self._header)
         self.listbox.connect("row-activated", lambda _l, row: self.change(row.name) if row.name else None)
@@ -211,11 +217,11 @@ class ShortcutsPage(Gtk.Box):
             row.extra = name
             box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
             box.set_border_width(Space.XS)
-            label = Gtk.Label(label=entry.title)
+            label = wrapped_label(entry.title, chars=8, max_chars=36)
             label.set_xalign(0.0)
             box.pack_start(label, True, True, 0)
-            hint = Gtk.Label(label=_("{keys} (change it in Manage Macros)").format(
-                keys=accel_text(entry.accels) or _("No shortcut")))
+            hint = wrapped_label(_("{keys} (change it in Manage Macros)").format(
+                keys=accel_text(entry.accels) or _("No shortcut")), chars=8, max_chars=24)
             hint.get_style_context().add_class("dim-label")
             box.pack_end(hint, False, False, 0)
             row.add(box)
@@ -226,10 +232,10 @@ class ShortcutsPage(Gtk.Box):
             row.name, row.group, row.title = "", group, title
             box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
             box.set_border_width(Space.XS)
-            label = Gtk.Label(label=title)
+            label = wrapped_label(title, chars=8, max_chars=36)
             label.set_xalign(0.0)
             box.pack_start(label, True, True, 0)
-            fixed = Gtk.Label(label=_("{keys} (fixed)").format(keys=accels))
+            fixed = wrapped_label(_("{keys} (fixed)").format(keys=accels), chars=8, max_chars=24)
             fixed.get_style_context().add_class("dim-label")
             box.pack_end(fixed, False, False, 0)
             row.add(box)
@@ -240,13 +246,8 @@ class ShortcutsPage(Gtk.Box):
     def _row(self, spec: ActionSpec) -> Gtk.ListBoxRow:
         row = Gtk.ListBoxRow()
         row.name, row.group, row.title = spec.name, spec.group, spec.title
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        box.set_border_width(Space.XS)
-        title = Gtk.Label(label=spec.title)
-        title.set_xalign(0.0)
-        box.pack_start(title, True, True, 0)
         row.accel_label = Gtk.Label()
-        box.pack_start(row.accel_label, False, False, 0)
+        box, actions = shortcut_row(spec.title, row.accel_label)
         for mnemonic, tooltip, callback in (
             (_("_Change…"), _("Set a new shortcut for “{action}”"), self.change),
             (_("A_dd…"), _("Add another shortcut for “{action}”"), self.add),
@@ -258,7 +259,7 @@ class ShortcutsPage(Gtk.Box):
             button.set_tooltip_text(tooltip.format(action=spec.title))
             set_accessible_name(button, tooltip.format(action=spec.title))
             button.connect("clicked", lambda _b, name=spec.name, cb=callback: cb(name))
-            box.pack_start(button, False, False, 0)
+            add_action(actions, button)
             if mnemonic == _("_Reset"):
                 row.reset_button = button
         row.add(box)
@@ -289,9 +290,7 @@ class ShortcutsPage(Gtk.Box):
         if before is not None and before.group == row.group:
             row.set_header(None)
             return
-        label = Gtk.Label(label=row.group)
-        label.set_xalign(0.0)
-        label.get_style_context().add_class("section-title")
+        label = wrapped_label(row.group, chars=8, max_chars=32, css_class="section-title")
         label.set_margin_top(Space.M)
         row.set_header(label)
 

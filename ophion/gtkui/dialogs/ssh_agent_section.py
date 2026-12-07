@@ -17,14 +17,16 @@ from gi.repository import Gtk  # type: ignore  # noqa: E402
 from ... import ssh_keys as K  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..tasks import run_task  # noqa: E402
-from ..theme.tokens import Space  # noqa: E402
-from ..widgets.forms import FormSection  # noqa: E402
+from ..theme.tokens import Space as Space  # noqa: E402
+from ..widgets.forms import FormSection as FormSection  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .settings_page_details import action_row, add_action  # noqa: E402
 
 
-class AgentSection(FormSection):
+class AgentSection(SettingsSection):
     def __init__(self, controller, parent: Optional[Gtk.Window] = None) -> None:
-        FormSection.__init__(self, _("SSH agent"),
+        SettingsSection.__init__(self, _("SSH agent"),
                              _("Keys added to the agent are used by ssh without asking for their passphrase again."))
         self.controller = controller
         self.parent_window = parent
@@ -37,16 +39,16 @@ class AgentSection(FormSection):
         self.status_label.set_line_wrap(True)
         self.add_widget(self.status_label)
 
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
+        row = action_row()
         self.key_combo = Gtk.ComboBoxText()
         set_accessible_name(self.key_combo, _("Key to add"))
-        row.pack_start(self.key_combo, True, True, 0)
+        self.add_widget(self.key_combo)
         self.add_button = Gtk.Button.new_with_mnemonic(_("Add Key to _Agent…"))
         self.add_button.connect("clicked", lambda *_a: self.add_key())
-        row.pack_start(self.add_button, False, False, 0)
+        add_action(row, self.add_button)
         refresh = Gtk.Button.new_with_mnemonic(_("_Refresh"))
         refresh.connect("clicked", lambda *_a: self.refresh())
-        row.pack_start(refresh, False, False, 0)
+        add_action(row, refresh)
         self.add_widget(row)
 
         self.result_label = Gtk.Label()

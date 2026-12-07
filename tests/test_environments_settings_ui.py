@@ -35,6 +35,7 @@ class EnvironmentsSettingsTests(unittest.TestCase):
             return response
 
         with mock.patch.object(PreferencesDialog, "run", run), \
+                mock.patch("ophion.gtkui.dialogs.preferences_lifecycle.confirm_discard", return_value=True), \
                 mock.patch.object(type(self.win.app_dialogs), "notify", lambda _s, *a, **k: notifications.append(a)):
             self.win.app_dialogs.open_settings()
         return notifications
@@ -310,6 +311,127 @@ class TreeViewPreservationTests(unittest.TestCase):
         self.constrain(search="")
         self.assertEqual(self.win.tree.current_item(), selected)
         self.assertAlmostEqual(self.adjustment.get_value(), scroll, delta=0.5)
+
+    def test_deferred_row_validation_preserves_requested_scroll(self):
+        import hashlib
+
+        selected, scroll = self.scrolled_selection()
+        self.constrain(search="sample-050")
+        self.constrain(search="does-not-exist")
+        view = self.win.tree_view
+        column = view.get_column(0)
+        clock = view.get_frame_clock()
+        painted, late_extents = [], []
+
+        def paced(*args):
+            # Preserve the real rows/renderer while exceeding GTK's incremental
+            # validation budget with deterministic CPU work, never a sleep.
+            hashlib.pbkdf2_hmac('sha256', b'synthetic-row-cost', b'fixture', 4000)
+            view._row_data(*args)
+
+        def extent_changed(adjustment):
+            if painted:
+                late_extents.append(adjustment.get_upper())
+
+        handlers = [(clock, clock.connect('after-paint', lambda *_: painted.append(True))),
+                    (self.adjustment, self.adjustment.connect('changed', extent_changed))]
+        column.set_cell_data_func(view.row_renderer, paced)
+        try:
+            self.constrain(search="")
+        finally:
+            column.set_cell_data_func(view.row_renderer, view._row_data)
+            for obj, handler in handlers:
+                obj.disconnect(handler)
+        self.assertTrue(late_extents, 'Probe must exercise validation after the first paint')
+        self.assertGreater(late_extents[-1], late_extents[0])
+        self.assertEqual(self.win.tree.current_item(), selected)
+        self.assertAlmostEqual(self.adjustment.get_value(), scroll, delta=0.5)
+
+    def test_late_extent_restores_anchor_but_user_scroll_relinquishes_it(self):
+        from gi.repository import Gdk, Gtk
+
+        _, scroll = self.scrolled_selection()
+        self.win.tree.rebuild(refresh=False)
+        self.settle()
+        state = self.win.tree._restoration
+        self.assertIsNone(state.pending_scroll)
+        self.assertEqual(state.requested_scroll, scroll)
+        self.adjustment.set_upper(self.adjustment.get_upper() + 90)
+        self.adjustment.set_value(scroll + 60)
+        self.settle()
+        self.assertAlmostEqual(self.adjustment.get_value(), scroll, delta=0.5)
+        event = Gdk.Event.new(Gdk.EventType.SCROLL)
+        event.direction = Gdk.ScrollDirection.DOWN
+        event.set_device(Gdk.Display.get_default().get_default_seat().get_pointer())
+        self.win.tree_view.get_ancestor(Gtk.ScrolledWindow).emit('scroll-event', event)
+        self.assertIsNone(state.requested_scroll)
+        self.adjustment.set_value(400)
+        self.adjustment.set_upper(self.adjustment.get_upper() + 90)
+        self.settle()
+        self.assertAlmostEqual(self.adjustment.get_value(), 400, delta=0.5)
+        self.assertIsNone(state.paint_handler)
+
+    def test_keyboard_and_expansion_invalidate_retained_anchor(self):
+        from gi.repository import Gdk
+
+        for navigation in ('keyboard', 'collapse'):
+            with self.subTest(navigation=navigation):
+                self.scrolled_selection()
+                self.win.tree.rebuild(refresh=False)
+                self.settle()
+                state = self.win.tree._restoration
+                self.assertIsNotNone(state.requested_scroll)
+                if navigation == 'keyboard':
+                    event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+                    event.keyval, event.state = Gdk.KEY_Down, Gdk.ModifierType(0)
+                    self.win.tree_view.emit('key-press-event', event)
+                else:
+                    self.win.tree_view.set_row_collapsed('parent', 'prod')
+                self.assertIsNone(state.requested_scroll)
+
+    def test_keyboard_navigation_before_restore_keeps_new_cursor(self):
+        from gi.repository import Gdk
+
+        self.scrolled_selection()
+        view = self.win.tree_view
+        view.grab_focus()
+        self.win.tree.rebuild(refresh=False)
+        state = self.win.tree._restoration
+        self.assertIsNotNone(state.pending_scroll)
+        event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+        event.keyval, event.state = Gdk.KEY_Down, Gdk.ModifierType(0)
+        entries = Gdk.Keymap.get_for_display(view.get_display()).get_entries_for_keyval(Gdk.KEY_Down)[1]
+        event.hardware_keycode, event.group = entries[0].keycode, entries[0].group
+        event.window = view.get_bin_window()
+        event.set_device(Gdk.Display.get_default().get_default_seat().get_keyboard())
+        view.event(event)
+        self.assertEqual(self.win.tree.current_item()[1].get('alias'), 'sample-051')
+        self.settle()
+        self.assertEqual(self.win.tree.current_item()[1].get('alias'), 'sample-051')
+        self.assertIsNone(state.pending_scroll)
+        self.assertIsNone(state.requested_scroll)
+        self.assertIsNone(state.paint_handler)
+        self.assertEqual(state.scroll_tick, 0)
+        rectangle = view.get_background_area(view.get_cursor()[0], None)
+        self.assertGreaterEqual(rectangle.y, 0)
+        self.assertLess(rectangle.y, self.adjustment.get_page_size())
+
+    def test_new_rebuild_replaces_anchor_and_destroy_disconnects_extent(self):
+        self.scrolled_selection()
+        self.win.tree.rebuild(refresh=False)
+        self.settle()
+        self.adjustment.set_value(400)
+        self.win.tree.rebuild(refresh=False)
+        self.settle()
+        state, adjustment = self.win.tree._restoration, self.adjustment
+        self.assertEqual(state.requested_scroll, 400)
+        self.assertAlmostEqual(adjustment.get_value(), 400, delta=0.5)
+        self.win.destroy()
+        self.assertIsNone(state.requested_scroll)
+        self.assertEqual(state.handlers, [])
+        adjustment.set_upper(adjustment.get_upper() + 90)
+        self.assertIsNone(state.pending_scroll)
+        self.assertIsNone(state.paint_handler)
 
     def test_deleted_or_renamed_identity_is_not_restored(self):
         from copy import deepcopy

@@ -115,7 +115,8 @@ class PreferencesTests(AccentCase):
             seen.append(current_palette().accent)  # applied live, before OK
             return response
 
-        with mock.patch.object(PreferencesDialog, "run", run), mock.patch.object(Gtk.Dialog, "run", run):
+        with mock.patch.object(PreferencesDialog, "run", run), mock.patch.object(Gtk.Dialog, "run", run), \
+                mock.patch("ophion.gtkui.dialogs.preferences_lifecycle.confirm_discard", return_value=True):
             self.win.app_dialogs.open_settings()
         return seen
 

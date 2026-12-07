@@ -84,6 +84,7 @@ from ophion.password_dialog import PasswordDialog  # noqa: E402
 from ophion.profiles import SessionProfile, built_in_profiles  # noqa: E402
 from ophion.secure_store import DISABLED_MIGRATION, DisabledSecureStore, FileKeyring, SecureStore  # noqa: E402
 from ophion.settings import AppSettings  # noqa: E402
+from ophion.gtkui.controllers.preferences_state import bind_preferences  # noqa: E402
 from ophion.templates import built_in_templates  # noqa: E402
 
 # Re-exported dialogs (moved to ophion.gtkui.dialogs).
@@ -395,7 +396,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         self.hosts = HostActions(self)
         self.groups = GroupActions(self)
         self.inventory = InventoryController(self)
-        self.app_dialogs = AppDialogs(self)
+        self.app_dialogs = bind_preferences(AppDialogs(self), lambda: save_ui_state(self._ui_state_path, self._collect_ui_state().to_dict()))
         self.macros = MacroController(self)  # terminal macros (encrypted with the master password)
         from ophion.gtkui.controllers.native_transfer import NativeTransferController
 

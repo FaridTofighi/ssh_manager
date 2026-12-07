@@ -16,7 +16,7 @@ from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
 
 from ...identity import APP_NAME, APP_TAGLINE  # noqa: E402
 from ...persistence import write_json_atomic  # noqa: E402
-from ..dialogs.base import is_accept  # noqa: E402
+from ..dialogs.base import is_accept as is_accept  # noqa: E402
 from ..dialogs.config_viewer import ConfigViewerDialog  # noqa: E402
 from ..dialogs.credentials import CredentialManagerDialog  # noqa: E402
 from ..dialogs.files import choose_save_file  # noqa: E402
@@ -27,7 +27,7 @@ from ..theme.loader import get_theme_manager  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..widgets.icons import APP_ICON_NAME  # noqa: E402
 from .shortcuts import build_shortcuts_window, refresh_shortcuts_window  # noqa: E402
-from . import environment_settings  # noqa: E402
+from . import environment_settings, preferences_state  # noqa: E402
 from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -67,21 +67,9 @@ class AppDialogs(ControllerBase):
         self._environments_page = environment_settings.attach_page(self.win, dialog)
         if page:
             dialog.layout.show_page(page)
-        try:
-            values = dialog.values() if is_accept(dialog.run()) else None
-            if values is not None and self._environments_page is not None:
-                values.environments = self._environments_page.values()
-        finally:
-            initial_accent = dialog.initial_accent
-            initial_tree_colors = dialog.initial_tree_colors
-            dialog.destroy()
-        if values is not None:
-            self.apply_preferences(values)
-        else:  # the pickers previewed live; Cancel undoes them
-            get_theme_manager().set_accent(initial_accent)
-            if initial_tree_colors is not None:
-                group, host = initial_tree_colors
-                self.win.colors.set_default_colors(group=group, host=host)
+        from ..dialogs.preferences_lifecycle import run_preferences
+
+        run_preferences(self, dialog, self._environments_page)
 
     def inventory_info(self):
         """Preferences → Inventory (app store only)."""
@@ -102,54 +90,31 @@ class AppDialogs(ControllerBase):
         # Persist first; a failed save must not publish a registry or rewrite hosts.
         if not environment_settings.persist_preferences(self, values):
             return
-        self.win._apply_theme_mode(values.theme_mode)
-        self.win.terminal_tabs.set_default_font_scale(values.terminal_font_scale)
-        self.win.terminal_tabs.apply_font_scale_to_all(values.terminal_font_scale)
-        self.win._apply_ui_font(values.ui_font_size)
-        self.win.set_density(values.density)
-        self.ui.tab_label_mode = values.tab_label_mode.value
-        self.win.terminal_tabs.set_label_mode(values.tab_label_mode)
-        self.ui.theme_mode = values.theme_mode.value
-        if values.accent_color is not None:
-            self.ui.accent_color = get_theme_manager().set_accent(values.accent_color)
-        self.ui.font_scale = values.terminal_font_scale
-        self.ui.ui_font_size = self.win._ui_font_size
-        self.ui.latency_probe = values.latency_probe
-        self.win.host_page.set_latency_enabled(values.latency_probe)
-        settings = self.settings
-        settings.host_key_policy = values.host_key_policy
-        settings.connect_timeout = values.connect_timeout
-        settings.auth_timeout = values.auth_timeout
-        settings.banner_timeout = values.banner_timeout
-        settings.use_paramiko_vte = values.use_paramiko_vte
-        settings.allowed_ciphers = values.allowed_ciphers
-        settings.allowed_kex = values.allowed_kex
-        settings.secrets_policy = values.secrets_policy
-        settings.enable_audit_logging = values.enable_audit_logging
-        settings.audit_log_path = values.audit_log_path
-        settings.git_watch_enabled = values.git_watch_enabled
-        settings.git_watch_path = values.git_watch_path
-        settings.git_watch_interval = values.git_watch_interval
-        settings.terminal_appearance = values.terminal_appearance
-        if values.file_transfer is not None:
-            settings.file_transfer = values.file_transfer
-        if values.local_shell is not None:
-            vars(settings.local_shell).update(vars(values.local_shell))  # shared with the notebook
-        if values.terminal_input is not None:
-            # In place: every open terminal shares this object, so the change applies at once.
-            vars(settings.terminal_input).update(vars(values.terminal_input))
-        if values.remote_desktop is not None:
-            changed = values.remote_desktop != settings.remote_desktop
-            settings.remote_desktop = values.remote_desktop
-            if changed:
+        rdp_changed = preferences_state.publish_settings(self, values)
+        with preferences_state.publication(self):
+            self.win._apply_theme_mode(values.theme_mode)
+            self.win.terminal_tabs.set_default_font_scale(values.terminal_font_scale)
+            self.win.terminal_tabs.apply_font_scale_to_all(values.terminal_font_scale)
+            self.win._apply_ui_font(values.ui_font_size)
+            self.win.set_density(values.density)
+            self.ui.tab_label_mode = values.tab_label_mode.value
+            self.win.terminal_tabs.set_label_mode(values.tab_label_mode)
+            self.ui.theme_mode = values.theme_mode.value
+            if values.accent_color is not None:
+                self.ui.accent_color = get_theme_manager().set_accent(values.accent_color)
+            self.ui.font_scale = values.terminal_font_scale
+            self.ui.ui_font_size = self.win._ui_font_size
+            self.ui.latency_probe = values.latency_probe
+            self.win.host_page.set_latency_enabled(values.latency_probe)
+            if rdp_changed:
                 self.win.sessions.refresh_rdp_engines()
-        environment_settings.apply(self, values, getattr(self, "_environments_page", None))
-        registry = getattr(self.win, "shortcut_registry", None)
-        if values.shortcuts is not None and registry is not None and values.shortcuts != registry.to_dict():
-            registry.from_dict(values.shortcuts)  # listener saves the fully published settings, including environments
-        self.save_ui_state()
-        self.win.terminal_tabs.set_appearance(values.terminal_appearance)
-        self.win.inventory.refresh_git_watch()
+            environment_settings.apply(self, values, getattr(self, "_environments_page", None))
+            registry = getattr(self.win, "shortcut_registry", None)
+            if values.shortcuts is not None and registry is not None and values.shortcuts != registry.to_dict():
+                registry.from_dict(values.shortcuts)  # listener saves the fully published settings, including environments
+            self.win.terminal_tabs.set_appearance(values.terminal_appearance)
+            self.win.inventory.refresh_git_watch()
+        preferences_state.persist_ui_preferences(self)
         environment_settings.notify_saved(self)
 
     def export_settings_snapshot(self) -> None:

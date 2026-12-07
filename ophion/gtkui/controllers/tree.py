@@ -668,6 +668,8 @@ class _TreeRestoration:
     selected: Optional[Tuple[str, Dict[str, str]]] = None
     scroll: Optional[float] = None
     pending_scroll: Optional[float] = None
+    requested_scroll: Optional[float] = None
+    scroll_extent: Optional[Tuple[float, float, float]] = None
     scroll_tick: int = 0
     paint_handler: Optional[Tuple[GObject.Object, int]] = None
     handlers: List[Tuple[GObject.Object, int]] = field(default_factory=list)
@@ -696,19 +698,43 @@ def _bind_view_restoration(owner: TreeController) -> None:
         if state.pending_scroll is not None and state.paint_handler is None and clock is not None:
             state.paint_handler = (clock, clock.connect_after("after-paint", painted))
 
+    def extent_changed(adjustment):
+        extent = (adjustment.get_lower(), adjustment.get_upper(), adjustment.get_page_size())
+        if extent == state.scroll_extent:
+            return
+        state.scroll_extent = extent
+        # GTK can validate more rows after the first paint. A provisional clamp
+        # is not completion: retain the requested pixel anchor until navigation.
+        if state.requested_scroll is not None and not state.rebuilding and not state.destroyed:
+            state.pending_scroll = state.requested_scroll
+            allocated(view, None)
+            view.queue_draw()
+
     def user_scroll(*_args):
         pending = state.pending_scroll is not None
-        state.scroll = state.pending_scroll = None
+        state.scroll = state.pending_scroll = state.requested_scroll = None
         if pending and not state.scroll_tick:
             # Read the user's resulting adjustment before the next GTK layout.
             # Layout may still contain a cursor scroll queued by set_cursor().
             def before_layout(widget, _clock):
                 state.scroll_tick = 0
-                state.pending_scroll = widget.get_property("vadjustment").get_value()
+                state.requested_scroll = state.pending_scroll = widget.get_property("vadjustment").get_value()
                 widget.queue_resize()
                 return False
 
             state.scroll_tick = view.add_tick_callback(before_layout)
+        return False
+
+    def tree_navigation(*_args):
+        if not state.rebuilding:
+            user_scroll()
+
+    def key_navigation(_widget, event):
+        if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right,
+                            Gdk.KEY_Home, Gdk.KEY_End, Gdk.KEY_Page_Up, Gdk.KEY_Page_Down,
+                            Gdk.KEY_KP_Up, Gdk.KEY_KP_Down, Gdk.KEY_KP_Left, Gdk.KEY_KP_Right,
+                            Gdk.KEY_KP_Home, Gdk.KEY_KP_End, Gdk.KEY_KP_Page_Up, Gdk.KEY_KP_Page_Down):
+            user_scroll()
         return False
 
     def destroyed(*_args):
@@ -716,7 +742,7 @@ def _bind_view_restoration(owner: TreeController) -> None:
         state.destroyed = True
         state.rebuilding = False
         state.selected = None
-        state.scroll = state.pending_scroll = None
+        state.scroll = state.pending_scroll = state.requested_scroll = None
         for widget, handler in state.handlers:
             if widget.handler_is_connected(handler):
                 widget.disconnect(handler)
@@ -724,6 +750,11 @@ def _bind_view_restoration(owner: TreeController) -> None:
 
     state.handlers.append((view, view.connect_after("size-allocate", allocated)))
     state.handlers.append((view, view.connect("destroy", destroyed)))
+    state.handlers.append((view, view.connect("key-press-event", key_navigation)))
+    for signal in ("row-expanded", "row-collapsed"):
+        state.handlers.append((view, view.connect(signal, tree_navigation)))
+    adjustment = view.get_property("vadjustment")
+    state.handlers.append((adjustment, adjustment.connect("changed", extent_changed)))
     scroller = view.get_ancestor(Gtk.ScrolledWindow)
     if scroller is not None:
         state.handlers.append((scroller, scroller.connect("scroll-event", user_scroll)))
@@ -753,7 +784,7 @@ def _begin_view_rebuild(owner: TreeController, filtered: bool) -> Iterator[Tuple
         state.scroll = None
     state.filtered = filtered
     state.rebuilding = True
-    state.pending_scroll = scroll
+    state.requested_scroll = state.pending_scroll = scroll
     try:
         yield selected
     finally:
@@ -763,7 +794,8 @@ def _begin_view_rebuild(owner: TreeController, filtered: bool) -> Iterator[Tuple
 def _end_view_rebuild(owner: TreeController) -> None:
     owner._restoration.rebuilding = False
     # GTK validates/repositions the model during allocation, after rebuild returns.
-    # One replaceable target is consumed after painting; no idle retry or timer.
+    # Paint applies one pending target; extent changes can rearm its requested
+    # anchor until navigation invalidates it. No polling, idle retry or timer.
     if not owner._restoration.destroyed:
         owner.win.tree_view.queue_resize()
 
@@ -772,7 +804,7 @@ def _forget_view_history(owner: TreeController) -> None:
     _cancel_pending_callbacks(owner)
     state = owner._restoration
     state.selected = None
-    state.scroll = state.pending_scroll = None
+    state.scroll = state.pending_scroll = state.requested_scroll = None
 
 
 def _cancel_pending_callbacks(owner: TreeController) -> None:
