@@ -1,8 +1,8 @@
 # Ophion development checkpoint
 
-Updated: 2026-12-07. Branch `feature/environments`; current HEAD `f0027330e9d49622e8c7f5e9924098f7441f4f41`. Historical checkpoint HEADs below are preserved.
+Updated: 2026-12-07. Branch `feature/environments`; current HEAD `2bd770d6c57dadfba4b648beb12460e7bc224561`. Historical checkpoint HEADs below are preserved.
 
-**Current outcome: integrity correction843d6cb and Environment exportf002733 are committed and validated. Step7 import is implemented with focused/mapped checks passing; full gate pending. Steps8–11 follow without routine approval. Folder concurrency remains deferred; historical Relay remains FAIL with owner disposition; remote CI remains UNVERIFIED.**
+**Current outcome: integrity correction, Step6 export and Step7 import are committed and validated. Step8 pure grouping/key isolation is validated; local checkpoint follows. Sidebar controls follow in Step9. Folder concurrency remains deferred; historical Relay remains FAIL with owner disposition; remote CI remains UNVERIFIED.**
 
 ## Authority and authorization
 
@@ -326,3 +326,13 @@ Focused tests and mapped checks are recorded under `/home/farid/Documents/ophion
 Step7 Unicode correction: the shared validator truncated badges before uppercasing, allowing `ßßßß` to expand to eight characters. Validation and derived display now enforce the four-character limit after uppercasing; an additive import/display regression covers both paths. The first gate was deliberately terminated with signal15 after this discovery (522.62s, incomplete), not recorded as a passing suite. The corrected focused selection65 tests and mandatory static checks pass; a second complete gate is running with unchanged policies. Original evidence remains preserved.
 
 Step7 final validation: full `bash tools/refactor_gate.sh --snapshots` exit0 in705.83s;2118 passed,0 failed,1 documented installer skip;118 live snapshot pairs. Security93 tests, both cross-version directions, smoke, API/patch/alias/boundary/metrics and approved-version Ruff/mypy pass. All technical input hashes match. Twelve mapped scenarios and16 individually inspected final screenshots cover success, settings-save failure and Cancel across both themes/densities with simulated session/widget/grid/text preservation. Existing goldens and protected archives/references remain unchanged; only the new Environment round-trip golden was added. Optional AppImage and phase-end benchmarks were not run. Local import commit follows; next authorized step is pure Environment grouping (Step8).
+
+## Step8 — Pure Environment grouping (validated)
+
+Step7 commit `2bd770d6c57dadfba4b648beb12460e7bc224561` has a verified clean checkpoint. Step8 partitions the existing filtered rows without duplicating predicates, preserves real inventory identities/colors/favorites and carries Environment data through keyword-only row fields. Virtual headings have a distinct RowKind and no folder mutation/favorite actions. Scoped expansion/path/selection keys distinguish repeated folders; the original fourteen-column TreeStore contract remains intact. A public non-navigating row lookup keeps controller/view ownership explicit. No sidebar control is enabled yet.
+
+Focused tree/UI/API selection129 passed; additional key/selection and boundaries23 passed; final optimized selection69 passed. One new fixture used the wrong sandbox attribute, and one command named a nonexistent architecture test; both failures are preserved and corrected. The5,000-host synthetic model-build/populate measurement initially exceeded the approximate1.5× target (1.89×). Removing per-row GTK path allocation and repeated scope encoding reduced the measured median ratio to1.43× (198.48ms Folders,283.52ms Environment); five samples retained. This is bounded model work, not complete Step9 or phase-end performance acceptance.
+
+Exact new RowKind20 size entry accounts for the required additional enum value. The obsolete TreeController573 allowance is removed after menu dispatch extraction reduces the class below its567 baseline. No API/metric baseline or threshold change. Next: full gate, local Step8 checkpoint, then Sidebar integration.
+
+Step8 final gate exit0 in708.41s:2137 passed,0 failed,1 documented installer skip;118 live snapshot pairs; security93, both cross-version directions, smoke, API/patch/alias/architecture and Ruff0.14.2/mypy1.18.2 pass. Technical inputs remain hash-identical to the gate record. Optional AppImage and phase-end benchmarks skipped. Existing output is visually unchanged because Step9 controls are not yet enabled. Next: local grouping commit and Sidebar integration.

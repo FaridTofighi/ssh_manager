@@ -69,6 +69,15 @@ def favorite_item(cb: TreeMenuCallbacks, favorite: Optional[bool], accels: Dict[
     return MenuItemSpec(_("Add to Fa_vorites"), cb.toggle_favorite, Icons.STAR, accel)
 
 
+def environment_menu(expand, collapse, edit) -> MenuSpec:
+    """Virtual Environment headings cannot perform inventory-folder operations."""
+    return [MenuSection("environment", [
+        MenuItemSpec(_("_Expand"), expand, Icons.CHEVRON_DOWN),
+        MenuItemSpec(_("_Collapse"), collapse, Icons.CHEVRON_RIGHT),
+        MenuItemSpec(_("Edit _environment…"), edit, Icons.SETTINGS),
+    ])]
+
+
 def host_menu(
     cb: TreeMenuCallbacks,
     *,
@@ -131,6 +140,8 @@ def group_menu(
     favorite: Optional[bool] = False,
     accels: Dict[str, str] = None,  # type: ignore[assignment]
 ) -> MenuSpec:
+    if kind is RowKind.ENVIRONMENT:
+        return []  # virtual headings use environment_menu, never inventory actions
     accels = accels or {}
     editable = not read_only
     connect = cb.connect_parent_group if kind is RowKind.PARENT else cb.connect_child_group

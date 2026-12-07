@@ -46,6 +46,8 @@ from gi.repository import Gdk, GLib, GObject, Gtk, Pango, PangoCairo  # type: ig
 from ... import protocols  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..controllers.tree_controller import TreeRow  # noqa: E402
+from ..controllers.env_grouping import remap_view_key, view_key  # noqa: E402
+from .environment_rows import matches_key, model_key  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.loader import current_palette  # noqa: E402
 from ..constants import Icons  # noqa: E402
@@ -407,11 +409,12 @@ class SessionTreeView(Gtk.TreeView):
         """
 
         store = self.store
+        self._environment_rows = {}
         host_iters: Dict[str, Gtk.TreeIter] = {}
         present: Set[RowKey] = set()
         columns = list(range(len(COLUMN_TYPES)))
 
-        def append(parent_iter, row: TreeRow) -> None:
+        def append(parent_iter, row: TreeRow, path: str) -> None:
             # insert_with_values: about half the time of append(), whose override converts each value in
             # Python (0.4 s of a 4,000-host rebuild). The host object needs its GValue type spelled out.
             tree_iter = store.insert_with_values(
@@ -435,20 +438,21 @@ class SessionTreeView(Gtk.TreeView):
                     bool(row.file_backed),
                 ],
             )
+            self._environment_rows[path] = row
             if row.kind is RowKind.HOST:
                 host_iters[row.key] = tree_iter
             else:
-                present.add((row.kind.value, row.parent, row.child))
-            for child in row.children:
-                append(tree_iter, child)
+                present.add(view_key(row))
+            for index, child in enumerate(row.children):
+                append(tree_iter, child, f"{path}:{index}")
 
         self._tracking = False
         try:
             # Detached while filling: no per-row signals or layout work in the view.
             self.set_model(None)
             store.clear()
-            for row in rows:
-                append(None, row)
+            for index, row in enumerate(rows):
+                append(None, row, str(index))
             self.set_model(store)
             self._passing_keys.clear()
             self._temporary = temporary is not None
@@ -463,12 +467,7 @@ class SessionTreeView(Gtk.TreeView):
         return host_iters
 
     def _row_key(self, tree_iter) -> RowKey:
-        model = self.store
-        return (
-            model.get_value(tree_iter, TreeColumn.KIND) or "",
-            model.get_value(tree_iter, TreeColumn.PARENT) or "",
-            model.get_value(tree_iter, TreeColumn.CHILD) or "",
-        )
+        return model_key(self, tree_iter)
 
     def _expand_matching(self, wanted: Set[RowKey], parent_iter=None) -> int:
         """Expand the rows in ``wanted``, parents before children; a row under a closed parent stays shut."""
@@ -490,7 +489,7 @@ class SessionTreeView(Gtk.TreeView):
         found: List[Gtk.TreePath] = []
 
         def visit(model, path, tree_iter) -> bool:
-            if self._row_key(tree_iter) == target and (not alias or model.get_value(tree_iter, TreeColumn.ALIAS) == alias):
+            if matches_key(self._row_key(tree_iter), target) and (not alias or model.get_value(tree_iter, TreeColumn.ALIAS) == alias):
                 found.append(path.copy())
                 return True
             return False
@@ -506,9 +505,13 @@ class SessionTreeView(Gtk.TreeView):
             return
         if collapsed:
             self.collapse_row(path)
-            self.expanded_keys.discard((kind, parent, child))
+            self.expanded_keys.discard(self._row_key(self.store.get_iter(path)))
         else:
             self.expand_to_path(path)
+
+    def row_path(self, kind: str, parent: str, child: str = "", alias: str = "") -> Optional[Gtk.TreePath]:
+        """Look up an inventory or scoped view key without changing expansion or scrolling."""
+        return self._find_path(kind, parent, child, alias)
 
     def set_row_expanded(self, kind: str, parent: str, child: str = "", expanded: bool = True) -> None:
         self.set_row_collapsed(kind, parent, child, collapsed=not expanded)
@@ -560,17 +563,8 @@ class SessionTreeView(Gtk.TreeView):
         ``old_parent`` becomes ``new_child`` under ``new_parent``.
         """
 
-        updated: Set[RowKey] = set()
-        for kind, parent, child in self.expanded_keys:
-            if parent != old_parent:
-                updated.add((kind, parent, child))
-            elif not old_child:
-                updated.add((kind, new_parent, child))
-            elif child == old_child or child.startswith(old_child + "/"):
-                updated.add((kind, new_parent, new_child + child[len(old_child):]))
-            else:
-                updated.add((kind, parent, child))
-        self.expanded_keys = updated
+        self.expanded_keys = {remap_view_key(key, old_parent, new_parent, old_child, new_child)
+                              for key in self.expanded_keys}
 
     # ------------------------------------------------------- expand state
     def _on_row_expanded(self, _view, tree_iter, path) -> None:

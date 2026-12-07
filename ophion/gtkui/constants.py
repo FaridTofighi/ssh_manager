@@ -12,6 +12,7 @@ class RowKind(str, Enum):
     CHILD = "child"
     CHILD_FOLDER = "child-folder"
     HOST = "host"
+    ENVIRONMENT = "environment"
 
     @classmethod
     def coerce(cls, value: object) -> "RowKind | None":

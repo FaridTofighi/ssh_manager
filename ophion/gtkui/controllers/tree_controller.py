@@ -31,6 +31,7 @@ from ..tree_icons import tree_icon_for
 from ..i18n import _, ngettext
 from ..theme.tokens import ConnectionStatus
 from ..view_models import status_text
+from .env_grouping import EnvironmentRowFields
 
 SHARED_PREFIX = "[Shared] "
 FilterTerms = List[Tuple[str, str]]
@@ -121,7 +122,7 @@ def host_key(parent: str, child: str, alias: str) -> str:
 
 # --------------------------------------------------------------------- rows
 @dataclass
-class TreeRow:
+class TreeRow(EnvironmentRowFields):
     """One row of the session tree (and its children)."""
 
     kind: RowKind

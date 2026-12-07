@@ -58,7 +58,7 @@ class FavoritesController(ControllerBase):
     def key_for(self, kind: RowKind, parent: str, child: str = "", host: Optional[HostEntry] = None) -> Optional[str]:
         """The favorite key of a tree item; None for items that cannot be favorites (a shared inventory's)."""
 
-        if parent.startswith(SHARED_PREFIX):
+        if parent.startswith(SHARED_PREFIX) or kind is RowKind.ENVIRONMENT:
             return None
         if kind is RowKind.HOST:
             return host_key(self.win.creds.credential_key(host)) if host is not None else None

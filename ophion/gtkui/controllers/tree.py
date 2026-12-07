@@ -20,6 +20,7 @@ from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..i18n import _  # noqa: E402
 from . import context_menus, details_presenter  # noqa: E402
 from ..views.sidebar import TreePage  # noqa: E402
+from ..views.environment_rows import selection_data  # noqa: E402
 from ..widgets.menus import build_context_menu, popup_menu  # noqa: E402
 from ..shortcut_keys import is_favorite_key  # noqa: E402 (moved there in phase 4.2)
 from .shortcuts import accel_label  # noqa: E402
@@ -28,6 +29,7 @@ from .tree_controller import (  # noqa: E402
     host_tooltip, parse_filter, search_text_for_host, sidebar_page_for,
 )
 from .base import ControllerBase  # noqa: E402
+from .env_grouping import view_key  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -133,6 +135,9 @@ class TreeController(ControllerBase):
         """Re-select the previous row after a rebuild, only if it is visible: never expands anything."""
 
         row_kind = RowKind.coerce(kind)
+        if "view_parent" in data:
+            self.select_path(self.win.tree_view.row_path(kind, data["view_parent"], data.get("child", "")), reveal=False)
+            return
         if row_kind is RowKind.HOST:
             self.select_host(data.get("parent", ""), data.get("child", ""), data.get("alias", ""), reveal=False)
         elif row_kind is RowKind.CHILD:
@@ -246,7 +251,7 @@ class TreeController(ControllerBase):
             "child": model.get_value(tree_iter, TreeColumn.CHILD),
             "alias": model.get_value(tree_iter, TreeColumn.ALIAS),
         }
-        return kind, data
+        return kind, selection_data(self.win.tree_view, tree_iter, data)
 
     def current_item_is_read_only(self) -> bool:
         kind, data = self.current_item()
@@ -404,18 +409,7 @@ class TreeController(ControllerBase):
                 favorite=self.win.favorites.selection_state(),
                 accels=accels,
             )
-        if kind is not None:
-            parent = data.get("parent", "")
-            child = data.get("child", "")
-            if kind is RowKind.PARENT:
-                has_hosts = bool(self.hosts_in_parent_group(parent))
-            else:
-                has_hosts = bool(self.hosts_in_child_group(parent, child))
-            return context_menus.group_menu(
-                self.win.actions, kind, read_only=parent.startswith("[Shared] "), has_hosts=has_hosts,
-                favorite=self.win.favorites.selection_state(), accels=accels,
-            )
-        return context_menus.blank_menu(self.win.actions, accels=accels)
+        return _group_context_menu(self, kind, data, accels)
 
     def show_context_menu(self, event: Optional[Gdk.Event] = None) -> None:
         menu = build_context_menu(self.context_menu_spec(), attach_to=self.win.tree_view)
@@ -590,7 +584,7 @@ class TreeController(ControllerBase):
                 can_view=perms.get("can_view", True),
                 can_connect=perms.get("can_connect", True),
             )
-        if kind is not None:
+        if kind is not None and kind is not RowKind.ENVIRONMENT:
             parent = data.get("parent", "")
             child = data.get("child", "")
             if kind is RowKind.PARENT:
@@ -609,6 +603,22 @@ class TreeController(ControllerBase):
                 read_only=parent.startswith("[Shared] "),
             )
         return details_presenter.empty_detail()
+
+
+def _group_context_menu(owner, kind, data, accels):
+    if kind is RowKind.ENVIRONMENT:
+        view = owner.win.tree_view
+        path, _column = view.get_cursor()
+        return context_menus.environment_menu(
+            lambda: view.expand_row(path, False) if path is not None else None,
+            lambda: view.collapse_row(path) if path is not None else None,
+            lambda: owner.win.app_dialogs.open_settings("environments"))
+    if kind is None:
+        return context_menus.blank_menu(owner.win.actions, accels=accels)
+    parent, child = data.get("parent", ""), data.get("child", "")
+    hosts = owner.hosts_in_parent_group(parent) if kind is RowKind.PARENT else owner.hosts_in_child_group(parent, child)
+    return context_menus.group_menu(owner.win.actions, kind, read_only=parent.startswith("[Shared] "),
+                                    has_hosts=bool(hosts), favorite=owner.win.favorites.selection_state(), accels=accels)
 
 
 def search_reveal_keys(rows: Iterable[TreeRow], query: str, terms: Optional[FilterTerms],
@@ -640,7 +650,7 @@ def search_reveal_keys_resolved(rows: Iterable[TreeRow], query: str, terms: Opti
         if matched:
             keys.update(ancestors)
         if row.children:
-            own = (row.kind.value, row.parent, row.child)
+            own = view_key(row)
             for child in row.children:
                 visit(child, ancestors + [own])
 

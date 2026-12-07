@@ -105,3 +105,7 @@ No existing behavioral assertion removed or weakened. New `tests/test_native_env
 Class-size governance: Code's exact30-line entry adds the three v3 import issue codes; AppSettings' obsolete202-line entry is removed after its serializer extraction. No baseline regeneration, API exception or broad allowance. The wizard's existing commit patch target has additive interception coverage after worker/publication separation.
 
 Additive Unicode badge coverage verifies import validation and explicit/derived display remain at most four characters after case expansion. No existing assertion changed. This closes a shared-validator defect exposed by the Step7 import review.
+
+## Environment Step8 — 2026-12-07
+
+Additive `tests/test_env_grouping.py` covers pure hierarchy/count/order/pruning, unknown/alias/shared values, immutable input, real versus scoped identities, remapping, actual GTK expansion/lookup/selection and virtual-node action restrictions. Existing assertions and fourteen-column model tests are unchanged. RowKind exact20 allowance adds the specified enum value; obsolete TreeController573 allowance removed because the class is below baseline. No API baseline or visual reference changes.
