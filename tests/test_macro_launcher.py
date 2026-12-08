@@ -1,5 +1,6 @@
 """Mapped launcher integration against actual VTE PTYs, without remote connections."""
 import unittest
+from unittest import mock
 
 from tests.gtk_window_fixture import display_available
 from tests import test_broadcast_input_policy as broadcast_fixture
@@ -166,7 +167,8 @@ class MacroLauncherIntegrationTests(unittest.TestCase):
 
     def test_closed_source_cannot_receive_delayed_activation(self):
         launcher = self.open()
-        self.notebook.close_tab(self.tabs[0])
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(self.tabs[0])
         self.assertIsNone(self.macros._quick_launcher)
         launcher.activate(self.macro.id)
         self.assertFalse(self.macros.playbacks)

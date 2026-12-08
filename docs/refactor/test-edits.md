@@ -278,3 +278,55 @@ timeout assertion, skip policy, threshold or exception-ignore flag changes.
 Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/macro-launcher/rdp-heuristic-diagnostic/`.
 This test-owned resource correction does not close the broader production
 child-process/lifecycle debt. Earlier failed gate and diagnostic evidence is retained.
+
+## 2026-12-08 — Active-session close protection
+
+The owner authorizes confirmation before live-session close and nonvisual delivery.
+Legacy tests intending a confirmed close now answer the new shared confirmation
+at the individual call boundary, never in a global fixture. All original assertions
+and existing specialized busy-job Cancel tests remain intact.
+
+- `tests/test_macro_launcher.py`: Confirm deliberate source close before checking launcher invalidation and delayed-activation rejection; add unittest.mock import.
+- `tests/test_macro_ui.py`: Confirm class-local shell cleanup, playback target close and recording target close; preserve player cleanup and recording offer-save assertions.
+- `tests/test_macro_broadcast.py`: Confirm class-local shell cleanup and intended playback target close; preserve frozen targets and playback cancellation assertions.
+- `tests/test_broadcast_input_policy.py`: Confirm closed source/target and zoomed-grid rebuild operations; preserve async stale request zero-input and isolation assertions.
+- `tests/test_broadcast_ended.py`: Confirm only class-local cleanup of remaining live shells. Ended-session explicit and keyboard close paths remain unpatched.
+- `tests/test_local_terminal.py`: Confirm idle-shell close and shell cleanup/reaping; preserve local specialized confirm not-called assertion and busy-job Cancel response unchanged.
+- `tests/test_gtkui_workspace.py`: Confirm close-to-right and close-others navigation operations; preserve exact remaining tab identities.
+- `tests/test_gtkui_tile_focus.py`: Confirm intended live tab removals during layout/focus tests; preserve target identity, actual input and focus assertions.
+- `tests/test_gtkui_pane_clicks.py`: Confirm inter-case live tile cleanup only; preserve pane click activation assertions.
+- `tests/test_gtkui_window_flows.py`: Confirm deliberate duplicate-session close and connecting status-dock close; preserve labels, current identity and dock ownership assertions.
+- `tests/test_statusbar_height.py`: Confirm notebook cleanup. Setting session_active false does not clear the synthetic CONNECTING state; preserve original geometry/state setup.
+- `tests/test_ssh_keys_use.py`: Confirm class-local cleanup of synthetic localhost SSH key sessions; passphrase and login assertions unchanged.
+- `tests/test_host_key_banner.py`: Confirm class-local cleanup of synthetic localhost host-key attempts; specialized key trust/refusal assertions unchanged.
+- `tests/test_hostkey_unknown_password_hosts.py`: Confirm class-local cleanup of synthetic localhost password/key sessions; trust, cancellation and credential assertions unchanged.
+- `tests/refactor/test_broadcast_characterization.py`: Confirm intended close-current action while retaining wrapped SessionPage.confirm_close call count and immutable golden assertions.
+
+`test_macro_ui.py` also restores its application-wide detailed macro accelerators
+after the collision test. Its Ctrl+Shift+C macro survived window destruction in
+the shared Gtk.Application and intercepted the subsequent clipboard test, opening
+a master-password dialog. The same two-test sequence stalls before cleanup and
+passes after it; original behavior assertions are unchanged.
+
+New close, shutdown and spawn regressions cover Cancel, native keyboard/buttons,
+all-or-nothing confirmation, lifetime changes, reentrancy, resource cleanup and
+late asynchronous completion. The now-obsolete SSHManagerWindow 728-line allowance
+is removed after shutdown extraction shrinks the class below its original baseline.
+No assertion, API baseline, ratchet limit, security format or visual control is weakened.
+
+Detailed AST preservation and failed-attempt evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/close-protection/`.
+
+The mixed RDP embed/resize/screenshot test is mechanically split through a shared
+context manager: all original statements and assertions, in order, remain in the
+original screenshot test. A new nonvisual test exercises the same embedding,
+resize, focus and disconnect assertions without the three PNG statements. CI
+retains both tests. The mission-only external runner excludes actual UI capture
+and pixel-validation cases under the owner's explicit exemption; repository gate
+and skip policies are unchanged. Synthetic artifact/comparator unit tests remain
+included because they test integrity and comparison logic, not application visuals.
+
+`tests/refactor/test_terminal_components_characterization.py` now creates a real
+secondary VTE pane with spawning stubbed before delivering its child-exited event.
+The old fixture passed the primary terminal into a secondary-only handler. All
+original log, deferred cleanup and exactly-once assertions remain unchanged; the
+new production identity guard correctly rejects unrelated/stale pane events.

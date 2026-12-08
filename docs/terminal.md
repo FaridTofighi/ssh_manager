@@ -130,8 +130,9 @@ sidebar Add-host menu) opens the user's shell in a tab. The chevron next to
 * **When the shell exits** (Ctrl+D, `exit`): the tab closes. With *Keep the tab
   open* it stays, with "The shell exited with status N" and **Restart** /
   **Close**.
-* **Closing** a local tab, or quitting, asks only while a program other than the
-  shell runs in the foreground (compared with `tcgetpgrp` on the terminal).
+* **Closing** a live local tab, or quitting, asks for confirmation even when the
+  shell is idle. A foreground program retains its specific warning (compared
+  with `tcgetpgrp` on the terminal).
   Closing the tab hangs up the shell (SIGHUP), as in gnome-terminal.
 
 Settings → Terminal → *Local terminal* (`settings.json`: `local_shell`):
@@ -163,6 +164,22 @@ set), the bundled folders are removed from `PATH`, `LD_LIBRARY_PATH`,
 its own variables are dropped (`APPIMAGE`, `APPDIR`, `PYTHONNOUSERSITE`, the GTK
 module caches …). So `git`, `python`, `ssh` and every other program started
 from the shell are the host's, not the bundled ones.
+
+## Closing sessions safely
+
+Close buttons and Ctrl+W ask before closing a live terminal or cancelling a
+connection attempt. Ended sessions need no additional confirmation. Close Others
+and Close to the Right collect all required confirmations before removing any
+selected tab; cancelling keeps the original tabs, Broadcast membership and layout.
+If sessions reconnect, are replaced or new work appears during a confirmation,
+the request is cancelled and must be reviewed again.
+
+Closing a running split pane also asks before ending its secondary session.
+Automatic cleanup after a secondary session exits remains unprompted.
+
+Quitting checks active sessions, pending connections, foreground local programs,
+remote desktops, tunnels and transfers. Cancelling a later warning does not stop
+earlier resources. Confirmed shutdown uses the existing resource cleanup paths.
 
 ## TERM
 

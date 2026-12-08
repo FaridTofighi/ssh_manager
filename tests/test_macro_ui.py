@@ -67,7 +67,8 @@ class MacroWindowTests(unittest.TestCase):
     def tearDown(self) -> None:
         for tab in list(self.tabs.tabs()):
             with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-                self.tabs.close_tab(tab)
+                with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                    self.tabs.close_tab(tab)
         pump(0.2)
 
     # ---------------------------------------------------------------- helpers
@@ -217,6 +218,21 @@ class MacroWindowTests(unittest.TestCase):
 
     def test_duplicate_shortcuts_are_reported_and_replace_works(self) -> None:
         registry = self.win.shortcut_registry
+        overrides, extras = registry.to_dict(), registry.extras()
+        application = self.win.get_application()
+        copy_accels = application.get_accels_for_action("win.copy")
+
+        def restore_shortcuts():
+            # WindowSandbox shares its Gtk.Application; deleting the synthetic
+            # profile alone does not remove its detailed macro accelerators.
+            added = [entry.detailed_action for name, entry in registry.extras().items() if name not in extras]
+            registry.set_extras(extras, notify=False)
+            registry.from_dict(overrides)
+            self.assertEqual(application.get_accels_for_action("win.copy"), copy_accels)
+            for action in added:
+                self.assertEqual(application.get_accels_for_action(action), [])
+
+        self.addCleanup(restore_shortcuts)
         other = self.add_macro("Other", ["<Primary><Alt>j"])
         tab = self.shell()
         # A built-in action: named, blocks saving until replaced.
@@ -374,7 +390,8 @@ class MacroWindowTests(unittest.TestCase):
         source = player._source
         self.assertTrue(source)
         with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-            self.tabs.close_tab(running)
+            with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                self.tabs.close_tab(running)
         pump(0.3)
         self.assertFalse(self.macros.playbacks)
         self.assertFalse(player.running)
@@ -406,7 +423,8 @@ class MacroWindowTests(unittest.TestCase):
         pump(0.2)
         with mock.patch.object(self.macros, "_offer_save") as offer:
             with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-                self.tabs.close_tab(tab)
+                with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                    self.tabs.close_tab(tab)
             pump(0.5)
         self.assertIsNone(self.macros.recording)
         offer.assert_called_once()
@@ -500,7 +518,8 @@ class MacroWithoutMasterPasswordTests(unittest.TestCase):
     def tearDown(self) -> None:
         for tab in list(self.win.terminal_tabs.tabs()):
             with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-                self.win.terminal_tabs.close_tab(tab)
+                with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                    self.win.terminal_tabs.close_tab(tab)
         pump(0.2)
 
     def test_saving_offers_a_master_password_or_discard_and_writes_nothing(self) -> None:

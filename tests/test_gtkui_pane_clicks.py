@@ -464,7 +464,8 @@ class PaneClickTests(unittest.TestCase):
                     self.screen.restore()
                     self.screen = None
                     for tab in list(self.notebook.tabs()):
-                        self.notebook.close_tab(tab)
+                        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                            self.notebook.close_tab(tab)
                     self.notebook.set_tile_mode(False)
                     _pump()
                 tabs, frames, screen = self._tiles(count)

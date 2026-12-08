@@ -72,7 +72,8 @@ class BroadcastTypingTests(unittest.TestCase):
     def test_close_current_closes_the_current_tab(self) -> None:
         current = self.notebook.current_tab()
         with mock.patch.object(current, "confirm_close", wraps=current.confirm_close) as asked:
-            self.notebook.close_current()
+            with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                self.notebook.close_current()
         self.assertNotIn(current, self.notebook.tabs())
         golden.check(self, "broadcast_close_current", {
             "closed": current.title, "left": [tab.title for tab in self.notebook.tabs()],

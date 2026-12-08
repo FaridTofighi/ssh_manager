@@ -12,7 +12,8 @@ connection-specific parts are replaced:
 * the title follows the shell (``Local`` until it sets one);
 * when the shell exits the tab closes, or stays with "The shell exited with
   status N" and Restart / Close (``local_shell.on_exit``);
-* closing asks only while a job other than the shell runs in the foreground.
+* closing retains the foreground-job warning; notebook and window close guards
+  also protect an idle live shell or a pending connection.
 """
 
 from __future__ import annotations
@@ -28,12 +29,13 @@ gi.require_version("Vte", "2.91")
 from gi.repository import GLib, Gtk, Vte  # type: ignore  # noqa: E402
 
 from ..config import HostEntry  # noqa: E402
-from ..gtk_terminal import TerminalTab  # noqa: E402
+from ..gtk_terminal import TerminalTab, _spawn_of  # noqa: E402
 from ..local_shell import local_shell_env, process_cwd, resolve_shell, shell_argv, start_directory  # noqa: E402
 from ..settings import LocalShellSettings  # noqa: E402
 from .dialogs.confirm import confirm  # noqa: E402
 from .i18n import _  # noqa: E402
 from .theme.tokens import Level  # noqa: E402
+from .terminal.spawn import _guard_spawn  # noqa: E402
 
 LOCAL_ALIAS = "Local"
 _RESPONSE_RESTART = 1  # the banner's first button (TerminalTab: Reconnect)
@@ -86,32 +88,7 @@ class LocalTerminalTab(TerminalTab):
 
     # --------------------------------------------------------------------- shell
     def _spawn_local(self, term: Vte.Terminal, cwd: Optional[str]) -> None:
-        shell = resolve_shell(self._local.command)
-        self._shell_path = shell
-        argv = shell_argv(shell, self._local.login_shell)
-        workdir = start_directory("current" if cwd else "home", cwd)
-        primary = term is self._terminal
-        if primary:
-            self._set_status("Connecting…", False)  # the transient state: no banner while the shell starts
-
-        def finished(_term, pid: int, error: Optional[GLib.Error], _data) -> None:
-            if error or pid <= 0:
-                self._spawn_failed(shell, error.message if error else "")
-                return
-            if primary:
-                self._shell_pid = self._child_pid = pid
-                self._last_cwd = workdir
-                self._choose_shell_button.hide()
-                self._set_status(_("Running"), True)
-                self.focus_terminal()
-            else:
-                self._secondary_pid = pid
-
-        # NO_PARENT_ENVV: VTE otherwise adds envv to the app's own environment, and the variables
-        # local_shell_env() removed (SSHPASS, OPHION_* and SSH_MANAGER_*, the AppImage's folders) would come back.
-        flags = GLib.SpawnFlags(int(GLib.SpawnFlags.DEFAULT) | int(getattr(Vte, "SPAWN_NO_PARENT_ENVV", 0)))
-        term.spawn_async(Vte.PtyFlags.DEFAULT, workdir, argv, local_shell_env(), flags,
-                         None, None, -1, None, finished, None)
+        _spawn_local(self, term, cwd)
 
     def _spawn_failed(self, shell: str, reason: str) -> None:
         self._shell_pid = self._child_pid = None
@@ -219,3 +196,41 @@ class LocalTerminalTab(TerminalTab):
 
 
 __all__ = ["LocalTerminalTab", "LOCAL_ALIAS"]
+
+
+def _spawn_local(tab: LocalTerminalTab, term: Vte.Terminal, cwd: Optional[str]) -> None:
+    if tab._destroyed:
+        return
+    shell = resolve_shell(tab._local.command)
+    tab._shell_path = shell
+    argv = shell_argv(shell, tab._local.login_shell)
+    workdir = start_directory("current" if cwd else "home", cwd)
+    primary = term is tab._terminal
+    if primary:
+        tab._set_status("Connecting…", False)  # the transient state: no banner while the shell starts
+    else:
+        tab._secondary_pid = None
+        tab._secondary_active = True
+
+    def finished(_term, pid: int, error: Optional[GLib.Error], _data) -> None:
+        if not primary:
+            tab._secondary_pid = pid if pid > 0 and not error else None
+            tab._secondary_active = tab._secondary_pid is not None
+        if error or pid <= 0:
+            if primary:
+                tab._spawn_failed(shell, error.message if error else "")
+            else:
+                tab._log(_("Local terminal: the secondary shell could not be started."), Level.WARNING)
+            return
+        if primary:
+            tab._shell_pid = tab._child_pid = pid
+            tab._last_cwd = workdir
+            tab._choose_shell_button.hide()
+            tab._set_status(_("Running"), True)
+            tab.focus_terminal()
+
+    # NO_PARENT_ENVV: VTE otherwise adds envv to the app's own environment, and the variables
+    # local_shell_env() removed (SSHPASS, OPHION_* and SSH_MANAGER_*, the AppImage's folders) would come back.
+    flags = GLib.SpawnFlags(int(GLib.SpawnFlags.DEFAULT) | int(getattr(Vte, "SPAWN_NO_PARENT_ENVV", 0)))
+    term.spawn_async(Vte.PtyFlags.DEFAULT, workdir, argv, local_shell_env(), flags,
+                     None, None, -1, None, _guard_spawn(_spawn_of(tab), term, finished, secondary=not primary), None)

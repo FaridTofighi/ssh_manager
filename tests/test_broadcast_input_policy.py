@@ -200,7 +200,8 @@ class BroadcastInputPolicyTests(unittest.TestCase):
     def test_rebuild_keeps_original_zoom_and_hidden_macro_cannot_send(self):
         a, b, c = self.tabs
         self.notebook.toggle_tile_zoom(a)
-        self.notebook.close_tab(c)
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(c)
         self.assertIs(self.notebook._zoomed_tile, a)
         b.macro_send(b.active_terminal, paste="HIDDEN")
         self.assertEqual(self.read(), [b"", b"", b""])
@@ -238,12 +239,14 @@ class BroadcastInputPolicyTests(unittest.TestCase):
         callbacks = []
         with mock.patch.object(self.Gtk.Clipboard, "request_text", side_effect=lambda cb, data: callbacks.append(cb)):
             self.tabs[0].paste_clipboard()
-        self.notebook.close_tab(self.tabs[1])
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(self.tabs[1])
         callbacks.pop()(None, "LATE", None)
         self.assertEqual(self.read(), [b"", b"", b""])
         with mock.patch.object(self.Gtk.Clipboard, "request_text", side_effect=lambda cb, data: callbacks.append(cb)):
             self.tabs[0].paste_clipboard()
-        self.notebook.close_tab(self.tabs[0])
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(self.tabs[0])
         callbacks.pop()(None, "LATE", None)
         self.assertEqual(self.read(), [b"", b"", b""])
 

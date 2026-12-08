@@ -10,7 +10,7 @@ See the package docstring for how moved code reads its owner (``self._tab``) and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
+from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol, Tuple
 
 from . import Component
 
@@ -54,6 +54,8 @@ class SpawnHost(Protocol):
     _reset_attempt_state: Any
     _reveal_banner: Any
     _secondary_terminal: Any
+    _secondary_pid: Any
+    _secondary_active: Any
     _session_active: Any
     _session_client: Any
     _set_status: Any
@@ -71,6 +73,60 @@ class SpawnHost(Protocol):
     activate_pane: Any
     emit: Any
     focus_terminal: Any
+
+
+def _guard_spawn(component: Component, term: Vte.Terminal, callback: Callable, *, secondary: bool) -> Callable:
+    """Accept one completion for this terminal/attempt; retire an abandoned returned child."""
+    tab, g = component._tab, component._g
+    slot = "_secondary_spawn_token" if secondary else "_primary_spawn_token"
+    token = object()
+    setattr(tab, slot, token)
+    completed = destroyed = exited = False
+
+    def on_destroy(*_args):
+        nonlocal destroyed
+        destroyed = True
+
+    def on_exit(*_args):
+        nonlocal exited
+        exited = True
+
+    handlers = (term.connect("destroy", on_destroy), term.connect("child-exited", on_exit))
+
+    def finished(widget, pid, error, data):
+        nonlocal completed
+        if completed:
+            return
+        completed = True
+        if not destroyed:
+            for handler in handlers:
+                term.disconnect(handler)
+        current = tab._secondary_terminal if secondary else tab._terminal
+        if destroyed or exited or getattr(tab, "_destroyed", False) or current is not term or getattr(tab, slot) is not token:
+            if pid > 0 and not exited:
+                try:
+                    g.os.kill(pid, g.signal.SIGTERM)
+                except ProcessLookupError:
+                    pass  # VTE may already have reaped the abandoned child.
+                except OSError:
+                    g.LOGGER.warning("Could not stop an abandoned terminal child", exc_info=True)
+            return
+        callback(widget, pid, error, data)
+
+    return finished
+
+
+def _defer_closed(component: Component, alias: str) -> None:
+    tab, g = component._tab, component._g
+    token, terminal = tab._primary_spawn_token, tab._terminal
+
+    def closed():
+        if (not getattr(tab, "_destroyed", False) and tab._primary_spawn_token is token
+                and tab._terminal is terminal):
+            tab.emit("session-closed", alias, False)
+        return g.GLib.SOURCE_REMOVE
+
+    g.GLib.idle_add(closed)
 
 
 class TabSpawn(Component):
@@ -126,12 +182,12 @@ class TabSpawn(Component):
             if error:
                 self._tab._log(self._g._("Failed to open SSH session for {alias}: {error}").format(alias=alias, error=error.message), self._g.Level.ERROR)
                 self._tab._set_status("Connection failed", False)
-                self._g.GLib.idle_add(self._tab.emit, "session-closed", alias, False)
+                _defer_closed(self, alias)
                 return
-            if pid == 0:
+            if pid <= 0:
                 self._tab._log(self._g._("SSH session exited immediately for {alias}").format(alias=alias), self._g.Level.WARNING)
                 self._tab._set_status("Connection closed", False)
-                self._g.GLib.idle_add(self._tab.emit, "session-closed", alias, False)
+                _defer_closed(self, alias)
                 return
             self._tab._child_pid = pid
             self._tab._set_status("Connected", True)
@@ -142,7 +198,7 @@ class TabSpawn(Component):
         self._tab._reconnect_button.set_sensitive(False)
         term.spawn_async(
             self._g.Vte.PtyFlags.DEFAULT, None, argv, envv, self._g._SSH_SPAWN_FLAGS,  # argv names "ssh" / "sshpass"
-            None, None, -1, None, _on_spawn_finish, None,
+            None, None, -1, None, _guard_spawn(self, term, _on_spawn_finish, secondary=False), None,
         )
 
     def _spawn_secondary(self, term: Vte.Terminal) -> None:
@@ -152,7 +208,11 @@ class TabSpawn(Component):
             for k, v in self._tab._profile.env_vars.items():
                 envv.append(f"{k}={v}")
         term.reset(True, True)
+        self._tab._secondary_pid = None
+        self._tab._secondary_active = True  # includes the pending spawn, before VTE returns its pid
         def _on_finish(t: self._g.Vte.Terminal, pid: int, error: self._g.Optional[self._g.GLib.Error], _ud) -> None:
+            self._tab._secondary_pid = pid if pid > 0 and not error else None
+            self._tab._secondary_active = self._tab._secondary_pid is not None
             if error:
                 self._tab._log(self._g._("Failed to open secondary session for {alias}: {error}").format(alias=self._tab._host.alias, error=error.message), self._g.Level.ERROR)
         term.spawn_async(
@@ -165,7 +225,7 @@ class TabSpawn(Component):
             None,
             -1,
             None,
-            _on_finish,
+            _guard_spawn(self, term, _on_finish, secondary=True),
             None,
         )
 
@@ -263,6 +323,8 @@ class TabSpawn(Component):
     def _close_duplicate_pane(self) -> None:
         if self._tab._secondary_terminal is None:
             return
+        self._tab._secondary_pid = None
+        self._tab._secondary_active = False
         self._tab._panes.remove(self._tab._secondary_terminal)  # its neighbor becomes active
         try:
             self._tab._secondary_terminal.disconnect_by_func(self._tab._on_secondary_child_exited)
@@ -298,8 +360,19 @@ class TabSpawn(Component):
         self._tab.activate_pane(self._tab._terminal)  # the remaining pane gets the space and the focus
 
     def _on_secondary_child_exited(self, term: Vte.Terminal, _status: int) -> None:
+        if term is not self._tab._secondary_terminal or getattr(self._tab, "_destroyed", False):
+            return
+        self._tab._secondary_pid = None
+        self._tab._secondary_active = False
         self._tab._log(self._g._("{alias}: Secondary session ended.").format(alias=self._tab._host.alias), self._g.Level.INFO)
-        self._g.GLib.idle_add(self._tab._close_duplicate_pane)
+
+        def close_ended():
+            if (not getattr(self._tab, "_destroyed", False) and term is self._tab._secondary_terminal
+                    and not self._tab._secondary_active):
+                self._tab._close_duplicate_pane()
+            return self._g.GLib.SOURCE_REMOVE
+
+        self._g.GLib.idle_add(close_ended)
 
     def _center_divider(self) -> bool:
         if self._tab._paned is not None:

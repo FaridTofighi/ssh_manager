@@ -9,6 +9,7 @@ import os
 import tempfile
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -121,7 +122,8 @@ class EmbedTests(unittest.TestCase):
     def args(self, index=0):
         return fake_freerdp.records(self.record)[index]["stdin"].split("\n")
 
-    def test_embeds_resizes_and_screenshots(self) -> None:
+    @contextmanager
+    def _embedded_resized_session(self):
         tab = self.tab(lines=[CONNECTED], embed=True, sleep=30)
         self.assertTrue(pump_until(lambda: tab._embedded_child, 15), tab.connection_log.text() + tab.status_label.get_text())
         self.assertEqual(tab.stack.get_visible_child_name(), "display")
@@ -146,13 +148,21 @@ class EmbedTests(unittest.TestCase):
         self.assertLess(tab.surface.resizes[-1][1], first[-1][1])
         width, height = tab.surface.resizes[-1]
         self.assertEqual((width % 2, height % 2), (0, 0))
-        target = self.dir / "shot.png"
-        self.assertEqual(tab.save_screenshot(str(target)), str(target))
-        self.assertGreater(target.stat().st_size, 100)
+        yield tab
         self.assertFalse(tab.focus_button.get_visible())  # nothing to focus: it is in the tab
         tab.disconnect()
         self.assertTrue(pump_until(lambda: tab.process is None, 10))
         self.assertIsNone(tab.surface)
+
+    def test_embeds_and_resizes(self) -> None:
+        with self._embedded_resized_session():
+            pass
+
+    def test_embeds_resizes_and_screenshots(self) -> None:
+        with self._embedded_resized_session() as tab:
+            target = self.dir / "shot.png"
+            self.assertEqual(tab.save_screenshot(str(target)), str(target))
+            self.assertGreater(target.stat().st_size, 100)
 
     def test_no_window_in_time_falls_back_to_external_and_is_remembered(self) -> None:
         with mock.patch("ophion.gtkui.rdp.display.EMBED_TIMEOUT_S", 1.0), \

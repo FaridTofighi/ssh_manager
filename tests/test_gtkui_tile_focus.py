@@ -133,7 +133,8 @@ class TileFocusTests(unittest.TestCase):
         tabs = self.open("web-01", "web-02", "db-primary")
         self.notebook.activate_pane(tabs[2])
         self.toggle(True)
-        self.notebook.close_tab(tabs[2])
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(tabs[2])
         _pump()
         del self.typed[tabs[2].active_terminal]
         self.toggle(False)
@@ -146,17 +147,20 @@ class TileFocusTests(unittest.TestCase):
         self.notebook.activate_pane(tabs[1])
         self.toggle(True)
         self.assert_current(tabs[1], label="tile mode")
-        self.notebook.close_tab(tabs[3])  # another tile: the grid is rebuilt, the current one stays
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(tabs[3])  # another tile: the grid is rebuilt, the current one stays
         del self.typed[tabs[3].active_terminal]
         _pump()
         self.assert_current(tabs[1], label="another tile closed")
-        self.notebook.close_tab(tabs[1])  # the current tile: the first one takes over
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(tabs[1])  # the current tile: the first one takes over
         del self.typed[tabs[1].active_terminal]
         _pump()
         self.assert_current(tabs[0], label="the current tile closed")
         self.toggle(False)
         self.assert_current(tabs[0], label="tabs mode")
-        self.notebook.close_tab(tabs[0])  # tabs: the next page becomes current
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_tab(tabs[0])  # tabs: the next page becomes current
         del self.typed[tabs[0].active_terminal]
         _pump()
         self.assert_current(tabs[2], label="the current tab closed")

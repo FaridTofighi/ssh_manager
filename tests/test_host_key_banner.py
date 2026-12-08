@@ -47,7 +47,8 @@ class HostKeyBannerTests(unittest.TestCase):
     def tearDown(self) -> None:
         for tab in list(self.tabs.tabs()):
             with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-                self.tabs.close_tab(tab)
+                with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                    self.tabs.close_tab(tab)
         pump(0.3)
 
     def host(self, alias="web"):

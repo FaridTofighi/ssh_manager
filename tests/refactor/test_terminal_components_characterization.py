@@ -144,8 +144,10 @@ class SpawnTests(TabTestCase):
         self.assertIsNone(self.tab._bridge)
 
     def test_secondary_child_exited(self) -> None:
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async"):
+            self.tab._duplicate_pane_once()
         with mock.patch.object(self.tab, "_close_duplicate_pane", return_value=False) as close:
-            self.tab._on_secondary_child_exited(self.tab._terminal, 0)
+            self.tab._on_secondary_child_exited(self.tab._secondary_terminal, 0)
             self.assertEqual(self.logs[-1], ("web: Secondary session ended.", "info"))
             close.assert_not_called()  # on the idle queue
             pump()

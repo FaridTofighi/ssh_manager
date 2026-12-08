@@ -241,10 +241,9 @@ class NotebookBroadcast(Component):
         return [page for page in self._tab._ordered_tabs() if page is not tab and ended(page)]
 
     def close_with_broadcast_peers(self, tab: SessionPage) -> None:
-        """Close ``tab`` and its ended broadcast peers, each through :meth:`close_tab` (asks, cleans up)."""
+        """Preflight the original tab and ended peers as one close intent."""
 
-        for target in [tab, *self._tab.ended_broadcast_peers(tab)]:
-            self._g.GLib.idle_add(self._tab._close_tab_after_idle, target)
+        self._g.GLib.idle_add(_close_peer_group, self, [tab, *self._tab.ended_broadcast_peers(tab)])
 
     def reconnect_with_broadcast_peers(self, tab: SessionPage) -> None:
         """Reconnect ``tab`` at once, then its ended broadcast peers 150 ms apart (in tab order), each on its own."""
@@ -264,3 +263,15 @@ class NotebookBroadcast(Component):
     def _close_tab_after_idle(self, tab: TerminalTab) -> bool:
         self._tab.close_tab(tab)
         return self._g.GLib.SOURCE_REMOVE
+
+
+def _close_peer_group(component: NotebookBroadcast, targets) -> bool:
+    from .pages import _close_pages
+    from ..session_close import active_terminal, pending_connection
+    if any(active_terminal(tab) or pending_connection(tab) for tab in targets):
+        _close_pages(component._g._pages_of(component._tab), targets)
+    else:
+        # Preserve the existing independent refusal policy for already-ended peers.
+        for target in targets:
+            component._tab.close_tab(target)
+    return component._g.GLib.SOURCE_REMOVE

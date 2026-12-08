@@ -88,10 +88,12 @@ class NotebookTests(unittest.TestCase):
         self.notebook.prev_tab()
         self.notebook.prev_tab()
         self.assertIs(self.notebook.current_tab(), c)
-        self.notebook.close_to_right(a)
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_to_right(a)
         self.assertEqual(self.notebook.tabs(), [a])
         d = self._open("d")
-        self.notebook.close_others(d)
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            self.notebook.close_others(d)
         self.assertEqual(self.notebook.tabs(), [d])
 
     def test_custom_title_and_find_tab(self) -> None:

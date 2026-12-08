@@ -162,7 +162,8 @@ class PasswordSessionTests(ServerCase):
 
     def tearDown(self) -> None:
         for tab in list(self.tabs.tabs()):
-            self.tabs.close_tab(tab)
+            with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                self.tabs.close_tab(tab)
         pump(0.3)
 
     def open(self, answer, **options):

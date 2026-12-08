@@ -63,7 +63,8 @@ class MacroBroadcastTests(unittest.TestCase):
         self.tabs.set_broadcast_mode(False)
         for tab in list(self.tabs.tabs()):
             with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-                self.tabs.close_tab(tab)
+                with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                    self.tabs.close_tab(tab)
         pump(0.2)
 
     # ---------------------------------------------------------------- helpers
@@ -167,7 +168,8 @@ class MacroBroadcastTests(unittest.TestCase):
         pump(0.3)
         source = players[f]._source
         with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-            self.tabs.close_tab(f)
+            with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                self.tabs.close_tab(f)
         pump(0.2)
         self.assertFalse(players[f].running)
         self.assertIsNone(GLib.main_context_default().find_source_by_id(source))

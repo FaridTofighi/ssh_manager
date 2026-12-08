@@ -61,7 +61,8 @@ class LocalTerminalTests(unittest.TestCase):
     def tearDown(self) -> None:
         for tab in list(self.tabs.tabs()):
             with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
-                self.tabs.close_tab(tab)
+                with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                    self.tabs.close_tab(tab)
         pump(0.3)
 
     # ---------------------------------------------------------------- helpers
@@ -138,7 +139,8 @@ class LocalTerminalTests(unittest.TestCase):
     def test_closing_asks_only_while_a_job_runs(self) -> None:
         tab = self.open()
         with mock.patch("ophion.gtkui.local_terminal.confirm") as ask:
-            self.tabs.close_tab(tab)
+            with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                self.tabs.close_tab(tab)
         ask.assert_not_called()
         self.assertNotIn(tab, self.tabs.tabs())
         busy = self.open()
@@ -154,7 +156,8 @@ class LocalTerminalTests(unittest.TestCase):
         tabs = [self.open() for _ in range(20)]
         shells = [tab._shell_pid for tab in tabs]
         for tab in tabs:
-            self.tabs.close_tab(tab)
+            with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                self.tabs.close_tab(tab)
         self.assertTrue(pump(10, until=lambda: not zombies_of(os.getpid())), zombies_of(os.getpid()))
         # Closing hangs the shells up: none keeps running as an orphan.
         self.assertTrue(pump(10, until=lambda: not [p for p in shells if Path(f"/proc/{p}").exists()]),

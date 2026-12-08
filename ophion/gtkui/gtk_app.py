@@ -52,6 +52,7 @@ from ophion.gtkui.controllers.session_controller import (  # noqa: E402,F401
 )
 from ophion.gtkui.controllers.macro_controller import MacroController  # noqa: E402
 from ophion.gtkui.controllers.shortcut_registry import ShortcutRegistry  # noqa: E402
+from ophion.gtkui.controllers.shutdown import request_close  # noqa: E402
 from ophion.gtkui.controllers.shortcuts import (  # noqa: E402
     refresh_accel_tooltips, register_actions, set_active_registry,
 )
@@ -69,7 +70,7 @@ from ophion.gtkui.controllers.native_transfer import app_version as current_app_
 from ophion.gtkui.controllers.security import SecurityActions  # noqa: E402
 from ophion.gtkui.migration_flow import MigrationFlow  # noqa: E402
 from ophion.gtkui.unlock_flow import StartupFlow  # noqa: E402
-from ophion.gtkui.i18n import _, ngettext  # noqa: E402
+from ophion.gtkui.i18n import _, ngettext  # noqa: E402,F401
 from ophion.gtkui.theme import density as density_tokens  # noqa: E402
 from ophion.gtkui.theme.density import Density  # noqa: E402
 from ophion.gtkui.theme.loader import ThemeMode, get_theme_manager  # noqa: E402
@@ -958,35 +959,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
 
     # -------------------------------------------------------------- signals
     def _on_delete_event(self, *_args) -> bool:
-        desktops = sum(1 for tab in self.terminal_tabs.tabs() if getattr(tab, "rdp_connected", lambda: False)())
-        if desktops and not self._confirm(
-            _("Disconnect the remote desktops?"),
-            detail=_("{n} remote desktop sessions are open. Disconnect them and quit?").format(n=desktops),
-            confirm_label=_("Disconnect and _Quit"),
-        ):
-            return True  # keep the window open
-        busy = sum(1 for tab in self.terminal_tabs.tabs() if getattr(tab, "foreground_job_running", lambda: False)())
-        if busy and not self._confirm(
-            _("Quit while programs are running?"),
-            detail=ngettext("A process is still running in a local terminal. Quit anyway?",
-                            "Processes are still running in {n} local terminals. Quit anyway?", busy).format(n=busy),
-            confirm_label=_("_Quit"),
-        ):
-            return True  # keep the window open
-        tunnels = getattr(self, "tunnels", None)
-        if tunnels is not None and not tunnels.confirm_quit(
-                lambda title, detail: self._confirm(title, detail=detail, confirm_label=_("Stop and _Quit"))):
-            return True  # keep the window open
-        running = sum(getattr(tab, "running_transfers", lambda: 0)() for tab in self.terminal_tabs.tabs())
-        if running and not self._confirm(
-            _("Cancel the transfers?"),
-            detail=_("{n} transfers are in progress. Cancel them and quit?").format(n=running),
-            confirm_label=_("Cancel Transfers and _Quit"),
-        ):
-            return True  # keep the window open
-        self._save_ui_state()
-        self.closing = True
-        return False
+        return request_close(self, self._confirm)
 
     def _on_destroy(self, *_args) -> None:
         self.closing = True

@@ -397,7 +397,8 @@ class HostPageTests(unittest.TestCase):
         self.assertIn("web-01", tooltip)
         self.assertRegex(tooltip, r"\S+@web-01\.internal:22")
         self.assertIn("Duplicate session", tooltip)
-        notebook.close_tab(first)
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            notebook.close_tab(first)
         self.assertEqual(notebook.labels(), ["web-01 (2)"])  # stays stable
 
         # Label setting and renamed tabs.
@@ -484,7 +485,8 @@ class HostPageTests(unittest.TestCase):
         self.assertTrue(win.terminal_tabs.has_session_for(host))
         self.page.refresh()
         self.assertEqual(self.page.view.content.primary_label, "_Reconnect")
-        win.terminal_tabs.close_tab(tab)
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            win.terminal_tabs.close_tab(tab)
         self._pump()
         self.assertEqual(self.page.terminal_page.get_visible_child_name(), "ready")
         self.assertEqual(self.page.view.info_bar.live.get_children(), [])

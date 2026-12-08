@@ -877,3 +877,72 @@ exception, so that single allowance is removed; no limit or assertion is weakene
 Focused nonvisual validation: 28 tests passed; Python compilation, overview content
 checks, mandatory Ruff/mypy, API, architecture, patch targets, alias shims and
 whitespace checks pass. No visual or complete local gate was run for this exception.
+
+
+## 2026-12-08 — Active session close protection and safe shutdown
+
+Owner-authorized AAE mission starts from clean `feature/environments` at
+`a0be79d45e60cd41de4a90b2733c1f0816fcc22c`, with no unrelated outgoing commits.
+Implementation, complete applicable nonvisual validation, local commits and a
+normal push to the existing feature branch are explicitly authorized. Main/master,
+force-push, history rewriting, release and unrelated changes remain excluded.
+
+**Visual validation: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.** This one-time
+mission exception excludes snapshots, captures, visual inspection and reference
+promotion. Existing CI, reference artifacts, comparators, thresholds and masks
+remain unchanged; the prior Settings visual differences remain pending approval.
+
+The notebook now preflights individual and bulk close requests. Live terminals,
+idle local shells, pending connections and surviving split sessions are protected;
+ended sessions retain their existing unprompted cleanup. Existing specialized
+foreground-job, RDP and transfer confirmations are preserved. Cancel before
+commit leaves tabs, layout and Broadcast membership unchanged. Reentrant close
+requests are rejected and lifecycle/resource changes invalidate consent. If a
+synchronous destroy callback replaces a later batch target, remaining targets are
+kept open with an explicit warning rather than closed under stale consent.
+
+Application quit checks all sessions and existing background work before teardown.
+The earlier tunnel confirmation stopped tunnels before a later transfer Cancel;
+preflight now asks without mutation and existing destroy handlers own cleanup.
+Pending RDP/file connections are included and state is rechecked after UI-state
+publication. Shared snapshots retain identities and release GObject signal
+handlers correctly, including RDP's distinct transport `disconnect()` method.
+Late native spawn completion is guarded by original tab, pane and attempt;
+abandoned children cannot publish into closed sessions. No security, persistence,
+public API, effective Broadcast targeting or isolation policy is replaced.
+
+Focused close/shutdown, native GTK buttons and shortcuts, real harmless PTYs,
+existing lifecycle regressions and asynchronous-spawn checks are recorded externally.
+The full nonvisual result, exact commit/push, remote verification and CI status will
+be appended at delivery. Test edits and the one test-owned macro accelerator leak
+are documented in `docs/refactor/test-edits.md`; original assertions are retained.
+The current technical checkpoint is not yet a full-gate PASS or final product
+acceptance. All prior Packages B–F, Production Safety and UI/UX debt is preserved.
+Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/close-protection/`.
+
+
+Final applicable nonvisual validation passes on frozen inputs: **2,459 passed,
+zero failed, two existing skips, 20 explicitly exempt visual cases deselected**
+in 818.25s. All authoritative nonvisual stages pass: compilation, patch targets,
+API, architecture/ratchets/boundaries, alias shims, the complete selected private-X
+suite, 93 security tests, bidirectional compatibility, smoke, Ruff0.14.2 and
+mypy1.18.2 (eight modules), shell syntax and whitespace. Source hashes remained
+identical throughout the 864.19s runner. No gate, test assertion or CI policy was
+weakened; the external stage runner preserves the authoritative commands and count
+floor, with only the mission's explicit visual exclusions.
+
+Skips: ShellCheck is not installed (`bash -n` passed); the isolated synthetic HOME
+initially had no `.ssh` directory. The latter security case was then separately
+executed and passed using an empty synthetic `.ssh` directory, without reading real
+credentials. Optional AppImage packaging smoke and phase-end benchmarks were not
+requested; their existing policies remain unchanged. No complete visual gate PASS
+is claimed. The first runner attempt could not locate pytest after HOME isolation;
+the corrected runner uses the already installed development packages. An early
+partial run was stopped to finish the explicit appearance-test exclusion inventory;
+its failure on the old primary-as-secondary fixture is preserved and corrected
+without changing any original assertion. Final source/test inputs pass.
+
+Commit/push authorization remains explicit for this mission only. Exact final
+commit, remote verification and observed CI status are in the durable delivery
+report in the evidence directory above. Local mandatory nonvisual PASS does not
+imply remote CI success, visual acceptance or completion of broader engineering debt.

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
 from .input_targets import bind
+from ..session_close import CloseSnapshot, confirm_terminals
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
@@ -153,43 +154,15 @@ class NotebookPages(Component):
 
     def close_tab(self, tab: Optional[TerminalTab] = None) -> None:
         target = tab or self._tab._current_tab()
-        if not target or target not in self._tab._tabs:
-            return
-        if not target.confirm_close():  # e.g. "3 transfers are in progress. Cancel them and close?"
-            return
-        restore = self._tab._focus_in_sessions()  # before: the closed session may hold the keyboard
-        self._tab._detach_tab(target)
-        self._tab._tabs.remove(target)
-        if target in self._tab._open_order:
-            self._tab._open_order.remove(target)
-        self._tab._tab_status.pop(target, None)
-        self._tab._tab_labels.pop(target, None)
-        self._tab._refresh_labels()
-        self._tab._tile_wrappers.pop(target, None)
-        self._tab._broadcast_included.pop(target, None)
-        target.set_input_observer(None)
-        if self._tab._last_current_tab is target:
-            self._tab._last_current_tab = self._tab._tabs[0] if self._tab._tabs else None
-        target.destroy()
-        if self._tab._tile_mode:
-            self._tab._rebuild_tile_grid()  # re-parents every tile: GTK drops the keyboard focus
-        self._tab._update_placeholder()
-        self._tab._update_broadcast_ui()
-        self._tab._emit_sessions_changed()
-        current = self._tab._current_tab()
-        if restore and current is not None:
-            self._g.GLib.idle_add(self._tab._focus_after_layout, current)
+        _close_pages(self, [target] if target is not None else [])
 
     def close_others(self, keep: Optional[TerminalTab]) -> None:
-        for tab in [t for t in self._tab._tabs if t is not keep]:
-            self._tab.close_tab(tab)
+        _close_pages(self, [tab for tab in self._tab._tabs if tab is not keep])
 
     def close_to_right(self, tab: TerminalTab) -> None:
         ordered = self._tab._ordered_tabs()
-        if tab not in ordered:
-            return
-        for other in ordered[ordered.index(tab) + 1:]:
-            self._tab.close_tab(other)
+        if tab in ordered:
+            _close_pages(self, ordered[ordered.index(tab) + 1:])
 
     def _detach_tab(self, tab: TerminalTab) -> None:
         page_num = self._tab._notebook.page_num(tab)
@@ -307,3 +280,68 @@ class NotebookPages(Component):
         if page != -1 and page != self._tab._notebook.get_current_page():
             self._tab._notebook.set_current_page(page)  # _on_switch_page: strip, host bar, status bar
             self._tab._sync_toolbar()
+
+
+def _close_pages(component: NotebookPages, requested) -> None:
+    notebook = component._tab
+    parent = notebook.get_toplevel()
+    targets = tuple(dict.fromkeys(tab for tab in requested if tab in notebook._tabs))
+    if (not targets or getattr(notebook, "_session_close_pending", False)
+            or getattr(notebook, "_destroyed", False) or getattr(parent, "closing", False)):
+        return
+    notebook._session_close_pending = True
+    try:
+        with CloseSnapshot(notebook._ordered_tabs()) as snapshot:
+            window = parent if isinstance(parent, component._g.Gtk.Window) else None
+            if not confirm_terminals(window, targets):
+                return
+            for target in targets:
+                if not _unchanged(component, snapshot) or not target.confirm_close():
+                    return
+            if not _unchanged(component, snapshot):
+                return
+            for target in targets:
+                if getattr(notebook, "_destroyed", False):
+                    break
+                if target in notebook._tabs:
+                    if not getattr(target, "_destroyed", False) and not snapshot.valid_page(target):
+                        notebook._log(component._g._("Sessions changed. Remaining sessions were kept open."),
+                                      component._g.Level.WARNING)
+                        break
+                    _close_approved(component, target)
+    finally:
+        notebook._session_close_pending = False
+
+
+def _unchanged(component: NotebookPages, snapshot: CloseSnapshot) -> bool:
+    if snapshot.valid(component._tab._ordered_tabs()):
+        return True
+    component._tab._log(component._g._("Sessions changed while confirming. Nothing was closed; try again."),
+                        component._g.Level.WARNING)
+    return False
+
+
+def _close_approved(component: NotebookPages, target) -> None:
+    restore = component._tab._focus_in_sessions()  # before: the closed session may hold the keyboard
+    component._tab._detach_tab(target)
+    component._tab._tabs.remove(target)
+    if target in component._tab._open_order:
+        component._tab._open_order.remove(target)
+    component._tab._tab_status.pop(target, None)
+    component._tab._tab_labels.pop(target, None)
+    component._tab._refresh_labels()
+    component._tab._tile_wrappers.pop(target, None)
+    component._tab._broadcast_included.pop(target, None)
+    target.set_input_observer(None)
+    if component._tab._last_current_tab is target:
+        component._tab._last_current_tab = component._tab._tabs[0] if component._tab._tabs else None
+    if not getattr(target, "_destroyed", False):
+        target.destroy()
+    if component._tab._tile_mode:
+        component._tab._rebuild_tile_grid()  # re-parents every tile: GTK drops the keyboard focus
+    component._tab._update_placeholder()
+    component._tab._update_broadcast_ui()
+    component._tab._emit_sessions_changed()
+    current = component._tab._current_tab()
+    if restore and current is not None:
+        component._g.GLib.idle_add(component._tab._focus_after_layout, current)

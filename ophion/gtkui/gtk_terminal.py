@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Protocol, Tuple
 
+from . import session_close as _session_close
+
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -724,7 +726,7 @@ class TerminalTab(SessionPage):
         if self._secondary_terminal is None:
             self._duplicate_pane_once()
         else:
-            self._close_duplicate_pane()
+            _session_close.close_split(self)
 
     @property
     def stats_visible(self) -> bool:
@@ -855,7 +857,8 @@ class TerminalTab(SessionPage):
             self._pane_label,
             on_focus=lambda t=term: self.focus_pane(t),
             on_zoom=lambda t=term: self.toggle_pane_zoom(t),
-            on_close=self._close_duplicate_pane if closable else None,
+            on_close=(lambda t=term: _session_close.close_split(self)
+                      if t is self._secondary_terminal else None) if closable else None,
         )
         frame.set_body(container)
         footer = PaneFooter()

@@ -236,7 +236,8 @@ class TileModeTests(StatusBarCase):
                 tab._session_active = False
             with mock.patch("ophion.gtkui.local_terminal.confirm", return_value=True):
                 for tab in list(tabs.tabs()):
-                    tabs.close_tab(tab)
+                    with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                        tabs.close_tab(tab)
             window.remove(tabs)
             holder.add(tabs)
             window.destroy()
