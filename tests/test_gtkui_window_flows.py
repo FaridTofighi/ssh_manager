@@ -43,6 +43,36 @@ class WindowFlowTests(unittest.TestCase):
         self.assertEqual(win.tree.detail_content().title, "Nothing selected")
         self.assertTrue(any(i.label == "New _Host…" for s in win.tree.context_menu_spec() for i in s.items))
 
+    def test_inventory_menus_remain_accessible_without_header_overflow(self) -> None:
+        win = self.win
+        selections = (
+            lambda: win.tree.select_host("prod", "web.conf", "web-01"),
+            lambda: win.tree.select_child_group("prod", "web.conf"),
+            lambda: win.tree.select_parent_group("prod"),
+        )
+        for select in selections:
+            select()
+            before = win.tree.context_menu_spec()
+            win.layout.set_sidebar_visible(False, persist=False)
+            self.assertTrue(win._header.sidebar_toggle_button.get_visible())
+            win.activate_action("toggle-sidebar", None)
+            self.assertTrue(win.layout.sidebar_visible)
+            self.assertEqual(win.tree.context_menu_spec(), before)
+            with mock.patch("ophion.gtkui.controllers.tree.build_context_menu") as build, \
+                    mock.patch("ophion.gtkui.controllers.tree.popup_menu"):
+                self.assertTrue(win.tree_view.emit("popup-menu"))
+            self.assertEqual(build.call_args.args[0], before)
+
+        win.tree.select_host("prod", "web.conf", "web-01")
+        host = win.tree.selected_host()
+        with mock.patch.object(win.sessions, "open_hosts") as open_hosts:
+            win.activate_action("host-connect", None)
+        open_hosts.assert_called_once_with([host])
+        win.activate_action("toggle-details", None)
+        self.assertTrue(win.host_page.view.panel.is_open)
+        win.activate_action("host-activity", None)
+        self.assertEqual(win.host_page.view.panel.stack.get_visible_child_name(), "activity")
+
     def test_search_filter_and_empty_state(self) -> None:
         win = self.win
         win._sidebar.search_entry.set_text("primary")

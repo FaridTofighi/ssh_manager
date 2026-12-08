@@ -96,7 +96,7 @@ class HostPageController(ControllerBase):
         view = HostPageView(self.terminal_page)
         view.page_bar.on_crumb = self.on_crumb
         view.page_bar.on_primary = self.on_primary
-        view.page_bar.on_more = self.on_more
+        view.page_bar.on_more = self.on_more  # legacy accessor; no Workspace overflow button
         view.page_bar.on_info = self.toggle_details
         view.header.on_toggle_favorite = lambda: self.win.favorites.toggle_selected()
         view.info_bar.on_copy = self.copy_command
@@ -530,6 +530,7 @@ class HostPageController(ControllerBase):
             self.win.hosts.prompt_new_host()
 
     def on_more(self, widget: Gtk.Widget) -> None:
+        """Compatibility entry point; the Workspace header no longer exposes this menu."""
         spec = self.win.tree.context_menu_spec()
         kind, host, _data, _hosts = self.selection()
         from ..menu_spec import MenuItemSpec, MenuSection

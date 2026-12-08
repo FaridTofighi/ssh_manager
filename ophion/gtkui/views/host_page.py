@@ -2,7 +2,7 @@
 
 Comfortable density::
 
-    page bar     Hosts › api-prod-01                          [ⓘ] [···] [Connect]
+    page bar     Hosts › api-prod-01                          [ⓘ] [Connect]
     host header  [▣] api-prod-01 PRODUCTION          LAST CONNECTED   LATENCY
                      deploy@10.60.110.98             2 hours ago      ● 24 ms
     sessions     ● api-prod-01 ×  ● api-prod-01 (2) ×  [+]           [▾ │ toolbar]
@@ -12,7 +12,7 @@ Comfortable density::
 Compact density — the page bar and host header merge into one host bar; the
 info bar is a single line::
 
-    host bar     [▣] api-prod-01 PROD deploy@10.60.110.98   Last connected 2 h ago  ● 24 ms  [ⓘ] [···] [Reconnect]
+    host bar     [▣] api-prod-01 PROD deploy@10.60.110.98   Last connected 2 h ago  ● 24 ms  [ⓘ] [Reconnect]
     sessions     ● api-prod-01 ×  ● api-prod-01 (2) ×  [+]           [▾ │ toolbar]
     content      terminal, edge to edge
     status       ● Connected · 118×23 · CPU 3 % …            deploy@10.60.110.98:22 · Credential: x  [⧉]
@@ -127,18 +127,16 @@ class PageBar(Gtk.Box):
         self.primary.connect("clicked", lambda *_: self.on_primary())
         self.pack_end(self.primary, False, False, 0)
 
-        self.more = IconButton(Icons.MORE, _("More actions"), css_classes=("outlined", "page-more"))
-        self.more.get_style_context().remove_class("flat")
-        self.more.get_style_context().remove_class("toolbar-icon")
-        self.more.set_relief(Gtk.ReliefStyle.NORMAL)
-        self.more.connect("clicked", lambda button: self.on_more(button))
-        self.pack_end(self.more, False, False, 0)
-
         self.on_info: Callable[[], None] = lambda: None
         self.info = IconButton(Icons.INFO, _("Host details (Ctrl+I)"), css_classes=("page-more",))
         set_accel_tooltip(self.info, _("Host details"), "toggle-details")
         self.info.connect("clicked", lambda *_: self.on_info())
         self.pack_end(self.info, False, False, 0)
+
+    @property
+    def more(self) -> Gtk.Widget:
+        """Legacy accessor only; no overflow widget participates in the header."""
+        return _legacy_more(self)
 
     def apply_density(self) -> None:
         self.set_size_request(-1, Size.PAGE_BAR)
@@ -181,6 +179,18 @@ class PageBar(Gtk.Box):
         else:
             ctx.remove_class("outlined")
             ctx.add_class("primary")
+
+
+def _legacy_more(bar: PageBar) -> Gtk.Widget:
+    button = getattr(bar, "_legacy_more_button", None)
+    if button is None:
+        button = IconButton(Icons.MORE, _("More actions"), css_classes=("outlined", "page-more"))
+        button.set_no_show_all(True)
+        button.set_can_focus(False)
+        button.connect("clicked", lambda source: bar.on_more(source))
+        bar.connect("destroy", lambda *_: button.destroy())
+        bar._legacy_more_button = button
+    return button
 
 
 class HostHeader(Gtk.Box):
@@ -782,12 +792,10 @@ class HostPageView(Gtk.Box):
         if compact:
             _move(bar.crumbs, bar)  # stays in the (hidden) page bar; groups use header.prefix
             _move(bar.info, header.actions)
-            _move(bar.more, header.actions)
             _move(bar.primary, header.actions)
         else:
             _move(bar.crumbs, bar, expand=True)
             _move(bar.primary, bar, end=True)
-            _move(bar.more, bar, end=True)
             _move(bar.info, bar, end=True)
         for band in (bar, header, self.panel, self.info_bar):
             band.apply_density()

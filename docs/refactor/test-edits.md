@@ -330,3 +330,15 @@ secondary VTE pane with spawning stubbed before delivering its child-exited even
 The old fixture passed the primary terminal into a secondary-only handler. All
 original log, deferred cleanup and exactly-once assertions remain unchanged; the
 new production identity guard correctly rejects unrelated/stale pane events.
+
+
+## 2026-12-08 — Workspace overflow removal
+
+The owner explicitly removes the visible Workspace overflow. The existing
+accessibility test replaces its visible More-actions name expectation with absence
+from both header widget trees, plus a detached/hidden/non-focusable check for the
+API-preserved lazy accessor. All other accessibility assertions remain unchanged.
+One additive window-flow regression verifies identical Host/child-Folder/parent-
+Folder menu specifications after Sidebar collapse/restore, native popup-menu signal
+routing, and retained Connect, Details and Activity action dispatch. No screenshots,
+visual assertions, comparator changes or reference updates are introduced.

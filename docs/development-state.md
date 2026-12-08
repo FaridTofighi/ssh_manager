@@ -946,3 +946,41 @@ Commit/push authorization remains explicit for this mission only. Exact final
 commit, remote verification and observed CI status are in the durable delivery
 report in the evidence directory above. Local mandatory nonvisual PASS does not
 imply remote CI success, visual acceptance or completion of broader engineering debt.
+
+
+## 2026-12-08 — Workspace header overflow refinement
+
+Owner authorizes removal of the redundant Workspace header overflow, focused
+nonvisual validation and normal feature-branch commit/push. Start: clean
+`feature/environments` at `2e07ef58e19a4f0ab0c7f2b2bc2d63453706c50d`, matching origin.
+The shared PageBar no longer constructs, packs or reparents an overflow button.
+Host, Folder, overview and multi-selection headers used the same inventory menu;
+no session-strip, terminal, application or other contextual menu is changed.
+
+Action equivalence: the old overflow calls the exact tree context-menu builder,
+retaining its permission/read-only/backend restrictions and callbacks. Its three
+extra shortcuts already exist: Details through Info/Ctrl+I/F9; Activity through
+the details panel's Activity tab and registered action; New Session through
+Connect/Ctrl+T or Duplicate Session/Ctrl+Shift+D. Connect/Connect All, information,
+Favorites, breadcrumbs, counts and status remain. The visible Sidebar toggle or
+Ctrl+B restores the inventory; its focused rows retain Shift+F10/Menu and
+right-click access. No replacement menu or permanent action was introduced.
+
+The API contract includes `PageBar.more`, `PageBar.on_more` and controller
+`on_more`. They remain compatible: the old widget is created only if that accessor
+is explicitly used, detached, hidden and non-focusable, with owner-destroy cleanup.
+It never participates in the application's header layout or normal focus chain.
+No API/baseline allowance or threshold changed.
+
+Validation: **104 focused tests passed**, no failures/skips, including action/menu,
+read-only targets, Folder/Store pathways, Favorites, Environment grouping, keyboard
+popup routing, accessibility names, architecture boundaries, patch targets and
+alias shims. Compilation, API (zero changes), architecture metrics (zero regressions),
+Ruff0.14.2, mypy1.18.2 (eight modules), and whitespace checks pass. Initial removal
+of the compatibility attributes correctly failed the API check; the detached lazy
+accessor resolves that failure without weakening the contract. No full gate,
+visual comparisons, screenshots or reference promotion were performed.
+**Visual validation: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.** The intentional
+header delta is pending the next consolidated reference review; CI remains unchanged.
+Exact commit, push, remote identity and observed CI status are recorded externally:
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/workspace-overflow/`.
