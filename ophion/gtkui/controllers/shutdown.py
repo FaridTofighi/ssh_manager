@@ -118,8 +118,17 @@ def request_close(win: SSHManagerWindow, ask: Callable[..., bool]) -> bool:
                         return True
             if not valid():
                 return True
+            macros = getattr(win, "macros", None)
+            if macros is not None and not macros.prepare_shutdown():
+                return True
+            if not valid():
+                return True
             ports.save_ui_state()
             if not valid():
+                return True
+            if macros is not None and (macros.recording is not None or macros.pending_recording is not None
+                                       or macros.last_save_error):
+                ports.notify_warning(_("Macro work changed while quitting. Review it and quit again."))
                 return True
             win.closing = True
             return False

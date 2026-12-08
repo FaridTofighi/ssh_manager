@@ -724,3 +724,32 @@ existing tab teardown, including its new listener cleanup.
 Owner exemption: only focused pure/source/static checks run for this mission;
 interactive behavior, allocation, visuals and accessibility acceptance await owner
 inspection. Existing visual governance and CI remain mandatory and unchanged.
+
+
+### Macro Management Sidebar tool (2026-12-08)
+
+`sidebar_views.SidebarViewId` describes rail destinations; `InventoryView` remains
+strictly the four inventory projections. `SidebarNavigation` retains inventory and
+tool pages in one native stack, sharing rail/Keys/collapse chrome. Switching Macros
+does not rebuild the inventory, reconnect a session or persist another view setting.
+Background inventory updates cannot replace the visible tool. Search shortcut focus
+follows the visible page; full-hide and rail-only collapse retain their prior behavior.
+
+`views/macro_management.py` owns native list/search/selection/scroll and action
+intentions. GTK-free `macro_list.py` restricts list data to stable ID/name/shortcut/
+step count. `controllers/macro_management.py` binds existing MacroController methods,
+settings and effective shortcut information to that view. Catalog notifications
+refresh metadata; session and recorder ticks update availability/status only. Matching
+metadata does not rebuild the list. No command bodies enter row projections.
+
+MacroController remains the owner of store, recorder, players and shortcut extras.
+Focused `macro_lifecycle`, `macro_recording` and `macro_editing` helpers separate
+observer cleanup, original recording connection identity, pending draft/editor
+orchestration and truthful mutation outcomes. Existing shutdown preflight invokes
+recording completion and rechecks session/recording changes before teardown. The
+Quick Launcher and direct shortcuts retain their shared invocation/target engine.
+No new store, recorder, executor, security policy, persistence format or dependency.
+
+The owner explicitly defers GUI/visual testing for this mission; only pure/source/
+static checks run. Runtime interaction, allocation and accessibility await owner
+review; visual CI/reference infrastructure is unchanged.

@@ -1,5 +1,49 @@
 # Ophion development checkpoint
 
+## Latest checkpoint — Macro Management Activity Rail, 2026-12-08
+
+This checkpoint supersedes historical scope statements below for this mission only.
+Starting branch `feature/environments`, clean HEAD
+`55a41c4aca668da849cc51d5a2131b154713311b`. Owner authorizes Macro Management/Recorder
+integration, related lifecycle fixes, nonvisual checks, documentation and local
+commits. No remote push is authorized.
+
+The retained Sidebar distinguishes Inventory views from the Macros tool. Existing
+Inventory tree/state, bottom Settings and shared Keys/collapse actions are preserved.
+Macros provides name-only search, metadata-only native rows, New, Record/Stop/Review,
+Run, Edit/configure shortcut, Duplicate, confirmed Delete and the existing multi-session
+confirmation preference. Selection never executes. Operations delegate to the existing
+editor/store/controller, Quick Launcher and shortcut registry. Execution retains
+authoritative target capture, Broadcast/isolation policy and revalidation.
+
+Recording retains its original terminal/connection resources and rejects replacement
+or reconnect input. Active/pending state remains visible in the rail. Failed saves
+retain the same draft ID and show errors; retry avoids duplicate records. Keep
+Recording includes subsequent steps. Protected shutdown requires recording review,
+preserves Cancel and rechecks state after dialogs. Catalog failures retain the existing
+window-local model semantics, not a new cross-window transaction or crash recovery.
+Secret detection remains heuristic; Sidebar metadata contains no command bodies.
+
+Integrated nonvisual validation: **158 passed in16.97s, zero failures/skips**, including
+64 new projection/coordinator/recording-lifecycle cases and existing macro, Inventory,
+API, architecture, patch-target, alias and stylesheet-source contracts. DISPLAY and
+WAYLAND_DISPLAY unset; no GUI initialization/widgets or remote infrastructure used.
+Mandatory Ruff0.14.2 and mypy1.18.2 eight-module scope PASS; API zero missing/changed;
+architecture zero regressions. Python3.10 syntax, compilation and Git whitespace
+verified before commit. Existing tests, skips, allowances, CI and references unchanged.
+Intermediate API/class growth findings were resolved through bounded helpers.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No UI tests, mapped validation, screenshots, geometry campaign, snapshot/full gate
+or reference generation. Actual interaction, accessibility, allocation and performance
+await owner inspection. Approved reference source
+`a57985e9963def1fbcc515562467ad2307c2aa4c` remains unchanged. Rail/list/recording-status
+scenes await consolidated reference maintenance. No full push/merge readiness or
+remote CI success is claimed.
+
+Final commit identity, scoped files, checks and Git status:
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/macro-management/macro-management-integration-report.md`.
+
 Updated: 2026-12-07. Branch `feature/environments`; AAE Mission02 activated the approved source `a57985e9963def1fbcc515562467ad2307c2aa4c` in commit `d9b118707224eef1e78ef7a036dbfbcce3d6e6e6`. The final documentation checkpoint follows that validated technical state; exact final HEAD/tree/status are in the Mission02 report below.
 
 **Current outcome: MISSION COMPLETE — LOCAL VALIDATION PASS, REMOTE COMPATIBILITY UNVERIFIED. Environment Step9 is accepted within its approved local Sidebar/design scope: full mandatory gate passes against the committed owner-approved artifact. PUSH READINESS BLOCKED by unverified Ubuntu24.04 renderer compatibility; actual remote CI and MERGE READY remain unverified. No push, remote write or Steps10–11 implementation.**

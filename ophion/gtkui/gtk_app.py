@@ -53,6 +53,7 @@ from ophion.gtkui.controllers.session_controller import (  # noqa: E402,F401
     audit_log_value,
 )
 from ophion.gtkui.controllers.macro_controller import MacroController  # noqa: E402
+from ophion.gtkui.controllers import macro_management  # noqa: E402
 from ophion.gtkui.controllers.shortcut_registry import ShortcutRegistry  # noqa: E402
 from ophion.gtkui.controllers.shutdown import request_close  # noqa: E402
 from ophion.gtkui.controllers.shortcuts import (  # noqa: E402
@@ -547,6 +548,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
 
     def _on_sessions_changed(self) -> None:
         self._update_health()
+        macro_management.context_changed(self.macros)
         if hasattr(self, "_host_page"):
             self.host_page.refresh()
 
@@ -702,6 +704,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         self._actions = register_actions(self, callbacks)
         self.shortcut_registry.add_listener(self._on_shortcuts_changed)
         self.macros.bind()
+        macro_management.bind(self.macros, self.layout.sidebar)
         self.macros.start()  # unlocks macros.enc in the background; macro shortcuts follow
 
     def _on_shortcuts_changed(self) -> None:
@@ -713,6 +716,8 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         self.app_dialogs.refresh_shortcuts_window()
         self._settings.shortcuts = self.shortcut_registry.to_dict()
         self._settings.save()
+
+        macro_management.catalog_changed(self.macros)
 
     def _release_shortcut_registry(self) -> None:
         from ophion.gtkui.controllers import shortcuts

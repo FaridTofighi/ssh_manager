@@ -476,3 +476,29 @@ headers, navigation/location/filter spacing, Local/Remote identity and transfer
 buttons, security state, progress panel and properties/conflict dialogs. Consolidate
 reference maintenance after owner inspection; do not change artifacts, thresholds,
 masks, comparator mathematics or CI policy to accept this implementation.
+
+
+## Macros Activity Rail tool
+
+The rail order is Folders, Environments, Favorites, Tags, Macros; Settings remains
+at the bottom. Macros is a productivity tool, not a fifth Inventory projection.
+Use the existing Macro/Record semantic icon, selected toggle state, native focus,
+accessible names and tooltip. An active recording uses a visible recording mark;
+a stopped unsaved recording uses a distinct attention mark and truthful text.
+Do not rely on color or show captured content in indicators.
+
+Retain the existing Sidebar width and content floor. The tool shares the shell and
+Keys/collapse footer, with Macros/count/New, Record or Stop/Review, name search,
+scrollable native metadata list, explicit actions, scope and confirmation preference.
+Keep names primary, metadata secondary, full names accessible, and long content
+bounded. Empty and unavailable states must preserve meaningful actions. Single
+selection never executes. Reuse the complete editor rather than a second form.
+
+Use existing Relay palette/density tokens and scoped `macro-management` rules in
+the single stylesheet provider. Do not restyle unrelated Inventory or File Transfer
+surfaces. No default width increase or persisted UI-state migration is introduced.
+
+Visual and interactive UI testing: **DEFERRED TO OWNER — EXPLICITLY AUTHORIZED**.
+Intentional reference changes cover the fifth rail item, active/pending recording
+indicators and Macro content page. Existing approved artifacts, comparator, masks,
+thresholds and CI policy remain unchanged; maintenance follows owner acceptance.

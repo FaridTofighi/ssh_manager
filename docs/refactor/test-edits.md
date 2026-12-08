@@ -1,5 +1,19 @@
 # Test edits (R4)
 
+## 2026-12-08 — Macro Management Activity Rail
+
+No existing test, assertion, skip, fixture, gate, API baseline, architecture allowance
+or visual artifact changes. Three additive modules supply64 pure cases:
+`test_macro_list.py` (13), `test_macro_management_coordinator.py` (15) and
+`test_macro_recording_lifecycle.py` (36). They cover metadata-only projections,
+explicit operation routing, retained view/catalog state, lifecycle cleanup,
+original connection identity, failed-save/retry/discard behavior, encrypted temporary
+store roundtrips and protected shutdown using fake ports rather than application
+widgets. The integrated selection also runs existing macro, Inventory and source
+contracts:158 passed, zero failures/skips. No GUI-driven tests execute under the
+owner exemption. Existing UI/reference assertions remain for normal CI; rail/list/
+recording-status differences await consolidated owner-approved reference maintenance.
+
 Allowed edits of existing tests: (a) deleting tests of code deleted in step 0.1 (the legacy Textual UI),
 (b) mechanical import-path / patch-target updates when a symbol moved and no shim can keep the old path,
 (c) new tests. Every (a) and (b) edit is listed here with its justification and commit.
