@@ -852,3 +852,28 @@ All other final gate technical inputs remain byte-identical. Mandatory lint-only
 and staged whitespace checks pass after this formatting-only correction; the full
 suite is not repeated for an equivalent test file. This is separate from the
 documentation-only closeout and does not change rendering inputs.
+
+## 2026-12-08 — Workspace header Add Host refinement
+
+Owner-authorized minor refinement from clean `feature/environments` at
+`a5924b12353f27861b420a99dbb320a94dd1f30d`, matching the remote feature tip.
+Remove only the overview's primary Add Host label/tooltip. The shared header
+continues to serve Connect/Reconnect and other contextual actions; its existing
+empty-label visibility rule removes the redundant button without a layout rewrite.
+Sidebar and empty-state Add Host, `win.new-host` / Ctrl+N (also available with the
+Sidebar collapsed), menus and the authoritative HostActions flow remain intact.
+
+For this task only, the owner assumes visual/UX acceptance and authorizes focused
+nonvisual validation plus commit/push. No mapped/manual UI checks, captures, full
+local gate or visual approval cycle are required. Existing CI and all automated
+gates remain unchanged. The intentional header difference is pending the next
+consolidated visual-reference review; no reference is replaced or approved here.
+Technical results, exact commit/push and observed CI status are recorded externally
+under `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/workspace-add-host/`.
+All earlier acceptance decisions and unresolved debt remain in force.
+The two-line removal reduces HostPageController to 499 lines, below its 500-line
+baseline. The required architecture check rejects the now-obsolete 501-line growth
+exception, so that single allowance is removed; no limit or assertion is weakened.
+Focused nonvisual validation: 28 tests passed; Python compilation, overview content
+checks, mandatory Ruff/mypy, API, architecture, patch targets, alias shims and
+whitespace checks pass. No visual or complete local gate was run for this exception.

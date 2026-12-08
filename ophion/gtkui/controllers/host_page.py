@@ -381,8 +381,6 @@ class HostPageController(ControllerBase):
             title=_("All hosts"),
             address=ngettext("{n} host", "{n} hosts", count).format(n=count),
             icon=Icons.SERVER,
-            primary_label=_("Add host"),
-            primary_tooltip=accel_tooltip(_("Add a new host"), "new-host"),
             now=now,
         )
 
