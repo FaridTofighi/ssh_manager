@@ -1,7 +1,7 @@
-"""Settings-only composition: searchable navigation, fixed header and footer.
+"""Configurable native configuration shell with Settings defaults.
 
-The Host dialog continues to use SettingsPageLayout unchanged. Pages retain
-their native widgets while navigation changes, so unsaved edits are not rebuilt.
+Pages retain their native widgets while navigation changes, so unsaved edits
+are not rebuilt. HostLayout supplies host-specific navigation metadata.
 """
 
 from __future__ import annotations
@@ -50,6 +50,19 @@ def _label(text: str, style: str = "") -> Gtk.Label:
 class PreferencesLayout(SettingsPageLayout):
     """Native Settings shell; no persistence or page business rules."""
 
+    page_metadata = PAGES
+    page_groups = GROUPS
+    navigation_title = _("Settings")
+    navigation_subtitle = _("Make Ophion your own")
+    navigation_status = _("Preferences for this device")
+    navigation_icon = "preferences-system-symbolic"
+    search_hint = _("Search settings…")
+    search_name = _("Search settings")
+    empty_message = _("No settings found. Try another search.")
+    close_label = _("Close settings")
+    clean_status = _("Changes apply when saved")
+    reset_visible = True
+
     def __init__(self) -> None:
         super().__init__()
         # Reuse the original navigation/stack identities and public API.
@@ -63,28 +76,29 @@ class PreferencesLayout(SettingsPageLayout):
         self.navigation.get_style_context().add_class("preferences-navigation")
         self.navigation.set_size_request(geometry(active()).navigation, -1)
         title = Gtk.Box(spacing=10)
-        title.pack_start(Gtk.Image.new_from_icon_name("preferences-system-symbolic", Gtk.IconSize.LARGE_TOOLBAR),
+        title.pack_start(Gtk.Image.new_from_icon_name(self.navigation_icon, Gtk.IconSize.LARGE_TOOLBAR),
                          False, False, 0)
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        words.pack_start(_label(_("Settings"), "settings-page-title"), False, False, 0)
-        words.pack_start(_label(_("Make Ophion your own"), "settings-status"), False, False, 0)
+        self.title_label = _label(self.navigation_title, "settings-page-title")
+        words.pack_start(self.title_label, False, False, 0)
+        words.pack_start(_label(self.navigation_subtitle, "settings-status"), False, False, 0)
         title.pack_start(words, True, True, 0)
         self.navigation.pack_start(title, False, False, 0)
         self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text(_("Search settings…"))
-        set_accessible_name(self.search, _("Search settings"))
+        self.search.set_placeholder_text(self.search_hint)
+        set_accessible_name(self.search, self.search_name)
         self.search.set_width_chars(14)
         self.search.connect("search-changed", self._search_changed)
         self.search.connect("activate", self._activate_search)
         self.search.connect("key-press-event", self._search_key)
         self.navigation.pack_start(self.search, False, False, 0)
-        self.empty = _label(_("No settings found. Try another search."), "settings-status")
+        self.empty = _label(self.empty_message, "settings-status")
         self.empty.set_width_chars(1)
         self.empty.set_max_width_chars(20)
         self.empty.set_no_show_all(True)
         self.navigation.pack_start(self.empty, False, False, 0)
         self.navigation.pack_start(nav_scroller, True, True, 0)
-        self.navigation.pack_end(_label(_("Preferences for this device"), "settings-status"), False, False, 0)
+        self.navigation.pack_end(_label(self.navigation_status, "settings-status"), False, False, 0)
         self.pack_start(self.navigation, False, False, 0)
         self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.main.get_style_context().add_class("settings-main")
@@ -99,8 +113,8 @@ class PreferencesLayout(SettingsPageLayout):
         self.header.pack_start(titles, True, True, 0)
         close = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.BUTTON)
         close.set_valign(Gtk.Align.START)
-        close.set_tooltip_text(_("Close settings"))
-        set_accessible_name(close, _("Close settings"))
+        close.set_tooltip_text(self.close_label)
+        set_accessible_name(close, self.close_label)
         close.connect("clicked", self._close)
         self.header.pack_end(close, False, False, 0)
         self.main.pack_start(self.header, False, False, 0)
@@ -119,8 +133,11 @@ class PreferencesLayout(SettingsPageLayout):
         self.reset_button.connect("clicked", self._reset)
         self.reset_button.set_sensitive(False)
         self.reset_button.set_tooltip_text(_("This page has no reset operation."))
+        self.reset_button.set_no_show_all(not self.reset_visible)
+        self.reset_button.set_visible(self.reset_visible)
+        self.reset_button.set_can_focus(self.reset_visible)
         self.footer.pack_start(self.reset_button, False, False, 0)
-        self.status = _label(_("Changes apply when saved"), "settings-status")
+        self.status = _label(self.clean_status, "settings-status")
         self.footer.pack_start(self.status, True, True, 0)
         self.main.pack_end(self.footer, False, False, 0)
         self.pack_start(self.main, True, True, 0)
@@ -146,7 +163,11 @@ class PreferencesLayout(SettingsPageLayout):
         row = self._rows[page.page_id]
         row.remove(row.get_child())
         content = Gtk.Box(spacing=10)
-        icon = PAGES.get(page.page_id, (2, "preferences-system-symbolic", ""))[1]
+        group, icon, _keywords = self.page_metadata.get(
+            page.page_id, (len(self.page_groups) - 1, "preferences-system-symbolic", ""))
+        order = list(self.page_metadata)
+        row.settings_order = order.index(page.page_id) if page.page_id in order else len(order)
+        row.settings_group = self.page_groups[group]
         content.pack_start(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON), False, False, 0)
         label = _label(page.title)
         label.set_max_width_chars(20)
@@ -155,6 +176,7 @@ class PreferencesLayout(SettingsPageLayout):
         set_accessible_name(row, page.title)
         row.set_tooltip_text(page.title)
         self._sidebar.invalidate_sort()
+        self._sidebar.invalidate_headers()
         return page
 
     def show_page(self, page_id: str) -> None:
@@ -168,16 +190,17 @@ class PreferencesLayout(SettingsPageLayout):
         if row is not None and hasattr(self, "heading"):
             page = self._pages[row.page_id]
             self.heading.set_text(page.title)
-            self.category.set_text(GROUPS[PAGES.get(row.page_id, (2, "", ""))[0]].upper())
+            group = self.page_metadata.get(row.page_id, (len(self.page_groups) - 1, "", ""))[0]
+            self.category.set_text(self.page_groups[group].upper())
             self.description.set_text(self._descriptions.get(row.page_id, ""))
             self._update_reset()
 
     def _matches(self, row: Gtk.ListBoxRow) -> bool:
-        group, _icon, keywords = PAGES.get(row.page_id, (2, "", ""))
+        group, _icon, keywords = self.page_metadata.get(row.page_id, (len(self.page_groups) - 1, "", ""))
         query = self.search.get_text().strip().casefold()
         page = self._pages.get(row.page_id)
         title = page.title if page is not None else row.page_id
-        return query in " ".join((title, GROUPS[group], keywords)).casefold()
+        return query in " ".join((title, self.page_groups[group], keywords)).casefold()
 
     def _search_changed(self, _entry: Gtk.SearchEntry) -> None:
         self._sidebar.invalidate_filter()
@@ -200,18 +223,16 @@ class PreferencesLayout(SettingsPageLayout):
 
     @staticmethod
     def _sort(left: Gtk.ListBoxRow, right: Gtk.ListBoxRow) -> int:
-        order = list(PAGES)
-        return (order.index(left.page_id) if left.page_id in order else len(order)) - (
-            order.index(right.page_id) if right.page_id in order else len(order))
+        return getattr(left, "settings_order", 0) - getattr(right, "settings_order", 0)
 
     @staticmethod
     def _group_header(row: Gtk.ListBoxRow, before: Optional[Gtk.ListBoxRow]) -> None:
-        group = PAGES.get(row.page_id, (2, "", ""))[0]
-        previous = PAGES.get(before.page_id, (2, "", ""))[0] if before else -1
-        if group == previous:
+        group = getattr(row, "settings_group", None)
+        previous = getattr(before, "settings_group", None)
+        if group is None or group == previous:
             row.set_header(None)
         else:
-            label = _label(GROUPS[group].upper(), "settings-eyebrow")
+            label = _label(group.upper(), "settings-eyebrow")
             label.set_margin_top(14)
             label.set_margin_bottom(8)
             label.set_margin_start(10)
@@ -233,7 +254,7 @@ class PreferencesLayout(SettingsPageLayout):
         self.footer.pack_end(area, False, False, 0)
 
     def set_dirty(self, dirty: bool) -> None:
-        self.status.set_text(_("Unsaved changes") if dirty else _("Changes apply when saved"))
+        self.status.set_text(_("Unsaved changes") if dirty else self.clean_status)
 
     def set_error(self, message: str) -> None:
         self.error.set_text(message)

@@ -114,7 +114,7 @@ class HostDialogTests(unittest.TestCase):
         dialog = self.dialog(rdp_host())
         dialog.rdp_pages.extra_args.set_text("/p:hunter2")
         self.assertFalse(dialog.validate())
-        self.assertEqual(dialog.layout.current_page, "rdp")
+        self.assertEqual(dialog.layout.current_page, "rdp_connection")
         self.assertNotIn("hunter2", dialog._rdp_error.get_text())
         dialog.rdp_pages.extra_args.set_text("")
         dialog.rdp_pages.size_mode.set_active_id("fixed")

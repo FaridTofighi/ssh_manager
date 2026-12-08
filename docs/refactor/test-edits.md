@@ -342,3 +342,16 @@ One additive window-flow regression verifies identical Host/child-Folder/parent-
 Folder menu specifications after Sidebar collapse/restore, native popup-menu signal
 routing, and retained Connect, Details and Activity action dispatch. No screenshots,
 visual assertions, comparator changes or reference updates are introduced.
+
+
+## 2026-12-08 — Host configuration redesign
+
+`tests/test_rdp_dialog.py::HostDialogTests` (the existing validation navigation
+case) changes only the expected page for a forbidden RDP extra argument from
+`rdp` to `rdp_connection`, where that field is actually located. This implements
+the owner's explicit invalid-field navigation requirement. Validation rejection,
+secret redaction and all remaining assertions are retained. The GUI case is not
+executed under this mission's explicit exemption; it remains part of normal CI.
+New non-GUI tests cover detached metadata/identity, backend writes and failures,
+notes format validation, form orchestration and truthful credential partial outcomes.
+No comparator, baseline, allowlist, threshold or CI test selection is changed.

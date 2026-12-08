@@ -21,6 +21,8 @@ from ...tunnels.model import Forward, kind_label, raw_forward_options  # noqa: E
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .protocol_forms import populate_raw_forwards  # noqa: E402
 
 COL_NAME, COL_TYPE, COL_LISTEN, COL_DEST, COL_AUTO, COL_INDEX = range(6)
 
@@ -54,8 +56,13 @@ class ForwardsPage(Gtk.Box):
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_shadow_type(Gtk.ShadowType.IN)
         scroller.set_min_content_height(140)
+        scroller.set_vexpand(True)
         scroller.add(self.view)
-        self.pack_start(scroller, True, True, 0)
+        managed = SettingsSection(_("Managed forwards"))
+        managed.add_widget(scroller)
+        managed.grid.set_vexpand(True)
+        managed.set_child_packing(managed.grid, True, True, 0, Gtk.PackType.START)
+        self.pack_start(managed, True, True, 0)
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
         self.add_button = Gtk.Button.new_with_mnemonic(_("_Add Forward…"))
         self.edit_button = Gtk.Button.new_with_mnemonic(_("_Edit…"))
@@ -64,14 +71,16 @@ class ForwardsPage(Gtk.Box):
                                  (self.remove_button, self.remove)):
             widget.connect("clicked", lambda _b, cb=callback: cb())
             buttons.pack_start(widget, False, False, 0)
-        self.pack_start(buttons, False, False, 0)
+        managed.add_widget(buttons)
 
         self.raw_title = Gtk.Label(label=_("From SSH options (not managed)"))
         self.raw_title.set_xalign(0.0)
         self.raw_title.get_style_context().add_class("section-title")
-        self.pack_start(self.raw_title, False, False, 0)
+        self._raw_section = SettingsSection()
+        self._raw_section.add_widget(self.raw_title)
+        self.pack_start(self._raw_section, False, False, 0)
         self.raw_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        self.pack_start(self.raw_box, False, False, 0)
+        self._raw_section.add_widget(self.raw_box)
         self.refresh()
 
     # --------------------------------------------------------------- rows
@@ -92,24 +101,9 @@ class ForwardsPage(Gtk.Box):
         raw = raw_forward_options(self.ssh_options())
         self.raw_title.set_visible(bool(raw))
         self.raw_title.set_no_show_all(not raw)
-        self.raw_buttons = []
-        for key, value, parsed in raw:
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-            label = Gtk.Label(label=f"{key} {value}")
-            label.set_xalign(0.0)
-            label.get_style_context().add_class("mono")
-            row.pack_start(label, True, True, 0)
-            if parsed is None:
-                note = Gtk.Label(label=_("not understood; left as it is"))
-                note.get_style_context().add_class("dim-label")
-                row.pack_start(note, False, False, 0)
-            else:
-                button = Gtk.Button.new_with_label(_("Import as Managed Forward"))
-                button.connect("clicked", lambda _b, f=parsed: self.import_option(f))
-                row.pack_start(button, False, False, 0)
-                self.raw_buttons.append(button)
-            self.raw_box.pack_start(row, False, False, 0)
-        self.raw_box.show_all()
+        self._raw_section.set_visible(bool(raw))
+        self._raw_section.set_no_show_all(not raw)
+        self.raw_buttons = populate_raw_forwards(self.raw_box, raw, self.import_option)
 
     def _selected_index(self) -> int:
         model, tree_iter = self.view.get_selection().get_selected()

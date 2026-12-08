@@ -37,6 +37,44 @@ if TYPE_CHECKING:  # pragma: no cover
 LOGGER = logging.getLogger(__name__)
 
 
+def _configure_copy(dialog: HostDialog, for_copy: bool) -> HostDialog:
+    dialog._draft_for_copy = for_copy
+    if for_copy:
+        dialog.primary_button.set_label(_("_Add host"))
+    return dialog
+
+
+def _finish_host_save(actions: HostActions, host: HostEntry, cred_id: Optional[str],
+                      choice: Optional[PasswordChoice], message: str) -> bool:
+    """Report the independently committed host and credential outcomes truthfully."""
+
+    if actions.win.creds.apply_host_credentials(host, cred_id, choice) is False:
+        _credential_partial(actions)
+        return False
+    actions.log_event(message, True)
+    return True
+
+
+def _credential_partial(actions: HostActions) -> None:
+    actions.log_event(
+        _("Host saved, but credentials could not be updated. Review credentials before connecting."), False)
+
+
+def _finish_host_edit(actions: HostActions, original: HostEntry, updated: HostEntry,
+                      cred_id: Optional[str], choice: Optional[PasswordChoice], message: str) -> None:
+    """A committed Folder rename must not replay credentials after a failed rekey."""
+
+    old_key = actions.win.creds.credential_key(original)
+    new_key = actions.win.creds.credential_key(updated)
+    if new_key != old_key:
+        rebound = actions.win.creds.rebind_credential(old_key, new_key)
+        actions.win.favorites.rename_host(old_key, new_key)
+        if rebound is False:
+            _credential_partial(actions)
+            return
+    _finish_host_save(actions, updated, cred_id, choice, message)
+
+
 class HostActions(ControllerBase):
     """Create, edit, duplicate, move, tag and delete hosts."""
 
@@ -84,7 +122,7 @@ class HostActions(ControllerBase):
                 private_has_password = store.has_password(private.id)
             except SecureStoreError as exc:  # locked: the dialog says so and keeps the secret
                 LOGGER.warning("host password status unavailable: %s", type(exc).__name__)
-        return HostDialog(
+        dialog = HostDialog(
             self.win,
             host,
             credentials=store.list(),
@@ -111,6 +149,7 @@ class HostActions(ControllerBase):
             open_keys=(lambda: self.win.ssh_keys.open_dialog()) if getattr(self.win, "ssh_keys", None) else None,
             **kwargs,
         )
+        return _configure_copy(dialog, for_copy)
 
     def tunnel_hosts(self, exclude: str = "") -> List[Tuple[str, str]]:
         """``(id, label)`` of the inventory's SSH hosts, for an RDP host's "SSH tunnel" choice (app store only)."""
@@ -199,9 +238,10 @@ class HostActions(ControllerBase):
             if not ok:
                 return
         success, msg = self.win.manager.add_host(parent, child, host)
-        self.log_event(msg, success)
+        if not success:
+            self.log_event(msg, False)
         if success:
-            self.win.creds.apply_host_credentials(host, cred_id, choice)
+            _finish_host_save(self, host, cred_id, choice, msg)
             self.win.tree.rebuild(refresh=True)
             self.win.tree.select_host(parent, child, host.alias)
 
@@ -241,15 +281,12 @@ class HostActions(ControllerBase):
             if old_value != new_value and "password" not in key:
                 changed.append(key)
         success, msg = self.win.manager.update_host(host.parent_group, host.child_group, host.alias, updated)
-        self.log_event(msg, success)
+        if not success:
+            self.log_event(msg, False)
         if success:
             self.win.colors.move_host((host.parent_group, host.child_group, host.alias),
                                       (host.parent_group, host.child_group, updated.alias))
-            old_key, new_key = self.win.creds.credential_key(host), self.win.creds.credential_key(updated)
-            if new_key != old_key:  # folder inventory rename: the binding (and a private credential) follows
-                self.win.creds.rebind_credential(old_key, new_key)
-                self.win.favorites.rename_host(old_key, new_key)
-            self.win.creds.apply_host_credentials(updated, cred_id, choice)
+            _finish_host_edit(self, host, updated, cred_id, choice, msg)
             if changed:
                 self.win.sessions.audit_log("edit", updated, extra={"fields": ",".join(changed)})
             self.win.tree.rebuild(refresh=True)
@@ -276,10 +313,11 @@ class HostActions(ControllerBase):
         if not self.win.creds.check_secrets_policy(clone):
             return
         success, msg = self.win.manager.add_host(host.parent_group, host.child_group, clone)
-        self.log_event(msg, success)
+        if not success:
+            self.log_event(msg, False)
         if success:
-            self.win.creds.apply_host_credentials(clone, cred_id, choice)
-            if self.win.creds.private_credential_for_host(host) and not (choice and choice.host_specific):
+            credentials_saved = _finish_host_save(self, clone, cred_id, choice, msg)
+            if credentials_saved and self.win.creds.private_credential_for_host(host) and not (choice and choice.host_specific):
                 shared = self.credential_store.get(cred_id or "")
                 self.notify(
                     _("“{alias}” uses the credential ‘{name}’; the host-specific password was not copied.").format(

@@ -984,3 +984,61 @@ visual comparisons, screenshots or reference promotion were performed.
 header delta is pending the next consolidated reference review; CI remains unchanged.
 Exact commit, push, remote identity and observed CI status are recorded externally:
 `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/workspace-overflow/`.
+
+
+## 2026-12-08 — Add/Edit Host configuration redesign
+
+Owner authorizes the complete native Host presentation redesign and related
+refactoring, focused nonvisual validation and local commits only. Start: clean
+`feature/environments` at `f84f7a44bca2ac18349244e0ceaf70b94518f008`, equal to
+`origin/feature/environments` by read-only remote verification. Remote push is
+not authorized for this mission; earlier task-specific push permissions do not apply.
+
+All Host pages now share the implemented Settings configuration shell and cards.
+`HostLayout` specializes navigation metadata, title and reset visibility without
+copying Settings composition or introducing another CSS provider. Host page builders
+are separated from the existing value/credential owner; protocol builders retain
+lazy creation, supported controls, callbacks and settings serialization. Notes is a
+larger wrapping text editor; the existing backend CR/LF prohibition is enforced
+inline without stripping user input. Search examines static field/page keywords.
+The footer uses native Cancel/Add host/Save changes responses; host-specific height
+clamping leaves the header/footer outside the independently scrolling page bodies.
+
+The detached draft boundary preserves Store edit IDs, unknown top-level metadata
+and permission extensions; copies clear original identity. Raw Environment aliases
+and unlisted values retain the existing registry adapter. Folder destination,
+read-only guards, templates, password masking, protocol switch confirmation and
+security policy remain owned by their existing controllers/models. Inventory and
+credential writes remain independent: success feedback follows both outcomes;
+credential save/rekey failure reports a committed-host partial result, and failed
+rekey never proceeds to a new credential application. No schema, encryption,
+backend transaction, runtime dependency or active session changes.
+
+Final integrated focused nonvisual validation: **175 passed in 5.84s, zero failures,
+zero skips** with DISPLAY and WAYLAND_DISPLAY unset. Includes37 additive tests,
+protocol/security/defaults, both backend contracts, Environment metadata, credentials,
+source architecture boundaries, patch-target resolution and alias shims. All15
+changed/new Python files compile; source hashes remained unchanged during checks.
+API: zero missing/changed surfaces. Architecture: zero regressions. Mandatory
+`bash tools/refactor_gate.sh --lint-only`: Ruff0.14.2 and mypy1.18.2/eight modules
+PASS. Whitespace PASS. Intermediate extraction API and class-growth failures were
+resolved through compatible declarations/reexports and helper extraction, without
+baseline or allowance changes. Initial new multiline roundtrip fixtures correctly
+hit the existing format restriction; separate rejection tests preserve that contract.
+
+**Visual and interactive UI validation: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No GUI-driven tests, screenshots, walkthroughs, geometry campaigns, full gate or
+snapshot runs were performed. One existing RDP GUI expectation is precisely updated
+to the actual invalid-field page and retained for CI; its security assertions remain.
+The approved artifact source remains `a57985e9963def1fbcc515562467ad2307c2aa4c`.
+Intentional Host visual deltas join the pending consolidated reference maintenance;
+no artifact, comparator, threshold, mask, CI policy or approval record is changed.
+
+Remaining limitations: actual accessibility/layout/locales need owner inspection;
+existing Folder concurrency and generic stale full-Host edits are not newly solved;
+unknown nested RDP extension parsing retains its pre-existing limitations; no new
+atomic host-plus-credential transaction is claimed. All other recorded engineering
+and product debt remains. Local checkpoint is ready for owner UI review, not a full
+PUSH READY/MERGE READY claim. Exact local commit and final Git status, coverage matrix
+and logs are recorded externally in
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/host-configuration/host-configuration-redesign-report.md`.

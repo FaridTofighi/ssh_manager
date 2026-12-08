@@ -1,7 +1,8 @@
 """Create or edit a host entry.
 
-Pages: General, Connection, Credentials, Tags & Notes, SSH Options and
-Permissions, built on :class:`SettingsPageLayout`. Fields are validated inline
+Pages use the shared Settings configuration shell, cards and fixed response
+footer. General, SSH Connection, Authentication, Organization, Notes, SSH Options
+and Permissions retain the existing fields and protocol-specific lazy builders. Fields are validated inline
 (alias, host name, port and ``key=value`` option lines); on Save the dialog
 jumps to the first page with an error instead of closing.
 
@@ -25,6 +26,8 @@ caller applies :meth:`HostDialog.password_choice` after Save; Cancel discards it
 from __future__ import annotations
 
 import os
+import copy
+import dataclasses
 
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -40,10 +43,10 @@ from ...host_utils import host_option  # noqa: E402
 from ...profiles import SessionProfile  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
-from ..validation import validate_alias, validate_hostname, validate_port  # noqa: E402
+from ..validation import validate_alias, validate_hostname as validate_hostname, validate_port as validate_port  # noqa: E402
 from ..widgets.environment_combo import environment_combo  # noqa: E402
-from ..widgets.forms import FormRow, FormSection, entry  # noqa: E402
-from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..widgets.forms import FormRow as FormRow, FormSection, entry  # noqa: E402
+from ..widgets.icon_button import set_accessible_name as set_accessible_name  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
 from ...transfer.settings import TransferSettings, default_port_for  # noqa: E402
 from .transfer_page import TransferPage  # noqa: E402
@@ -52,7 +55,11 @@ from ...rdp.engines import cached_report, choose_engine  # noqa: E402
 from ...rdp.settings import RdpSettings  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
 from .confirm import confirm  # noqa: E402
-from .settings_layout import SettingsPageLayout, let_shrink  # noqa: E402
+from .settings_layout import SettingsPageLayout as SettingsPageLayout, let_shrink
+from .host_layout import HostLayout
+from . import host_pages
+from .host_draft import build_draft
+from ..widgets.multiline_text import MultilineText  # noqa: E402
 
 # Options edited through dedicated fields (everything else goes to "SSH options").
 DEDICATED_OPTIONS = {"hostname", "user", "port", "identityfile", "proxyjump", "jump_host", "tags", "forwardagent"}
@@ -134,7 +141,7 @@ class HostDialog(BaseDialog):
         identity_keys: Optional[Callable[[], Sequence[Tuple[str, str]]]] = None,
         open_keys: Optional[Callable[[], None]] = None,
     ) -> None:
-        title = _("Edit Host") if host else _("New Host")
+        title = _("Edit Host") if host else _("Add Host")
         self._editing = host is not None
         self._protocols_enabled = protocols_enabled
         self._transfer_backend_factory = transfer_backend_factory  # (host, credential id) -> backend
@@ -154,10 +161,13 @@ class HostDialog(BaseDialog):
         self._port_edited = False  # the user typed a port in this dialog
         self._suppress_protocol_events = False
         self._alias_validator = alias_validator or validate_alias  # app store: display names
-        BaseDialog.__init__(self, parent, title, size=DialogSize.LARGE, height=560)
+        BaseDialog.__init__(self, parent, title, size=DialogSize.SETTINGS, height=720)
         self.get_content_area().set_margin_start(0)
         self.get_content_area().set_margin_end(0)
         self.get_content_area().set_margin_top(0)
+        self.get_content_area().set_margin_bottom(0)
+        self.get_content_area().set_spacing(0)
+        self.get_style_context().add_class("settings-window")
         self._credential_choices = [c for c in (credentials or []) if not c.private]
         self._private = private_credential  # the host's own password (a private credential), if any
         self._private_has_password = private_has_password  # None: unknown (store locked)
@@ -170,10 +180,24 @@ class HostDialog(BaseDialog):
         self._profiles = profiles or {}
         meta = dict(metadata or (host.metadata if host else {}) or {})
         self._metadata = meta
+        self._draft_original = copy.deepcopy(dataclasses.replace(host, metadata=meta) if host else HostEntry("", metadata=meta))
+        self._draft_for_copy = False
         self._sections: Dict[str, FormSection] = {}
 
+        # Builders retain the established control identities; declarations also
+        # make these composition-owned fields explicit to API tooling.
+        self._protocol_row: FormRow
+        self._alias_row: FormRow
+        self._hostname_row: FormRow
+        self._user_row: FormRow
+        self._port_row: FormRow
+        self._identity_row: FormRow
+        self._pw_row: FormRow
+        self._extras_row: FormRow
+        self._notes_row: FormRow
+        self.identity_warning: Gtk.Label
         self._build_fields(meta, selected_credential_id)
-        self.layout = SettingsPageLayout()
+        self.layout = HostLayout(title)
         self._build_pages()
         self.add_body(self.layout, expand=True)
 
@@ -185,12 +209,25 @@ class HostDialog(BaseDialog):
         self._apply_identity_source()
 
         self.add_cancel()
-        self.add_primary(_("_Save"))
+        self.add_primary(_("_Save changes") if host else _("_Add host"))
+        self.primary_button.set_sensitive(can_edit)
+        self.layout.mount_footer(self)
         self.set_initial_focus(self.alias_entry)
         self.set_response_validator(lambda r: not is_accept(r) or self.validate())
         self.show_all()
         self._update_password_ui()
         self._apply_protocol()
+
+    def _scroll_body(self, limit: int) -> None:
+        """Clamp the window; existing page/navigation scrollers keep chrome fixed.
+
+        BaseDialog's fallback wraps its entire body. Here the registered response
+        buttons live inside the configuration shell, so wrapping it would also
+        scroll the footer and page header out of reach.
+        """
+        self._fitted = True
+        width, _height = self.get_default_size()
+        self.set_default_size(width, limit)
 
     # ---------------------------------------------------------- protocol
     def selected_protocol(self) -> str:
@@ -314,7 +351,7 @@ class HostDialog(BaseDialog):
         self.environment_entry = environment_combo(self.get_transient_for(), meta.get("environment", ""))
         self.owner_entry = entry(str(meta.get("owner", "") or ""), _("team or person"))
         self.service_entry = entry(str(meta.get("service", "") or ""), _("service or component"))
-        self.notes_entry = entry(str(meta.get("notes", "") or ""), _("Notes"))
+        self.notes_entry = MultilineText(str(meta.get("notes", "") or ""))
 
         self.extras_view = Gtk.TextView()
         self.extras_view.set_monospace(True)
@@ -449,71 +486,13 @@ class HostDialog(BaseDialog):
                                            if host is not None and host.option("hostname") else None)
 
     def _page_general(self, labels: Gtk.SizeGroup) -> None:
-        general = self.layout.new_page("general", _("General"), _("How the host appears in the tree and where it lives."))
-        sec = FormSection()
-        self._protocol_row = sec.add(
-            _("Pro_tocol"), self.protocol_combo, label_group=labels,
-            help_text="" if self._protocols_enabled else _("This inventory is an OpenSSH config folder: SSH only."))
-        self.protocol_combo.set_sensitive(self._protocols_enabled)
-        self._alias_row = sec.add(_("_Alias"), self.alias_entry, validator=self._alias_validator, label_group=labels,
-                                  help_text=_("The name used in the tree and with “ssh <alias>”."))
-        self._hostname_row = sec.add(_("_Host name"), self.hostname_entry, validator=validate_hostname, label_group=labels,
-                                     help_text=_("Leave empty to connect to the alias itself."))
-        self._user_row = sec.add(_("_User"), self.user_entry, label_group=labels)
-        self._port_row = sec.add(_("_Port"), self.port_entry, validator=validate_port, label_group=labels)
-        general.append(sec)
-        self._sections["general"] = sec
+        host_pages.page_general(self, labels)
 
     def _page_connection(self, labels: Gtk.SizeGroup) -> None:
-        connection = self.layout.new_page("connection", _("Connection"), _("Keys and jump hosts."))
-        sec = FormSection()
-        # The buttons under the path: beside it they made the dialog wider than its standard width.
-        picker = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        picker.pack_start(self.identity_combo, False, False, 0)
-        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        browse = Gtk.Button.new_with_mnemonic(_("_Browse…"))
-        browse.connect("clicked", lambda *_a: self._browse_identity())
-        buttons.pack_start(browse, False, False, 0)
-        if self._open_keys is not None:
-            keys = Gtk.Button.new_with_mnemonic(_("SSH _Keys…"))
-            keys.connect("clicked", lambda *_a: self._open_keys())
-            buttons.pack_start(keys, False, False, 0)
-        picker.pack_start(buttons, False, False, 0)
-        self._identity_row = sec.add(_("Private _key"), picker, label_group=labels,
-                                     help_text=_("Path of the identity file (IdentityFile)."))
-        self.identity_warning = Gtk.Label()
-        self.identity_warning.set_xalign(0.0)
-        self.identity_warning.get_style_context().add_class("form-error")
-        self.identity_warning.set_no_show_all(True)
-        sec.add_widget(self.identity_warning)
-        sec.add(_("_Jump host"), self.proxy_entry, label_group=labels,
-                help_text=_("ProxyJump target (-J). Use the SSH options page for ProxyCommand."))
-        sec.add_widget(self.forward_agent_check)
-        sec.add_widget(self.forward_agent_warning)
-        connection.append(sec)
-        self._sections["connection"] = sec
+        host_pages.page_connection(self, labels)
 
     def _page_credentials(self, labels: Gtk.SizeGroup) -> None:
-        creds = self.layout.new_page("credentials", _("Credentials"),
-                                     _("Reuse a saved credential; its username replaces the User field."))
-        sec = FormSection()
-        sec.add(_("_Credential"), self._credential_combo, label_group=labels)
-        sec.add(_("Session _profile"), self._profile_combo, label_group=labels)
-        creds.append(sec)
-        self._sections["credentials"] = sec
-
-        pw = FormSection()
-        choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        for widget in (self._pw_shared_radio, self._pw_shared_hint, self._pw_host_radio, self._pw_secret,
-                       self._pw_status_box):
-            choices.pack_start(widget, False, False, 0)
-        self._pw_row = pw.add(_("Password"), choices, label_group=labels,
-                              help_text=_("Where the password for this host comes from. It is never shown or exported."))
-        self._pw_row.label.set_mnemonic_widget(self._pw_shared_radio)
-        set_accessible_name(choices, _("Password"))
-        set_accessible_name(self._pw_secret.entry, _("Host password"))
-        creds.append(pw)
-        self._update_password_ui()
+        host_pages.page_credentials(self, labels)
 
     # ---------------------------------------------------------- password
     def _build_password_fields(self) -> None:
@@ -675,37 +654,10 @@ class HostDialog(BaseDialog):
         return problem is None
 
     def _page_tags(self, labels: Gtk.SizeGroup) -> None:
-        tags = self.layout.new_page("tags", _("Tags & Notes"), _("Used by search, filters and smart groups."))
-        sec = FormSection()
-        sec.add(_("_Tags"), self.tags_entry, label_group=labels, help_text=_("Comma-separated."))
-        sec.add(_("_Environment"), self.environment_entry, label_group=labels)
-        sec.add(_("_Owner"), self.owner_entry, label_group=labels)
-        sec.add(_("_Service"), self.service_entry, label_group=labels)
-        sec.add(_("_Notes"), self.notes_entry, label_group=labels)
-        tags.append(sec)
-        self._sections["tags"] = sec
+        host_pages.page_tags(self, labels)
 
     def _page_ssh_options(self, labels: Gtk.SizeGroup) -> None:
-        options = self.layout.new_page(
-            "ssh_options",
-            _("SSH Options"),
-            _("Any other ssh_config option, one key=value per line — for example ProxyCommand, "
-              "ServerAliveInterval, LocalForward, RemoteForward or DynamicForward."),
-        )
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_shadow_type(Gtk.ShadowType.IN)
-        scroller.set_min_content_height(220)
-        scroller.add(self.extras_view)
-        options.append(scroller, expand=True)
-        self._extras_row = FormRow(
-            _("SSH options"),
-            scroller,
-            validator=validate_option_lines,
-            value_getter=self._extras_text,
-        )
-        options.append(self._extras_row.error)
-        self.extras_view.get_buffer().connect("changed", lambda *_: self._extras_row.validate())
+        host_pages.page_ssh_options(self, labels, validate_option_lines)
 
     def _page_forwarding(self, labels: Gtk.SizeGroup) -> None:
         self._forwarding_page = self.layout.new_page(
@@ -728,10 +680,7 @@ class HostDialog(BaseDialog):
         self.forwards_page.show_all()
 
     def _page_permissions(self, labels: Gtk.SizeGroup) -> None:
-        perms = self.layout.new_page("permissions", _("Permissions"),
-                                     _("Local, advisory restrictions for this host. They are stored as comments in the config file."))
-        for check in (self._perm_view_check, self._perm_connect_check, self._perm_edit_check):
-            perms.append(check)
+        host_pages.page_permissions(self, labels)
 
     # ---------------------------------------------------------- populate
     def _fill_from_host(self, host: HostEntry) -> None:
@@ -821,20 +770,22 @@ class HostDialog(BaseDialog):
     def validate(self) -> bool:
         """Validate every field; show the first page with an error."""
 
+        self.layout.set_error("")
         general_ok = self._sections["general"].validate()
         if general_ok and self._protocol != protocols.DEFAULT_PROTOCOL and not self.hostname_entry.get_text().strip():
             self._hostname_row.set_error(_("Enter the server's host name or address."))
             general_ok = False
         checks = [
             ("general", general_ok),
-            ("ssh_options", self._extras_row.validate()),
+            ("ssh_options", not self.layout.page_visible("ssh_options") or self._extras_row.validate()),
+            ("notes", self._notes_row.validate()),
             ("credentials", self._validate_password()),
             ("transfer", self._validate_transfer()),
             ("rdp", self._validate_rdp()),
         ]
         for page_id, ok in checks:
             if not ok:
-                self.layout.show_page(page_id)
+                host_pages.reveal_error(self, page_id)
                 return False
         return True
 
@@ -869,7 +820,7 @@ class HostDialog(BaseDialog):
             "environment": self.environment_entry.get_text(),
             "owner": self.owner_entry.get_text().strip(),
             "service": self.service_entry.get_text().strip(),
-            "notes": self.notes_entry.get_text().strip(),
+            "notes": self.notes_entry.get_text(),
         }
         profile_id = self._profile_combo.get_active_id() or ""
         if profile_id:
@@ -891,12 +842,14 @@ class HostDialog(BaseDialog):
             metadata["forwards"] = [forward.to_dict() for forward in self.forwards_page.forwards()]
         elif self._metadata.get("forwards"):  # not opened: kept exactly as stored
             metadata["forwards"] = self._metadata.get("forwards")
-        return HostEntry(
+        return build_draft(
+            self._draft_original,
             alias=alias,
             options=options,
             metadata={k: v for k, v in metadata.items() if v},
-            parent_group=parent,
-            child_group=child,
+            parent=parent,
+            child=child,
+            for_copy=self._draft_for_copy,
             protocol=self._protocol,
         )
 

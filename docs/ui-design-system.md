@@ -395,3 +395,9 @@ terminal that gains or loses a row reflows and its content jumps).
 ## Settings subsystem
 
 The owner-authorized native Settings redesign follows [Settings design standard](settings-design-system.md): grouped searchable navigation, fixed page header and GTK response footer, shared responsive cards, real service-backed actions and checked draft publication. Its scoped theme rules do not restyle the accepted inventory Sidebar or workspace. Actual native visual acceptance and reference promotion remain separate owner decisions.
+
+
+Host configuration follows the same [native configuration design standard](settings-design-system.md#host-configuration).
+Add/Edit Host reuse the Settings navigation shell, fixed header/footer, responsive
+cards and scoped semantic tokens. Protocol-specific controls retain their existing
+validation and services; this does not restyle the Workspace or inventory Sidebar.

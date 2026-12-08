@@ -26,8 +26,11 @@ from ...transfer.backend import (  # noqa: E402
 from ...transfer.settings import ENCODINGS, TransferSettings  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..tasks import run_task  # noqa: E402
-from ..theme.tokens import Space  # noqa: E402
+from ..theme.tokens import Space as Space  # noqa: E402
 from ..widgets.forms import FormRow, FormSection, entry  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .protocol_forms import connection_test_section, reveal_protocol_problem, show_protocol_rows  # noqa: E402
+from .protocol_problems import transfer_problem_target  # noqa: E402
 from .confirm import confirm  # noqa: E402
 
 # (host, user, password) -> a backend that is not connected yet; supplied by the caller
@@ -80,7 +83,7 @@ class TransferPage:
         self.ca_file = Gtk.FileChooserButton.new(_("CA certificate"), Gtk.FileChooserAction.OPEN)
         if settings.ca_file:
             self.ca_file.set_filename(settings.ca_file)
-        security = FormSection(_("Security"))
+        security = SettingsSection(_("Security"))
         self._add("ftps", security, _("_TLS"), self.tls_mode, labels)
         self._add("ftps", security, _("_Certificate"), self.tls_verify, labels,
                   help_text=_("A certificate you trust when connecting is remembered (pinned) for this host."))
@@ -100,7 +103,7 @@ class TransferPage:
         self.timeout_read = _spin(1, 3600, settings.timeout_read)
         self.keepalive = _spin(0, 3600, settings.keepalive_s)
         self.max_connections = _spin(1, 8, settings.max_connections)
-        connection = FormSection(_("Connection"))
+        connection = SettingsSection(_("Connection"))
         self._add("ftp", connection, _("Data"), self.passive, labels,
                   help_text=_("Active mode needs the server to connect back to this computer."))
         self._add("ftp", connection, _("_Encoding"), self.encoding, labels,
@@ -117,7 +120,7 @@ class TransferPage:
         self.local_dir = Gtk.FileChooserButton.new(_("Local folder"), Gtk.FileChooserAction.SELECT_FOLDER)
         if settings.initial_local_dir:
             self.local_dir.set_filename(settings.initial_local_dir)
-        paths = FormSection(_("Folders"))
+        paths = SettingsSection(_("Folders"))
         self._add("all", paths, _("Remote _folder"), self.remote_dir, labels)
         self._add("all", paths, _("_Local folder"), self.local_dir, labels)
         self.sections.append(paths)
@@ -132,7 +135,7 @@ class TransferPage:
         self.preserve_mtime = Gtk.CheckButton.new_with_mnemonic(_("Keep _modification times"))
         self.preserve_mtime.set_active(settings.preserve_mtime)
         self.bandwidth = _spin(0, 10_000_000, settings.bandwidth_limit_kbps)
-        transfers = FormSection(_("Transfers"))
+        transfers = SettingsSection(_("Transfers"))
         self._add("ftp", transfers, _("_Mode"), self.transfer_mode, labels)
         self._add("ftp", transfers, _("_ASCII extensions"), self.ascii_extensions, labels)
         self._add("all", transfers, "", self.upload_atomic, labels)
@@ -155,7 +158,7 @@ class TransferPage:
         self.show_hidden.set_active(settings.show_hidden)
         self.follow_symlinks = Gtk.CheckButton.new_with_mnemonic(_("_Follow symbolic links when transferring"))
         self.follow_symlinks.set_active(settings.follow_symlinks)
-        advanced = FormSection(_("Advanced"))
+        advanced = SettingsSection(_("Advanced"))
         self._add("ftp", advanced, "", self.anonymous, labels)
         self._add("ftp", advanced, _("Anonymous pass_word"), self.anonymous_password, labels,
                   help_text=_("By convention an e-mail address; not a secret."))
@@ -171,18 +174,7 @@ class TransferPage:
 
         # --------------------------------------------------- test connection
         self.test_button = Gtk.Button.new_with_mnemonic(_("_Test Connection"))
-        self.test_spinner = Gtk.Spinner()
-        self.test_result = Gtk.Label()
-        self.test_result.set_xalign(0.0)
-        self.test_result.set_line_wrap(True)
-        self.test_result.set_selectable(True)
-        self.test_result.get_style_context().add_class("form-help")
-        self.test_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        row.pack_start(self.test_button, False, False, 0)
-        row.pack_start(self.test_spinner, False, False, 0)
-        self.test_box.pack_start(row, False, False, 0)
-        self.test_box.pack_start(self.test_result, False, False, 0)
+        self.test_box, self.test_spinner, self.test_result = connection_test_section(self.test_button)
 
     # ------------------------------------------------------------ layout
     def _add(self, scope: str, section: FormSection, label: str, control: Gtk.Widget, labels: Gtk.SizeGroup,
@@ -200,15 +192,7 @@ class TransferPage:
         """Show the rows that apply: ``ftp`` (plain), ``ftps`` (+ TLS) or ``sftp`` (no FTP specifics)."""
 
         self._protocol = protocol
-        for scope, rows in self._rows.items():
-            visible = scope == "all" or (scope == "ftp" and protocol in ("ftp", "ftps")) or \
-                (scope == "ftps" and protocol == "ftps")
-            for row in rows:
-                for widget in (row.label, row.control, row.help):
-                    widget.set_no_show_all(not visible)
-                    widget.set_visible(visible and (widget is not row.help or bool(row.help.get_text())))
-                    if visible and widget is row.control:
-                        widget.show_all()
+        show_protocol_rows(protocol, self._rows, self.sections)
         self.ca_file.set_sensitive(self.tls_verify.get_active_id() == "custom_ca")
 
     def anonymous_active(self) -> bool:
@@ -278,6 +262,13 @@ class TransferPage:
         if self._protocol == "sftp":
             problems = [p for p in problems if "encoding" not in p and "port range" not in p]
         return problems
+
+    def reveal_problem(self, show_page: Callable[[str], None]) -> bool:
+        """Reveal the first existing validation problem without changing its rules."""
+
+        problems = self.problems()
+        target = transfer_problem_target(problems[0]) if problems else ("transfer", "")
+        return reveal_protocol_problem(problems, target, getattr(self, target[1], None), self.sections, show_page)
 
     # ------------------------------------------------- test connection
     def test_connection(self, factory: Callable[[], Optional[RemoteFileBackend]]) -> None:

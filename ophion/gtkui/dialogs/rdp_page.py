@@ -22,7 +22,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
+from gi.repository import GLib, Gtk, Pango  # type: ignore  # noqa: E402
 
 from ... import gc_guard  # noqa: E402
 from ...rdp.engines import CAPABILITY_LABELS, ENGINE_LABELS, Engine  # noqa: E402
@@ -37,6 +37,9 @@ from ..theme.tokens import Size, Space  # noqa: E402
 from ..widgets.forms import FormRow, FormSection, entry  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.host_picker import COMBO_LIMIT, HostPicker  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .protocol_forms import connection_test_section, reveal_protocol_problem  # noqa: E402
+from .protocol_problems import rdp_problem_target  # noqa: E402
 from .confirm import confirm  # noqa: E402
 
 PAGES = ("rdp", "rdp_display", "rdp_devices", "rdp_connection")
@@ -98,7 +101,7 @@ class RdpPages:
 
     # ----------------------------------------------------------- helpers
     def _section(self, page: str, title: str, description: str = "") -> FormSection:
-        section = FormSection(title, description)
+        section = SettingsSection(title, description)
         self.pages[page].append(section)
         return section
 
@@ -275,9 +278,11 @@ class RdpPages:
         name_cell.set_property("editable", True)
         name_cell.connect("edited", self._on_drive_name_edited)
         self.drive_view.append_column(Gtk.TreeViewColumn(_("Name"), name_cell, text=COL_NAME))
-        path_column = Gtk.TreeViewColumn(_("Folder"), Gtk.CellRendererText(), text=COL_PATH)
+        path_cell = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END)
+        path_column = Gtk.TreeViewColumn(_("Folder"), path_cell, text=COL_PATH)
         path_column.set_expand(True)
         self.drive_view.append_column(path_column)
+        self.drive_view.set_tooltip_column(COL_PATH)
         ro_cell = Gtk.CellRendererToggle()
         ro_cell.connect("toggled", self._on_drive_ro_toggled)
         self.drive_view.append_column(Gtk.TreeViewColumn(_("Read-only"), ro_cell, active=COL_RO))
@@ -420,18 +425,7 @@ class RdpPages:
         self.test_button.set_tooltip_text(_("Checks that the server answers, which security it uses and its "
                                             "certificate. No password is sent."))
         self.test_button.connect("clicked", lambda *_: self.test_connection())
-        self.test_spinner = Gtk.Spinner()
-        self.test_result = Gtk.Label()
-        self.test_result.set_xalign(0.0)
-        self.test_result.set_line_wrap(True)
-        self.test_result.set_selectable(True)
-        self.test_result.get_style_context().add_class("form-help")
-        self.test_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        row.pack_start(self.test_button, False, False, 0)
-        row.pack_start(self.test_spinner, False, False, 0)
-        self.test_box.pack_start(row, False, False, 0)
-        self.test_box.pack_start(self.test_result, False, False, 0)
+        self.test_box, self.test_spinner, self.test_result = connection_test_section(self.test_button)
         self.engine_note = Gtk.Label()
         self.engine_note.set_xalign(0.0)
         self.engine_note.set_line_wrap(True)
@@ -729,6 +723,14 @@ class RdpPages:
                 not part.strip().isdigit() for part in self.monitors.get_text().split(",")):
             problems.append("Monitors must be numbers separated by commas.")
         return problems
+
+    def reveal_problem(self, show_page: Callable[[str], None]) -> bool:
+        """Reveal the first existing validation problem on its actual RDP page."""
+
+        problems = self.problems()
+        target = rdp_problem_target(problems[0]) if problems else ("rdp", "")
+        sections = [section for page in self.pages.values() for section in page]
+        return reveal_protocol_problem(problems, target, getattr(self, target[1], None), sections, show_page)
 
     # --------------------------------------------------- test connection
     def test_connection(self) -> None:
