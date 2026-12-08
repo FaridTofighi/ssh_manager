@@ -64,6 +64,7 @@ from ..theme.tokens import Level  # noqa: E402
 from .shortcut_registry import ExtraEntry  # noqa: E402
 from .shortcuts import G_MACROS, accel_label  # noqa: E402
 from .base import ControllerBase  # noqa: E402
+from . import macro_invocation, macro_launcher  # noqa: E402
 
 LOGGER = logging.getLogger(__name__)
 
@@ -211,6 +212,7 @@ class MacroController(ControllerBase):
         return {
             "macro-record-toggle": self.toggle_recording,
             "macro-manage": self.open_manager,
+            "macro-launcher": lambda: macro_launcher.open_launcher(self, from_shortcut=True),
             "macro-stop-playback": self.stop_playback,
             "run-macro": self.run_from_shortcut,
         }
@@ -269,6 +271,7 @@ class MacroController(ControllerBase):
         return False
 
     def shutdown(self) -> None:
+        macro_launcher.close(self)
         if self.recording is not None:
             self._end_recording()
         for playback in list(self.playbacks.values()):
@@ -286,6 +289,7 @@ class MacroController(ControllerBase):
             registry.set_extras({
                 macro_key(m.id): ExtraEntry(m.name, G_MACROS, macro_action(m.id), tuple(m.shortcut)) for m in macros})
         self.win.terminal_tabs.refresh_overflow_menu()
+        macro_launcher.refresh(self)
 
     def menu_sections(self) -> List[MenuSection]:
         recording = self.recording is not None
@@ -306,6 +310,8 @@ class MacroController(ControllerBase):
                 "disabled": _("Macros are off: the macros file cannot be opened"),
             }.get(self.state, _("Macros need a master password")), sensitive=False)]
         items.append(MenuItemSpec(_("Run _Macro"), submenu=[MenuSection("macros", entries)]))
+        items.append(MenuItemSpec(_("Run macro…"), lambda: macro_launcher.open_launcher(self),
+                                  accel=accel_label("macro-launcher"), sensitive=not recording))
         items.append(MenuItemSpec(_("Manage _Macros…"), self.open_manager, accel=accel_label("macro-manage")))
         return [MenuSection("macros", items)]
 
@@ -632,37 +638,18 @@ class MacroController(ControllerBase):
     def run_macro(self, macro_id: str, *, tab=None, term: Optional[Vte.Terminal] = None) -> bool:
         """Run on ``tab`` (default: the current session) and, with broadcast, on the sessions typing reaches."""
 
-        if self.state != "ready":
-            self._ensure_unlocked(lambda: None)
-            return False
-        macro = self.store.get(macro_id)
-        if macro is None:
-            return False
-        if self.recording is not None:
-            self._notify(_("Stop the recording before running a macro."), Level.WARNING)
-            return False
-        if tab is None:
-            tab, term = self._current_terminal()
-        notebook = self.win.terminal_tabs
-        targets = notebook.macro_targets(tab) if tab is not None and term is not None else []
-        if not targets or not tab.is_session_active():
-            self._notify(_("Open a connected session first."), Level.WARNING)
-            return False
-        if self._busy(tab):
-            self._notify(_("A macro is already running in this session."), Level.WARNING)
-            return False
-        busy = [t for t in targets[1:] if self._busy(t)]
-        runnable = [t for t in targets if t not in busy]  # frozen: later broadcast changes do not matter
-        unreachable = notebook.macro_unreachable(tab)
-        if not self._confirm_run(macro, runnable):
-            return False
+        return macro_invocation.invoke(self, macro_id, tab=tab, term=term)
+
+    def _run_prepared(self, macro, tab, targets, runnable, busy, unreachable) -> bool:
+        """Start the existing frozen-target players after guarded confirmation."""
+
         group = _Group(macro.name, tab, len(targets) + len(unreachable))
         for skipped, reason in [(t, "busy") for t in busy] + [(t, "disconnected") for t in unreachable]:
             group.results[skipped] = reason
             group.labels[skipped] = self._label(skipped)
         self.groups.append(group)
-        for target in runnable:
-            self._start_playback(group, macro, target, term if target is tab else target.active_terminal,
+        for target, terminal in runnable:
+            self._start_playback(group, macro, target, terminal,
                                  stop_all=len(runnable) > 1 and target is tab)
         self.win.terminal_tabs.refresh_overflow_menu()
         for playback in list(group.playbacks):  # all start in the same main-loop iteration

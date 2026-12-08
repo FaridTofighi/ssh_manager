@@ -6,8 +6,9 @@ policy revision before GTK retrieves text; delivery can narrow, never broaden th
 from __future__ import annotations
 
 import weakref
+import logging
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
     from gi.repository import Vte
@@ -27,6 +28,28 @@ def bind(notebook: TerminalNotebook, tab: SessionPage) -> None:
 
 def invalidate(notebook: TerminalNotebook | TerminalTab) -> None:
     notebook._input_revision = getattr(notebook, "_input_revision", 0) + 1
+    for callback in tuple(getattr(notebook, "_input_policy_listeners", ())):
+        try:
+            callback()
+        except Exception:
+            logging.getLogger(__name__).exception("Terminal input policy observer failed")
+
+
+def subscribe(notebook: TerminalNotebook, callback: Callable[[], None]) -> Callable[[], None]:
+    """Observe invalidation while a transient input UI is open; caller owns cleanup."""
+    listeners = getattr(notebook, "_input_policy_listeners", None)
+    if listeners is None:
+        listeners = notebook._input_policy_listeners = []
+    def listener() -> None:
+        callback()
+
+    listeners.append(listener)
+
+    def unsubscribe() -> None:
+        if listener in listeners:
+            listeners.remove(listener)
+
+    return unsubscribe
 
 
 def isolated(notebook: TerminalNotebook) -> SessionPage | None:

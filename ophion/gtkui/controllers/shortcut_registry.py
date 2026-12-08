@@ -99,11 +99,7 @@ class ShortcutRegistry:
         return dict(self._extras)
 
     def effective_accels(self, name: str) -> Tuple[str, ...]:
-        if name in self._extras:
-            return self._extras[name].accels
-        if name in self._overrides:
-            return self._overrides[name]
-        return self._defaults.get(name, ())
+        return _effective_accels(self, name)
 
     def is_default(self, name: str) -> bool:
         return name not in self._overrides
@@ -222,6 +218,21 @@ class ShortcutRegistry:
         for name, entry in self._extras.items():
             application.set_accels_for_action(entry.detailed_action, list(entry.accels))
         self._applied_extras = current
+
+
+def _effective_accels(registry: ShortcutRegistry, name: str) -> Tuple[str, ...]:
+    if name in registry._extras:
+        return registry._extras[name].accels
+    if name in registry._overrides:
+        return registry._overrides[name]
+    if name == "macro-launcher":
+        # A new default must not take an existing user's or encrypted macro's
+        # key. Reevaluate on unlock/change without rewriting saved overrides.
+        occupied = {accel for other in registry._specs if other != name
+                    for accel in registry._overrides.get(other, registry._defaults.get(other, ()))}
+        occupied.update(accel for extra in registry._extras.values() for accel in extra.accels)
+        return tuple(accel for accel in registry._defaults.get(name, ()) if accel not in occupied)
+    return registry._defaults.get(name, ())
 
 
 __all__ = ["ShortcutRegistry", "ExtraEntry", "canonical", "is_customizable"]

@@ -136,6 +136,8 @@ ACTIONS: List[ActionSpec] = [
     ActionSpec("host-activity", _("Host activity"), G_VIEW),
     ActionSpec("toggle-maximize", _("Focus mode (terminal only)"), G_VIEW, ("F11", "<Primary><Shift>m")),
     # Macros (each macro's own shortcut is an extra registry entry: win.run-macro('<id>'))
+    # Ctrl+Shift+M remains Focus mode; existing user/macro bindings take precedence.
+    ActionSpec("macro-launcher", _("Open macro launcher"), G_MACROS, ("<Primary><Shift><Alt>m",)),
     ActionSpec("macro-record-toggle", _("Record macro / stop recording"), G_MACROS),
     ActionSpec("macro-manage", _("Manage macros"), G_MACROS),
     ActionSpec("macro-stop-playback", _("Stop the running macro"), G_MACROS),
@@ -227,7 +229,7 @@ def register_actions(
     app = application or window.get_application()
     if app is not None:
         for spec in ACTIONS:
-            if spec.name in created and effective_accels(spec):
+            if spec.name in created and (effective_accels(spec) or spec.name == "macro-launcher"):
                 app.set_accels_for_action(spec.detailed_name, list(effective_accels(spec)))
         if "goto-tab" in created:
             for accel, number in GOTO_TAB_ACCELS:

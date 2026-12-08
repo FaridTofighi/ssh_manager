@@ -739,3 +739,116 @@ The coherent local checkpoint includes 33 source/test/documentation paths, recor
 Current acceptance boundary: **Settings implementation and mandatory nonvisual validation complete; native design and new immutable artifact approval required. PUSH READINESS BLOCKED; REMOTE CI UNVERIFIED.** Existing CI uses the same committed approved artifact and mandatory gate, so its five old Settings reference comparisons cannot be called passing. Ubuntu24.04 renderer equivalence remains unverified; no packages were installed to change that. No remote write, reference activation, Step10 or Step11 work occurred.
 
 Preserve all earlier debt: Folder concurrency/identity/recovery and broader B–F; cross-store publication beyond this scope; cross-process registry/cross-profile CSS; callbacks/live-session classification; UX-N2, D2/D3/D5/D8, UX-S9-01–05, UX-RDP-01 and UX-DLG-01/02; full accessibility/locales, phase-end performance, packaging and remote CI. Add the unexplained pane-event failure above without treating historical pane failures as proof of the same cause. Next action: one consolidated owner review of all native Settings pages and the exact 118-image candidate, then an explicitly approved artifact activation and final complete gate. Preserve every historical reference, approval and failed run.
+
+## 2026-12-08 — Session Macro Quick Launcher (AAE milestone)
+
+The owner's Macro Quick Launcher mission starts from clean `feature/environments`
+commit `d83fd8c80d1d8d2706f4845998681f15478190fe` (tree
+`5f573977e7a67225cce4302c8ffd472007b0613d`). The completed Settings redesign and
+its unapproved candidate remain preserved; this mission adds native macro discovery
+and invocation rather than replacing either Settings or Macro persistence/execution.
+
+The session-owned popover searches actual names, shows individual shortcuts, supports
+stable-ID keyboard/mouse activation and keeps command bodies out of display metadata.
+The configurable **Open macro launcher** action uses **Ctrl+Alt+Shift+M** because
+Ctrl+Shift+M already maximizes a session. Its default yields to existing user/macro
+bindings without rewriting them; the existing Settings editor supplies conflict,
+reset, checked-save and persistence behavior. The original macro submenu and
+individual shortcuts remain available.
+
+All invocation surfaces delegate to the existing players through a guarded capture
+of source/terminal/store identity, effective targets, policy/lifetime revisions and
+busy state. The selected macro is checked before and after confirmation. A changed
+context is rejected, not retargeted. Existing recorded-step timing and running-group
+frozen membership remain intact; live isolation/disconnection can stop peers but
+never broaden an in-progress run. There is no new parameter-substitution facility,
+production-safety policy, encrypted format or inventory-backend promise.
+
+Actual three-PTY regressions verify exactly-once Broadcast delivery, single-session
+isolation with zero peer bytes, restore, search/Escape without terminal input,
+original focus/grid/scrollback preservation, catalog changes and lifecycle cleanup.
+A native confirmation policy change is rejected before any output. Mapped visual
+review covers both themes/densities, 200 macros, Unicode/long names, empty/no-result,
+keyboard selection, narrow tiles, isolation and the current Settings shortcut.
+
+Mapped evidence established and corrected three bounded widget defects: full-VTE
+anchoring could flip the popover outside the window; its first selected row could
+remain above the large-list viewport; and a cached anchor could fall outside a
+terminal resized after restoring tiles. The widget now uses an allocation-aware
+top-edge anchor, reveals the current selection on mapping and restores missing
+search focus on remapping. Original integration assertions remain unchanged. All
+handlers are disconnected on destruction; no polling or screenshot-specific
+production branch was introduced.
+
+The first full gate was stopped after the existing accelerator-registration test
+exposed a noncanonical modifier order in the new action declaration. An isolated
+reproduction establishes that GTK normalizes the order; correcting that declaration
+preserves the same key, label and behavior. Prior failed widget/capture attempts and
+this interrupted run remain durable evidence. Final integrated gate results and
+checkpoint identities are recorded in the mission closeout below.
+
+Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/macro-launcher/`.
+No original assertion, gate, dependency lock, public signature, architecture allowance,
+Sidebar geometry, reference, mask or threshold is weakened. Settings native visual
+acceptance and the new immutable candidate still require explicit owner approval.
+All previous Packages B–F, accessibility/locales, performance, remote-CI/renderer and
+other recorded product debt remains unresolved; broader Environment steps10–11 and
+remote writes are outside this mission.
+
+### Macro launcher final integration and acceptance boundary
+
+The final authoritative `bash tools/refactor_gate.sh --snapshots` run used frozen
+technical inputs and completed with **2420 passed, 0 failed, 1 skipped** in the
+private-X suite (868.91s). Compilation, patch targets, API/architecture ratchets,
+93 security checks, compatibility, smoke, Ruff0.14.2 and mypy1.18.2 all pass.
+The full gate exits **1** after952.632s: **113 snapshot PASS / 5 FAIL**, exclusively
+the previously unapproved Settings redesign scenes. The installer skip remains
+ShellCheck unavailable; shell syntax passes. Phase-end benchmarks and optional
+AppImage packaging smoke were not performed. This is mandatory nonvisual PASS,
+not a green full gate or reference approval.
+
+The preceding complete run's sole suite failure occurred after its RDP behavior
+assertions, during temporary-directory cleanup. A deterministic controlled probe
+proved a child-registry waiter recreated `children.json` before final removal.
+The test fixture now retains and joins its owned waiters/readers before deleting
+its synthetic profile; all15 original test methods remain AST-identical. One new
+causal regression passes, alongside56 new launcher regressions. No RDP production
+or security behavior changed. The exact R4 adaptation is in `docs/refactor/test-edits.md`;
+failed runs and diagnostics remain preserved. Broader process-lifecycle debt is not
+closed by this fixture correction.
+
+The four mapped launcher workflows contain84 images (44 full windows,40 close-ups),
+with78 individual inspections and6 exact-hash inspection reuses. Native configured
+shortcut/search/Enter delivery is exactly once; isolation sends zero peer input.
+The source-level canonical accelerator-order correction after capture preserves
+identical GTK key/modifiers/labels, with its exact delta recorded externally.
+Default semantic text contrast is measured; full accessibility/locales and all
+custom-accent states remain unverified. An earlier Comfortable capture's initial
+shortcut-open failure remains causally unverified and excluded from final evidence.
+Final captures use explicit native active-window/focus readiness. Snapshot GDK
+warnings are retained, not suppressed or claimed resolved.
+
+The coherent local checkpoint covers16 source/test/documentation paths, including
+the related RDP test fixture correction. Its exact commit/tree, staged inventory,
+source equivalence, clean-checkout and read-only remote results are recorded in
+`macro-quick-launcher-mission-report.md` under the evidence directory above.
+Generated images, manifests, profiles, logs and review archives remain outside Git.
+The consolidated review preserves the prior Settings archive unchanged and adds
+current launcher/shortcut evidence and the new118-image candidate.
+
+**LOCAL CHECKPOINT: implementation and mandatory nonvisual checks complete;
+PUSH READINESS BLOCKED pending consolidated Settings/launcher design and exact
+immutable artifact approval. REMOTE CI UNVERIFIED.** The existing approved a579
+artifact stays active. No reference promotion, remote write, broader Step10/11,
+threshold/mask/gate/ratchet change or acceptance of prior unresolved debt occurs.
+This closeout is documentation-only; it does not require repeating unchanged
+technical validation. Next action is owner visual/reference review, then explicitly
+authorized activation and the complete final gate.
+
+Final staged review removed one extra blank line at EOF from the new widget test.
+Its AST including location attributes and compiled code are byte-identical; the
+exact before/after hashes are recorded in `post-gate-formatting-equivalence.json`.
+All other final gate technical inputs remain byte-identical. Mandatory lint-only
+and staged whitespace checks pass after this formatting-only correction; the full
+suite is not repeated for an equivalent test file. This is separate from the
+documentation-only closeout and does not change rendering inputs.

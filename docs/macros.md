@@ -66,11 +66,45 @@ to the password-change detection.
 
 ## Running a macro
 
+* **Run macro…** in *More session actions*, or **Ctrl+Alt+Shift+M** while a
+  connected terminal has focus. This opens the searchable Macro Quick Launcher.
 * Its **shortcut**, while a terminal has the keyboard focus. In a text field,
   or anywhere else, a macro's shortcut does nothing, so it can never type into
   a terminal in the background.
 * *More session actions → Run Macro ▸* (each with its shortcut hint).
 * *Manage Macros… → Run*.
+
+### Quick Launcher
+
+Type part of a macro's name to filter the alphabetically ordered list. Names
+without individual shortcuts are included. Up/Down changes the highlighted
+result; Enter or a click runs it. Highlighting alone never runs anything.
+Escape closes the launcher and returns focus to the original terminal without
+sending Escape or search text to it. Full names are available as tooltips;
+command bodies and secret steps are not displayed or searched.
+
+Change **Open macro launcher** under **Settings → Keyboard shortcuts → Macros**
+using the existing capture, conflict and reset controls. Ctrl+Shift+M remains
+the existing session-maximize shortcut. The launcher's Ctrl+Alt+Shift+M default
+is withheld if an existing user binding or unlocked macro already owns it;
+choose an available binding in Settings. Desktop-reserved shortcuts may never
+reach Ophion. Individual macro shortcuts remain available.
+
+The launcher shows the current execution scope, including Broadcast targets and
+busy sessions. A maximized tiled session shows **Single session · Broadcast
+paused** and is the only eligible target. Closing or disconnecting a session,
+changing Broadcast membership/state or changing the active session cancels an
+outdated launcher. Open it again to inspect the new scope. Macro edits update
+the list through the existing manager; a deleted or changed selection is checked
+again before execution. No new macro registry, executor or persistence format
+is introduced.
+
+The same execution entry point handles direct shortcuts, menus and the launcher.
+It checks the original terminal identities and effective targets before and
+after any confirmation. If a macro or target context changed during that dialog,
+nothing runs. Existing recorded steps, timing, confirmation and cancellation
+rules apply; macros do not gain parameter substitution or Production Safety
+enforcement through this launcher.
 
 ### Which sessions
 
@@ -96,6 +130,8 @@ session first." otherwise).
 * **Independent:** every session has its own player with the recorded timing;
   a slow session never holds the others up. A session that disconnects or
   closes during the run drops out, and the others go on.
+  Session-level maximize also prevents further input to other tiled sessions;
+  restoring tiles does not add new targets to an already started macro.
 * **Exactly once:** the steps go straight to each terminal, never through the
   broadcast mirroring, so no session gets them twice. Macro input is never
   recorded into another macro and never reaches the password-change detection.

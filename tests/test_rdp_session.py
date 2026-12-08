@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -103,6 +104,17 @@ class SessionTabTests(unittest.TestCase):
         self.trust = TrustStore(self.dir / "pins.json")
         self.runtime = RdpRuntime(registry=ChildRegistry(self.dir / "children.json"), trust_store=self.trust,
                                   reap=False)
+        self.processes = []
+        track = self.runtime.track
+
+        def track_process(process):
+            self.processes.append(process)  # retain exited attempts that runtime.track may prune
+            track(process)
+
+        tracker = mock.patch.object(self.runtime, "track", side_effect=track_process)
+        tracker.start()
+        self.addCleanup(tracker.stop)
+        self.addCleanup(self._join_processes)
         self.logs = []
         self.probes = []
         self.probe_answer = probe_result()
@@ -112,6 +124,17 @@ class SessionTabTests(unittest.TestCase):
             patcher = mock.patch(f"ophion.gtkui.rdp.tab.{target}", value)
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def _join_processes(self) -> None:
+        # Tabs are destroyed first (LIFO). Process exit alone does not finish registry.remove.
+        for process in self.processes:
+            if process.running:
+                process.stop_now()
+            process._waiter.join(timeout=5)
+            self.assertFalse(process._waiter.is_alive(), "RDP registry writer outlived fixture cleanup")
+            for reader in process._readers:
+                reader.join(timeout=5)
+                self.assertFalse(reader.is_alive(), "RDP output reader outlived fixture cleanup")
 
     def host(self, **rdp) -> HostEntry:
         return HostEntry("win-01", {"hostname": "10.0.0.50", "user": "CORP\\alice"}, protocol="rdp", id="h-win",
@@ -142,6 +165,55 @@ class SessionTabTests(unittest.TestCase):
         return tab.process is None and tab.last_outcome is not None
 
     # ------------------------------------------------------------ tests
+    def test_cleanup_joins_exited_registry_writer_before_removing_directory(self) -> None:
+        self.pin()
+        tab = self.tab(password="stored", lines=[CONNECTED], sleep=30)
+        self.assertTrue(pump_until(lambda: tab.connected_method == "log"))
+        process = tab.process
+        entered, release, joining, written = (threading.Event() for _ in range(4))
+        observed = []
+        save = self.runtime.registry._save
+        join = process._waiter.join
+
+        def delayed_save(data):
+            if not data:
+                entered.set()
+                if not release.wait(5):
+                    raise AssertionError("test did not release the registry writer")
+            save(data)
+            written.set()
+
+        def observed_join(timeout=None):
+            joining.set()
+            return join(timeout)
+
+        def release_at_join():
+            try:
+                observed.append(joining.wait(5))
+                observed.append(self.dir.exists() and process._waiter.is_alive())
+            finally:
+                release.set()
+
+        observer = threading.Thread(target=release_at_join, daemon=True)
+        with mock.patch.object(self.runtime.registry, "_save", side_effect=delayed_save), \
+                mock.patch.object(process._waiter, "join", side_effect=observed_join):
+            try:
+                tab.destroy()
+                self.assertTrue(entered.wait(5), "waiter did not reach the registry write")
+                self.assertFalse(process.running)  # stop_now/running-only cleanup is insufficient
+                observer.start()
+                self._join_processes()
+            finally:
+                release.set()
+                if observer.ident is not None:
+                    observer.join(timeout=5)
+        self.assertEqual(observed, [True, True])
+        self.assertTrue(written.is_set())
+        self.assertFalse(process._waiter.is_alive())
+        self.assertEqual(self.runtime.registry.entries(), {})
+        self.tmp.cleanup()
+        self.assertFalse(self.dir.exists())
+
     def test_verified_nla_login_with_a_typed_password_offers_save(self) -> None:
         self.pin()
         service = mock.Mock()

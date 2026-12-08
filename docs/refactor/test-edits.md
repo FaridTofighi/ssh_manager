@@ -254,3 +254,27 @@ Integration retained the existing dialog-width, radius-scale and11px typography 
 Final mapped resize/search inspection found an adaptive field retaining its38px wide-row allocation after narrowing while its stacked children required65px. A controlled probe retained27px child overflow across paint frames, search, keyboard focus and elapsed time; explicitly requesting a resize corrected it. The production component now declares height-for-width and selects orientation during measurement. The unchanged probe then records65px narrow allocations and zero child overflow before any diagnostic resize. The additive Audit regression checks actual field-child bounds after wide/narrow/search transitions, rather than relying on card padding to conceal overflow. Earlier screenshots and failed diagnostics remain external; no original assertion was weakened.
 
 The final integrated suite exposed a latent tree restoration failure: GTK can validate additional rows after the first paint, after the old restoration had clamped and discarded its requested position. A controlled real-row CPU-cost probe reproduces1625px instead of1235px without changing the original assertion or inserting sleeps. The narrow correction retains the requested anchor and rearms restoration on extent changes; user navigation, selection, rebuild and destruction invalidate or replace it. Five additive regressions cover delayed validation, user override, keyboard/expansion, navigation before pending restoration completes, rebuild and cleanup. Original selection/scroll tolerances remain unchanged; no Sidebar geometry or renderer change. The separate pane-click X11Window initialization failure remains causally unverified: diagnostic successes are not a correction, and its original test remains intact.
+
+## 2026-12-08 — Macro launcher milestone: RDP fixture-owned writer cleanup
+
+The full integrated gate exposed `tests/test_rdp_session.py::SessionTabTests::test_tls_or_heuristic_never_offers_save`
+failing in `TemporaryDirectory.cleanup`, with `OSError: [Errno 39] Directory not empty`.
+Its behavior/security assertions had completed successfully. A controlled diagnostic
+paused the real child-registry waiter immediately before saving its removed entry,
+then released it at `rmtree`'s final `rmdir`: the waiter recreated `children.json`
+and reproduced the exact failure without sleeps, retries or assertion changes.
+
+The fixture now retains all processes passed through its own runtime's `track`,
+destroys tabs in the original cleanup order, then stops any remaining process and
+joins each waiter/output reader with bounded failure assertions before removing the
+temporary directory. Merely waiting for the child PID or filtering `running`
+processes is insufficient because registry removal follows child exit on a waiter.
+One additive Event-synchronized regression verifies that the directory still exists
+when joining an already-exited child, its final registry write completes, and no
+writer remains before removal. All 15 original test methods are AST-identical;
+the file's 16 tests pass. No RDP production implementation, security policy,
+timeout assertion, skip policy, threshold or exception-ignore flag changes.
+
+Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/macro-launcher/rdp-heuristic-diagnostic/`.
+This test-owned resource correction does not close the broader production
+child-process/lifecycle debt. Earlier failed gate and diagnostic evidence is retained.
