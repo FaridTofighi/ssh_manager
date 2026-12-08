@@ -1135,8 +1135,9 @@ def build_css(
     values = _values(palette, motion, tokens, font_pt)
     values["density_rules"] = _density_rules(tokens, values)
     from .settings import stylesheet as settings_stylesheet
+    from .file_transfer import stylesheet as transfer_stylesheet
 
-    return _TEMPLATE.substitute(values) + settings_stylesheet(tokens)
+    return _TEMPLATE.substitute(values) + settings_stylesheet(tokens) + transfer_stylesheet(tokens)
 
 
 _COLOR_REF = re.compile(r"@([A-Za-z_][A-Za-z0-9_]*)")

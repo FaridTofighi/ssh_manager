@@ -109,8 +109,9 @@ credential's (`credential:<id>` in the encrypted password file).
     remains native OpenSSH even when the original tab uses Paramiko.
     Removed Store IDs and changed Folder endpoints require reopening the Host;
     a Folder path is not a durable UUID. Temporary hosts are not persisted.
-  - **Not affected:** there is no SFTP browser, and broadcast only sends
-    keystrokes.
+  - **File transfer:** FTP, FTPS and SFTP use the existing credential services
+    through their file-browser connection controller; see [file transfer](file-transfer.md).
+    Broadcast only sends keystrokes and does not resolve credentials.
 
 ## Moving credentials to another computer
 

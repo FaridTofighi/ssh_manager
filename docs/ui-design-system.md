@@ -445,3 +445,34 @@ Favorites-list and old header allocation tests conflict intentionally with the n
 information architecture; propose replacement assertions for stable rail geometry,
 independent view state and content reachability after owner inspection. Do not weaken
 unrelated row-pitch, terminal-space, focus-clearance or density requirements.
+
+
+## File Transfer Workspace
+
+File Transfer uses the established Relay palette and density, with one shared native
+presentation for FTP, FTPS and SFTP. Keep Local/Remote identity explicit in icons and
+text, with actual Host alias in the remote pane. Protocol and security policy belong
+to workspace tools; connection status stays in the existing session status bar.
+Primary Upload/Download actions delegate to the existing transfer controller.
+
+Separate navigation, location/filter and file-management actions. Long breadcrumbs
+scroll horizontally and remain editable; tooltips expose full values. Preserve
+native efficient TreeView tables, metadata columns, multi-selection, sorting and
+keyboard/context actions. Names are primary; metadata uses secondary palette roles
+except when selected. Mode bits, not extensions, identify executables. No per-file
+card widgets or extra remote metadata requests.
+
+Scope surfaces, header treatment, separators, selection/hover/focus, footer and
+progress styling to file-browser/transfer classes. `Size.TREE_ROW`, `Size.ICON`,
+`Size.TOOLBAR_BUTTON`, `Space` and `Radius` supply density values rather than a
+separate FTP theme. Retain native focus outlines and meaningful accessible names.
+Transfer jobs use compact native rows with wrapping actions; conflict/properties
+reuse Settings cards/fields. Existing 120–220 px transfer-list height bounds remain.
+These are source-level composition decisions, not measured geometry claims.
+
+Visual and interactive UI testing: **DEFERRED TO OWNER — EXPLICITLY AUTHORIZED**
+for this redesign. Intentional reference changes include file-pane surfaces/rows,
+headers, navigation/location/filter spacing, Local/Remote identity and transfer
+buttons, security state, progress panel and properties/conflict dialogs. Consolidate
+reference maintenance after owner inspection; do not change artifacts, thresholds,
+masks, comparator mathematics or CI policy to accept this implementation.

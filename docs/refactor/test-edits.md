@@ -372,3 +372,19 @@ under this mission's exemption. A future owner-accepted replacement should asser
 permanent rail navigation, one contextual tree, independent history, unchanged
 content readability/focus clearance and contextual chips. Do not weaken unrelated
 density, terminal-space, renderer or reference-integrity contracts.
+
+
+## 2026-12-08 — File Transfer Workspace redesign
+
+No existing tests, assertions, skips, fixtures, CI selectors, architecture allowances
+or visual artifacts are changed. Two additive GTK-free modules provide 46 cases for
+truthful security/availability presentation, job states/actions, existing conflict
+choices and delayed Properties result cancellation. The focused integration run
+also retains existing in-memory transfer, filesystem helper, settings/parser/log,
+API/architecture/alias/patch-target and stylesheet-source checks. No GUI-driven or
+network-backed tests run under the explicit owner exemption.
+
+Intentional UI changes require future consolidated reference maintenance for file
+panes, tools, table/header surfaces, security wording and transfer/properties/conflict
+presentation. Existing screenshot and interaction assertions remain for normal CI;
+no current visual/full-gate acceptance is implied by the nonvisual checkpoint.

@@ -1156,3 +1156,56 @@ performance, Settings/Host visual-reference and other engineering debt remains.
 Actual UI behavior and large-inventory runtime responsiveness await owner testing.
 Exact final checks, commit and clean-tree status are recorded in the integrated report:
 `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/activity-rail/activity-rail-redesign-report.md`.
+
+
+## 2026-12-08 — Shared File Transfer Workspace redesign checkpoint
+
+Owner authorizes the native FTP/SFTP/FTPS presentation refactor, directly related
+helpers, focused nonvisual checks, documentation and local commits. Starting state:
+`feature/environments`, clean HEAD `e22547cbaaa958abf8d752c02beb8f0e1919055d`.
+All preceding Activity Rail, Host/Settings, close-protection and split-authentication
+checkpoints remain preserved. No remote push is authorized for this mission.
+
+One shared workspace now separates protocol/security/tools from Local/Remote pane
+identity, Upload/Download, navigation, editable breadcrumbs/filter, management,
+native metadata table and contextual footer. Relay tokens govern scoped surfaces,
+row padding, metadata, focus and separator styling. Existing native model/sorting,
+selection, shortcuts, DnD, listing batches/cancellation, read-only checks, bookmarks,
+remote-only mode and session lifecycle remain on their established services.
+Compact transfer rows show actual progress/state and retain pause/resume, cancellation,
+retry, reveal, clear and limit callbacks; the collapsed toggle reports active jobs.
+Properties/conflict use shared configuration components. Delayed Properties callbacks
+are guarded after dialog closure; completed chmod retains the pane refresh.
+
+Disconnected SFTP/verified FTPS state now says “Encryption required”; only a connected
+transport says “Encrypted”. FTP/unverified-FTPS warnings remain. No security policy,
+credential resolution, protocol backend, queue, persistence format, dependency,
+Inventory or terminal/Broadcast change. Existing APIs/patch targets are retained
+through presentation extraction, without allowance or baseline expansion.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No GUI-driven tests, manual walkthrough, mapped validation, screenshots, geometry
+measurement, snapshot candidate or full quality gate is run. Existing CI, tests,
+comparator, thresholds, masks, artifact integrity and approved reference source
+`a57985e9963def1fbcc515562467ad2307c2aa4c` remain unchanged. Intentional file-workspace,
+progress and dialog differences await consolidated owner reference maintenance.
+
+Integrated nonvisual run: **124 passed in7.52s, zero failures/skips**, including46
+new pure presenter/lifetime cases,61 existing transfer/backend/helper cases and17
+source/API/architecture/compatibility/style checks. DISPLAY/WAYLAND_DISPLAY unset;
+no application widgets or remote connections. Mandatory Ruff0.14.2 and mypy1.18.2
+(eight modules) PASS; API zero missing/changed, architecture zero regressions;
+source syntax/compilation and whitespace verified before commit. No existing test
+weakening. Initial implementation integration findings were resolved with bounded
+presentation helpers and preserved patchable surfaces, not expanded allowances.
+
+Known preexisting source limitations remain: clipboard entries record side rather
+than originating tab, so cross-tab clipboard source attribution is not guaranteed;
+a backend close queued behind running work can be cancelled by worker shutdown;
+nonmodal Properties does not provide a reconnect-safe transaction. These are not
+introduced or claimed fixed by this presentation mission. Actual transfer UI,
+large-directory responsiveness, allocation and accessibility remain owner-unverified.
+No full PUSH READY/MERGE READY or remote CI success is claimed.
+
+Exact final checks, coverage, commit and Git status are recorded externally:
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/file-transfer/file-transfer-redesign-report.md`.

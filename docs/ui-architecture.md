@@ -695,3 +695,32 @@ to the owner. Source/static results are not evidence of working authentication o
 runtime interaction. Existing CI, tests, reference artifacts and thresholds remain
 unchanged. No vertical/nested split feature is introduced: the current action
 creates one horizontal two-pane split, while session duplication uses normal open.
+
+
+### Shared File Transfer presentation (2026-12-08)
+
+`file_browser/tab.py` remains the session/connection and transfer composition root.
+`workspace.py` builds shared protocol/security/tools chrome and synchronizes existing
+pane actions and transfer counts. `presentation_state.py` is GTK-free display policy:
+connection-aware security claims and toolbar availability, not authorization.
+`pane.py` retains filesystem navigation, models, selection, operation callbacks and
+DnD; `pane_layout.py::PanePresentation` owns native composition, responsive path
+controls, row styling, theme/density listeners and their teardown. Existing exported
+widget attributes and patchable module names remain available.
+
+`transfers.py` and `properties.py` retain public dialog/panel APIs and operation
+handlers. `transfer_widgets.py` and `property_widgets.py` compose native rows/cards;
+`transfer_presentation.py` computes job action state and guards delayed dialog results.
+Shared Settings form components and wrapping action rows are reused. No transfer
+backend, queue, credential, persistence or session routing implementation is duplicated.
+All remote work stays behind the existing worker/dispatcher and backend boundaries.
+
+`theme/file_transfer.py` contributes scoped rules to the single application CSS
+provider, using existing palette and density tokens. No global TreeView restyling,
+new theme provider or runtime dependency. Theme/density updates do not reconnect or
+reload directories. The unparented desktop-drop pane is explicitly destroyed by the
+existing tab teardown, including its new listener cleanup.
+
+Owner exemption: only focused pure/source/static checks run for this mission;
+interactive behavior, allocation, visuals and accessibility acceptance await owner
+inspection. Existing visual governance and CI remain mandatory and unchanged.
