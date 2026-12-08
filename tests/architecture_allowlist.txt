@@ -1,0 +1,3 @@
+# Modules outside ophion/gtkui that may import gi or ophion.gtkui at module level (ratchet: a new violation
+# fails tests/test_architecture_boundaries.py, and so does an entry whose violation is gone).
+# One module per line, "module  # why".

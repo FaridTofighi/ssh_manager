@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ssh_manager.config import HostEntry
-from ssh_manager.gtkui.constants import RowKind
-from ssh_manager.gtkui.host_facts import (
+from ophion.config import HostEntry
+from ophion.gtkui.constants import RowKind
+from ophion.gtkui.host_facts import (
     AuthKind,
     LatencyLevel,
     address_text,
@@ -20,8 +20,8 @@ from ssh_manager.gtkui.host_facts import (
     ssh_command_text,
     uses_proxy,
 )
-from ssh_manager.gtkui.host_history import EVENT_LIMIT, HostHistory
-from ssh_manager.gtkui.latency import LatencyProbe
+from ophion.gtkui.host_history import EVENT_LIMIT, HostHistory
+from ophion.gtkui.latency import LatencyProbe
 
 
 def host(**options):
@@ -76,7 +76,6 @@ class AuthTests(unittest.TestCase):
         keyed = host(identityfile="/nonexistent/id_ed25519")
         summary = auth_summary(keyed)
         self.assertEqual((summary.kind, summary.label, summary.caption), (AuthKind.KEY, "SSH key", "Using ed25519 authentication"))
-        self.assertEqual(auth_summary(keyed, vault=True).kind, AuthKind.VAULT)
         self.assertEqual(auth_summary(keyed, credential_name="ops").label, "Credential: ops")
         self.assertEqual(auth_summary(host(), has_password=True).caption, "Using password authentication")
         self.assertEqual(auth_summary(host()).label, "Agent")

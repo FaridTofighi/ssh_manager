@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from ssh_manager.auth_flow import (
+from ophion.auth_flow import (
     MAX_ATTEMPTS,
     AuthOutcome,
     Decision,
@@ -21,9 +21,9 @@ from ssh_manager.auth_flow import (
     SaveOffer,
     source_phrase,
 )
-from ssh_manager.config import GroupConfig, HostEntry
-from ssh_manager.credentials import CredentialStore
-from ssh_manager.secure_store import InMemoryKeyring, SecureStore
+from ophion.config import GroupConfig, HostEntry
+from ophion.credentials import CredentialStore
+from ophion.secure_store import InMemoryKeyring, SecureStore
 
 SECRET = "typed pa$$ 'w`rd' %s ü "  # spaces (also trailing), quotes, $, %, backtick, Unicode
 EDGE_PASSWORDS = [SECRET, " leading", "trailing ", 'dq"uote', "$(rm -rf ~)", "%h%p%%", "`id`", "пароль-密码",
@@ -104,7 +104,7 @@ class FlowTests(unittest.TestCase):
         self.assertIsNotNone(fresh.on_authenticated("sentinel", SaveContext())[0])
 
     def test_stored_source_success_is_never_offered(self) -> None:
-        for source in ("vault", "credential", "host", "legacy", "session", "manual"):
+        for source in ("credential", "host", "legacy", "session", "manual"):
             flow = PasswordFlow("web")
             flow.attempt(source, "pw")
             self.assertEqual(flow.on_authenticated("sentinel", SaveContext()), (None, ""), source)
@@ -122,12 +122,12 @@ class FlowTests(unittest.TestCase):
         self.assertTrue(offer.message.startswith("Login appears to have succeeded"))
         self.assertIn("Other hosts are not changed.", offer.message)
 
-    def test_vault_overrides_and_is_explained(self) -> None:
+    def test_a_shared_credential_is_named_not_overridden(self) -> None:
         flow = self.flow()
         flow.attempt("retry", SECRET)
-        offer, notice = flow.on_authenticated("sentinel", SaveContext(vault_label="Prod vault"))
-        self.assertIsNone(offer)
-        self.assertIn("vault entry ‘Prod vault’, which overrides", notice)
+        offer, notice = flow.on_authenticated("sentinel", SaveContext(credential_name="Ops"))
+        self.assertIsNotNone(offer)  # the host gets its own password; the credential stays as it is
+        self.assertEqual(notice, "")
 
     def test_read_only_offers_session_only(self) -> None:
         offer = SaveOffer("web", True, SaveContext(can_save=False, reason="The inventory is read-only."))
@@ -140,7 +140,7 @@ class FlowTests(unittest.TestCase):
     def test_first_prompt_and_phrases(self) -> None:
         self.assertEqual(PasswordRequest("web", TARGET, 1).message, "Enter the password for ops@web.internal:22.")
         self.assertEqual(source_phrase("host"), "saved password (host-specific password)")
-        self.assertEqual(source_phrase("vault"), "saved password (vault entry)")
+        self.assertEqual(source_phrase("credential", "Ops"), "saved password (credential ‘Ops’)")
         self.assertEqual(source_phrase("legacy"), "saved password")
         self.assertEqual(source_phrase("retry"), "password you entered")
 
@@ -153,7 +153,7 @@ class FlowTests(unittest.TestCase):
 # ---------------------------------------------------------------- controller
 class ControllerTests(unittest.TestCase):
     def setUp(self) -> None:
-        from ssh_manager.gtkui.controllers.credentials_controller import CredentialController
+        from ophion.gtkui.controllers.credentials_controller import CredentialController
 
         self.tmp = tempfile.TemporaryDirectory()
         self.keyring = RecordingKeyring()
@@ -167,7 +167,7 @@ class ControllerTests(unittest.TestCase):
         self.notes = []
         self.rebuilds = []
         self.win = SimpleNamespace(
-            _credential_store=self.store, _secure_store=self.secure, _vault=None,
+            _credential_store=self.store, _secure_store=self.secure,
             _notify=lambda message, *a, **k: self.notes.append(message),
             _settings=SimpleNamespace(),
             manager=SimpleNamespace(allows_display_names=True, read_only=False, tree={"Acme": {"prod": self.group}}),
@@ -237,14 +237,12 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.creds.save_host_password(self.web, SECRET)[0], "blocked")
         self.assertIsNone(self.store.private_for_host("h-web"))
 
-    def test_context_names_the_shared_credential_and_a_vault(self) -> None:
+    def test_context_names_the_shared_credential(self) -> None:
         context = self.creds.password_save_context(self.web)
         self.assertEqual((context.can_save, context.credential_name, context.has_private), (True, "Ops", False))
         self.creds.save_host_password(self.web, SECRET)
         context = self.creds.password_save_context(self.web)
         self.assertEqual((context.credential_name, context.has_private), ("Ops", True))
-        self.web.metadata["vault_id"] = "v1"
-        self.assertTrue(self.creds.password_save_context(self.web).vault_label)
 
     def test_describe_password_source(self) -> None:
         self.assertEqual(self.creds.describe_password_source(PasswordResolution("x", "credential", self.shared.id)),
@@ -317,13 +315,16 @@ class TabFlowTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.tmp.name}).start()
-        mock.patch("ssh_manager.gtk_terminal.shutil.which", return_value="/usr/bin/sshpass").start()
-        mock.patch("ssh_manager.gtk_terminal.os.kill").start()
+        mock.patch("ophion.gtk_terminal.shutil.which", return_value="/usr/bin/sshpass").start()
+        mock.patch("ophion.gtk_terminal.os.kill").start()
+        # The host-key pre-flight (tests/test_hostkey_unknown_password_hosts.py) runs in a thread; here the key is known.
+        mock.patch("ophion.gtk_terminal.TerminalTab._preflight_then_start",
+                   lambda tab, argv, envv: tab._start_child(argv, envv)).start()
         self.requests = []
         self.offers = []
-        mock.patch("ssh_manager.gtk_terminal.PasswordRequestDialog",
+        mock.patch("ophion.gtk_terminal.PasswordRequestDialog",
                    side_effect=lambda parent, request, on_done: self._new(self.requests, request, on_done)).start()
-        mock.patch("ssh_manager.gtk_terminal.SavePasswordDialog",
+        mock.patch("ophion.gtk_terminal.SavePasswordDialog",
                    side_effect=lambda parent, offer, on_decision: self._new(self.offers, offer, on_decision)).start()
         self.logs = []
 
@@ -337,10 +338,10 @@ class TabFlowTests(unittest.TestCase):
         return bucket[-1]
 
     def tab(self, resolution=PasswordResolution("credential-pw", "credential", "c1"), service=None, autostart=True):
-        from ssh_manager.gtk_terminal import TerminalTab
+        from ophion.gtk_terminal import TerminalTab
 
         self.service = service if service is not None else FakeService()
-        with mock.patch("ssh_manager.gtk_terminal.Vte.Terminal.spawn_async"):
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async"):
             tab = TerminalTab(HostEntry("web", {"hostname": "web.internal", "user": "ops"}),
                               lambda message, level: self.logs.append(message), autostart=False,
                               password_provider=lambda: resolution, password_service=self.service)
@@ -466,16 +467,16 @@ class TabFlowTests(unittest.TestCase):
         self.login(tab)
         self.assertEqual(self.offers, [])
 
-    def test_vault_entry_overrides(self) -> None:
-        tab = self.tab(service=FakeService(context=SaveContext(vault_label="Prod vault")))
+    def test_a_host_with_a_shared_credential_is_offered_its_own_password(self) -> None:
+        tab = self.tab(service=FakeService(context=SaveContext(credential_name="Ops")))
         self.started(tab)
         self.denied(tab)
         self.fire_retry(tab)
         self.requests[-1].on_done(SECRET)
         self.started(tab)
         self.login(tab)
-        self.assertEqual(self.offers, [])
-        self.assertTrue(any("overrides" in message for message in self.logs))
+        self.assertEqual(len(self.offers), 1)
+        self.assertFalse(any("overrides" in message for message in self.logs))
 
     def test_read_only_host_offers_session_only(self) -> None:
         tab = self.tab(service=FakeService(context=SaveContext(can_save=False, reason="The inventory is read-only.")))
@@ -501,7 +502,7 @@ class TabFlowTests(unittest.TestCase):
         self.assertEqual(self.offers, [])
 
     def test_missing_sshpass_never_prompts_or_offers(self) -> None:
-        with mock.patch("ssh_manager.gtk_terminal.shutil.which", return_value=None):
+        with mock.patch("ophion.gtk_terminal.shutil.which", return_value=None):
             tab = self.tab()
             self.started(tab)
             self.login(tab)
@@ -588,8 +589,8 @@ class TabFlowTests(unittest.TestCase):
         self.assertEqual(self.service.saved, [SECRET])
 
     def test_password_never_reaches_logs_or_notifications(self) -> None:
-        with self.assertLogs("ssh_manager", level=logging.DEBUG) as captured:
-            logging.getLogger("ssh_manager").debug("start")
+        with self.assertLogs("ophion", level=logging.DEBUG) as captured:
+            logging.getLogger("ophion").debug("start")
             service = FakeService(results=[("error", "Could not save the password."), ("saved", "Password saved.")])
             tab = self.tab(service=service)
             self.started(tab)
@@ -611,7 +612,7 @@ class DialogTests(unittest.TestCase):
     def test_password_request_dialog(self) -> None:
         from gi.repository import Gtk
 
-        from ssh_manager.gtkui.dialogs.password import PasswordRequestDialog
+        from ophion.gtkui.dialogs.password import PasswordRequestDialog
 
         answers = []
         request = PasswordRequest("web", TARGET, 2, rejected=source_phrase("credential", "Ops"))
@@ -638,7 +639,7 @@ class DialogTests(unittest.TestCase):
     def test_save_password_dialog(self) -> None:
         from gi.repository import Gtk
 
-        from ssh_manager.gtkui.dialogs.password import SavePasswordDialog
+        from ophion.gtkui.dialogs.password import SavePasswordDialog
 
         decisions = []
         replies = ["Saved passwords are locked.", None]
@@ -675,13 +676,16 @@ class EndToEndTests(unittest.TestCase):
 
         self.tmp = tempfile.TemporaryDirectory()
         mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.tmp.name}).start()
-        mock.patch("ssh_manager.gtk_terminal.shutil.which", return_value="/usr/bin/sshpass").start()
-        mock.patch("ssh_manager.gtk_terminal.os.kill").start()
-        self.spawn = mock.patch("ssh_manager.gtk_terminal.Vte.Terminal.spawn_async").start()
+        mock.patch("ophion.gtk_terminal.shutil.which", return_value="/usr/bin/sshpass").start()
+        mock.patch("ophion.gtk_terminal.os.kill").start()
+        # The host-key pre-flight (tests/test_hostkey_unknown_password_hosts.py) runs in a thread; here the key is known.
+        mock.patch("ophion.gtk_terminal.TerminalTab._preflight_then_start",
+                   lambda tab, argv, envv: tab._start_child(argv, envv)).start()
+        self.spawn = mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async").start()
         self.requests, self.offers = [], []
-        mock.patch("ssh_manager.gtk_terminal.PasswordRequestDialog",
+        mock.patch("ophion.gtk_terminal.PasswordRequestDialog",
                    side_effect=lambda p, r, cb: self.requests.append(FakeDialog(r, cb)) or self.requests[-1]).start()
-        mock.patch("ssh_manager.gtk_terminal.SavePasswordDialog",
+        mock.patch("ophion.gtk_terminal.SavePasswordDialog",
                    side_effect=lambda p, o, cb: self.offers.append(FakeDialog(o, cb)) or self.offers[-1]).start()
         self.sandbox = WindowSandbox(store=True)
         self.addCleanup(self.sandbox.close)
@@ -754,8 +758,8 @@ class ConnectorTests(unittest.TestCase):
     """Paramiko backend: the same retry dialog (max 3), nothing saved, the UI is told after a login."""
 
     def connector(self, responses, accept):
-        from ssh_manager.connection_state import ConnectionStateMachine
-        from ssh_manager.connector import Connector, TryResult
+        from ophion.connection_state import ConnectionStateMachine
+        from ophion.connector import Connector, TryResult
         from tests.test_connector import FakePasswordDialog, Settings
 
         self.dialog = FakePasswordDialog(responses)
@@ -826,7 +830,7 @@ class ParamikoWiringTests(unittest.TestCase):
         win = sandbox.window
         host = win.tree.find_host_by_alias("web-01")
         captured = {}
-        with mock.patch("ssh_manager.gtkui.controllers.session_controller.Connector.connect_to_host",
+        with mock.patch("ophion.gtkui.controllers.session_controller.Connector.connect_to_host",
                         side_effect=lambda cfg, password_provider=None, describe_source=None:
                         captured.update(cfg=cfg, describe=describe_source)):
             win.sessions.open_host_paramiko(host, password_provider=lambda: PasswordResolution(None, "none"))
@@ -836,7 +840,7 @@ class ParamikoWiringTests(unittest.TestCase):
         self.assertFalse(hasattr(captured["cfg"], "remember_password_default"))
         self.assertEqual(connector._verified_callbacks, [tab.offer_save_password])
         offers = []
-        with mock.patch("ssh_manager.gtk_terminal.SavePasswordDialog",
+        with mock.patch("ophion.gtk_terminal.SavePasswordDialog",
                         side_effect=lambda p, o, cb: offers.append(FakeDialog(o, cb)) or offers[-1]):
             connector._verified_callbacks[0](SECRET)
         self.assertEqual(offers[-1].request.title, "Save this password for ‘web-01’?")

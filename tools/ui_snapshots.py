@@ -32,12 +32,26 @@ os.environ["XDG_DATA_HOME"] = str(_SANDBOX / "data")
 for _sub in ("home", "config", "data"):
     (_SANDBOX / _sub).mkdir(parents=True, exist_ok=True)
 
+
+class SnapshotPath(type(Path())):
+    """Stable synthetic display path; filesystem operations still use the private sandbox."""
+
+    def __str__(self) -> str:
+        physical = super().__str__()
+        root = str(_SANDBOX)
+        if physical == root or physical.startswith(root + os.sep):
+            return "/home/alice/Ophion/snapshot-fixtures" + physical[len(root):]
+        return physical
+
+    def __fspath__(self) -> str:
+        return super().__str__()
+
 import gi  # noqa: E402
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("Vte", "2.91")
-from gi.repository import Gdk, Gio, GLib, Gtk  # type: ignore  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # type: ignore  # noqa: E402
 
 SAMPLE_INVENTORY = {
     "production/web.conf": """Host web-01
@@ -219,7 +233,7 @@ def _patch_toplevel_mapping() -> None:
 def _stub_terminal_io() -> None:
     """Replace network-bound terminal behaviour with deterministic fakes."""
 
-    from ssh_manager import gtk_terminal
+    from ophion import gtk_terminal
 
     def fake_fetch(tab) -> None:
         GLib.idle_add(tab._apply_stats_result, dict(FAKE_STATS))
@@ -253,8 +267,39 @@ def _pump(iterations: int = 400) -> None:
         Gtk.main_iteration_do(False)
 
 
+def _wait_snapshot_ready(ready: Callable[[], bool], description: str, timeout_ms: int = 2000) -> None:
+    """Dispatch delayed widget work until an actual fixture condition holds, or fail boundedly."""
+
+    if ready():
+        return
+    loop = GLib.MainLoop()
+    expired = False
+
+    def check() -> bool:
+        if ready():
+            loop.quit()
+        return GLib.SOURCE_CONTINUE
+
+    def timeout() -> bool:
+        nonlocal expired
+        expired = True
+        loop.quit()
+        return GLib.SOURCE_CONTINUE
+
+    poll = GLib.timeout_add(5, check)
+    deadline = GLib.timeout_add(timeout_ms, timeout)
+    try:
+        loop.run()
+    finally:
+        GLib.source_remove(poll)
+        GLib.source_remove(deadline)
+    if expired:
+        raise RuntimeError(f"Snapshot readiness timed out: {description}")
+
+
 # ------------------------------------------------------------------- capture
-def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered=None) -> None:
+def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered=None,
+            before_capture: Callable[[], None] | None = None) -> None:
     offscreen = Gtk.OffscreenWindow()
     offscreen.set_default_size(width, height)
     parent = widget.get_parent()
@@ -263,31 +308,39 @@ def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered
     offscreen.add(widget)
     widget.set_size_request(width, height)
     offscreen.show_all()
-    _pump()
-    # Lay out once and run what that queued (idle callbacks reacting to the final
-    # allocation, e.g. the search keycap), then capture.
-    offscreen.get_surface()
-    _pump()
-    surface = offscreen.get_surface() if offscreen.get_scale_factor() > 1 else None
-    pixbuf = None if surface is not None else offscreen.get_pixbuf()
-    if surface is not None:
-        surface.write_to_png(str(path))  # device pixels (HiDPI: GDK_SCALE=2)
-        print(f"saved {path}")
-    elif pixbuf is not None:
-        pixbuf.savev(str(path), "png", [], [])
-        print(f"saved {path}")
-    else:
-        print(f"FAILED {path}")
-    if on_rendered is not None:
-        on_rendered(widget)
-    offscreen.remove(widget)
-    widget.set_size_request(-1, -1)
-    if parent is not None:
-        parent.add(widget)
-    offscreen.destroy()
+    try:
+        _pump()
+        # Lay out once and run what that queued (idle callbacks reacting to the final
+        # allocation, e.g. the search keycap), then capture.
+        offscreen.get_surface()
+        _pump()
+        if before_capture is not None:
+            before_capture()
+            offscreen.queue_draw()
+            offscreen.get_surface()
+            _pump()
+        surface = offscreen.get_surface() if offscreen.get_scale_factor() > 1 else None
+        pixbuf = None if surface is not None else offscreen.get_pixbuf()
+        if surface is not None:
+            surface.write_to_png(str(path))  # device pixels (HiDPI: GDK_SCALE=2)
+            print(f"saved {path}")
+        elif pixbuf is not None:
+            pixbuf.savev(str(path), "png", [], [])
+            print(f"saved {path}")
+        else:
+            print(f"FAILED {path}")
+        if on_rendered is not None:
+            on_rendered(widget)
+    finally:
+        offscreen.remove(widget)
+        widget.set_size_request(-1, -1)
+        if parent is not None:
+            parent.add(widget)
+        offscreen.destroy()
 
 
-def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: int = 800, on_rendered=None) -> None:
+def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: int = 800, on_rendered=None,
+                   *, before_capture: Callable[[], None] | None = None) -> None:
     """Render a toplevel window (titlebar + content) into ``path``."""
 
     titlebar = window.get_titlebar()
@@ -306,13 +359,15 @@ def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: in
     if child is not None:
         window.remove(child)
         holder.pack_start(child, True, True, 0)
-    _render(holder, path, width, height, on_rendered)
-    if child is not None:
-        holder.remove(child)
-        window.add(child)
-    if titlebar is not None:
-        holder.remove(titlebar)
-        window.set_titlebar(titlebar)
+    try:
+        _render(holder, path, width, height, on_rendered, before_capture)
+    finally:
+        if child is not None:
+            holder.remove(child)
+            window.add(child)
+        if titlebar is not None:
+            holder.remove(titlebar)
+            window.set_titlebar(titlebar)
 
 
 def capture_dialog(dialog: Gtk.Dialog, path: Path, width: int = 0, height: int = 0) -> None:
@@ -360,7 +415,7 @@ def capture_popovers(window, path: Path) -> None:
 
     import cairo
 
-    from ssh_manager.gtkui.theme.loader import current_palette
+    from ophion.gtkui.theme.loader import current_palette
 
     header = window._header
     offscreen = Gtk.OffscreenWindow()
@@ -465,6 +520,9 @@ def chrome_budget(window, holder) -> dict:
         "width_share": (terminal[2] / total_w) if terminal else 0.0,
         "sidebar": sidebar[2] if sidebar else 0,
         "tree_rows": visible_rows,
+        # No compositing window manager (a private X server): Adwaita pulls the title bar 1px up over
+        # the window's border, so the top bar is 1px shorter.
+        "solid_csd": window.get_style_context().has_class("solid-csd"),
     }
 
 
@@ -683,7 +741,7 @@ def prepare_relay_match(window) -> None:
 
     import time
 
-    from ssh_manager.gtkui.constants import TreeColumn
+    from ophion.gtkui.constants import TreeColumn
 
     window._header.set_show_close_button(False)
     window._header.set_user_initials("AF")
@@ -714,10 +772,10 @@ def render_tree_icon_sheet(path: Path, tree_crops: dict) -> None:
     import cairo
     from gi.repository import Gdk, Pango, PangoCairo
 
-    from ssh_manager.gtkui.constants import Icons
-    from ssh_manager.gtkui.theme.tokens import DARK, LIGHT
-    from ssh_manager.gtkui.tree_icons import status_badge
-    from ssh_manager.gtkui.widgets.icons import render_tree_icon
+    from ophion.gtkui.constants import Icons
+    from ophion.gtkui.theme.tokens import DARK, LIGHT
+    from ophion.gtkui.tree_icons import status_badge
+    from ophion.gtkui.widgets.icons import render_tree_icon
 
     width, height = 1960, 1240
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
@@ -821,6 +879,33 @@ def prepare_tree_icons(window) -> None:
     _pump()
 
 
+def _tree_icons_extent(window) -> int:
+    """Bottom of every expanded fixture row, not merely the last row that fits."""
+
+    tree = window.tree_view
+    path = Gtk.TreePath.new_first()
+    following = path.copy()
+    while _next_visible_path(tree, following):
+        path = following.copy()
+    last = tree.get_background_area(path, tree.get_column(0))
+    _bx, last_y = tree.convert_bin_window_to_widget_coords(last.x, last.y)
+    _tx, ty = tree.translate_coordinates(window._sidebar.stack, 0, 0)
+    extent = ty + last_y + last.height + 8
+    if extent > window._sidebar.stack.get_allocated_height():
+        raise RuntimeError("Tree-icon fixture viewport clips an expanded row or its overlay")
+    return extent
+
+
+def _wait_sidebar_scrollbar(window) -> None:
+    """Capture the real overlay thumb after fade-in, before GTK's later fade-out."""
+
+    bar = window._sidebar._scroller.get_vscrollbar()
+    _wait_snapshot_ready(
+        lambda: bar.get_mapped() and bar.get_opacity() == 1.0,
+        "Sidebar overlay scrollbar fully visible",
+    )
+
+
 def snapshot_density(default: str = "compact") -> str:
     """Density for a scenario; ``SSHM_DENSITY`` overrides it (regression runs)."""
 
@@ -833,11 +918,10 @@ def _make_window(app, base: Path, prefer_dark: bool, density: str = "", *, expan
 
     import json
 
-    from ssh_manager.gtk_app import SSHManagerWindow
-    from ssh_manager.settings import AppSettings
+    from ophion.gtk_app import SSHManagerWindow
+    from ophion.settings import AppSettings
 
     settings = AppSettings.load()
-    settings.master_password_disabled = True
     ui_state = base / ".ui_state.json"
     ui_state.write_text(
         json.dumps({"prefer_dark": bool(prefer_dark), "density": density or snapshot_density()}), encoding="utf-8"
@@ -855,14 +939,13 @@ def make_window_with_mode(app, base: Path, theme_mode: str, density: str = "", *
 
     import json
 
-    from ssh_manager.gtk_app import SSHManagerWindow
-    from ssh_manager.settings import AppSettings
+    from ophion.gtk_app import SSHManagerWindow
+    from ophion.settings import AppSettings
 
     (base / ".ui_state.json").write_text(
         json.dumps({"theme_mode": theme_mode, "density": density or snapshot_density()}), encoding="utf-8"
     )
     settings = AppSettings.load()
-    settings.master_password_disabled = True
     window = SSHManagerWindow(app, base, settings)
     window.host_page.latency.enabled = False
     if expanded:
@@ -874,7 +957,7 @@ def make_window_with_mode(app, base: Path, theme_mode: str, density: str = "", *
 def set_desktop_color_scheme(dark: bool) -> None:
     """Change ``org.gnome.desktop.interface color-scheme`` (use with GSETTINGS_BACKEND=memory)."""
 
-    from ssh_manager.gtkui.theme.loader import _interface_settings
+    from ophion.gtkui.theme.loader import _interface_settings
 
     settings = _interface_settings()
     if settings is not None:
@@ -962,8 +1045,8 @@ def sidebar_surface_child(out_dir: Path, theme: str) -> None:
     _pin_resolution()
     _patch_toplevel_mapping()
     _stub_terminal_io()
-    from ssh_manager import gtk_app
-    from ssh_manager.gtkui.theme.loader import get_theme_manager
+    from ophion import gtk_app
+    from ophion.gtkui.theme.loader import get_theme_manager
 
     app = gtk_app.SSHManagerApplication(_SANDBOX / "inventory")
     app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
@@ -997,7 +1080,7 @@ def run(out_dir: Path) -> None:
     _patch_toplevel_mapping()
     _stub_terminal_io()
 
-    from ssh_manager import gtk_app
+    from ophion import gtk_app
 
     app = gtk_app.SSHManagerApplication(_SANDBOX / "inventory")
     # Never talk to (or become) a running SSH Manager instance.
@@ -1112,20 +1195,17 @@ def run(out_dir: Path) -> None:
 
                 window = _make_window(app, tree_icons_base, dark, density_name)
                 prepare_tree_icons(window)
-                pixbuf, holder = render_window_pixbuf(window, 1280, 1000)
-                x, y, width, height = tree_area(window._sidebar, holder)
-                tree = window.tree_view
-                visible = tree.get_visible_range()
-                rows = height
-                if visible:
-                    last = tree.get_background_area(visible[1], tree.get_column(0))
-                    _bx, last_y = tree.convert_bin_window_to_widget_coords(last.x, last.y)
-                    _tx, ty = tree.translate_coordinates(window._sidebar.stack, 0, 0)
-                    rows = ty + last_y + last.height + 8
-                pixbuf.new_subpixbuf(x, y, width, min(height, rows)).savev(
-                    str(out_dir / f"tree-icons-{theme}-{density_name}.png"), "png", [], [])
-                holder.restore()
-                window.destroy()
+                # Recovered Comfortable controls need more room above this complete icon inventory.
+                height = 1094 if density_name == "comfortable" else 1000
+                pixbuf, holder = render_window_pixbuf(window, 1280, height)
+                try:
+                    x, y, width, _height = tree_area(window._sidebar, holder)
+                    rows = _tree_icons_extent(window)
+                    pixbuf.new_subpixbuf(x, y, width, rows).savev(
+                        str(out_dir / f"tree-icons-{theme}-{density_name}.png"), "png", [], [])
+                finally:
+                    holder.restore()
+                    window.destroy()
 
     for theme, dark in (("dark", True), ("light", False)):
 
@@ -1135,11 +1215,11 @@ def run(out_dir: Path) -> None:
 
             import json
 
-            from ssh_manager.config import HostEntry
-            from ssh_manager.gtk_app import SSHManagerWindow
-            from ssh_manager.inventory.manager import StoreConfigManager
-            from ssh_manager.inventory.store import InventoryStore
-            from ssh_manager.settings import AppSettings
+            from ophion.config import HostEntry
+            from ophion.gtk_app import SSHManagerWindow
+            from ophion.inventory.manager import StoreConfigManager
+            from ophion.inventory.store import InventoryStore
+            from ophion.settings import AppSettings
 
             folder = _SANDBOX / f"store-{theme}"
             folder.mkdir(parents=True, exist_ok=True)
@@ -1158,7 +1238,6 @@ def run(out_dir: Path) -> None:
             manager.create_parent_group("Staging")
             manager.add_host("Staging", "", HostEntry("stage app", {"hostname": "10.70.0.5"}))
             settings = AppSettings.load()
-            settings.master_password_disabled = True
             window = SSHManagerWindow(app, manager.base_dir, settings, manager=manager)
             window.host_page.latency.enabled = False
             window.tree.select_host(top, "Team A \u2014 EU/Servers", "Web 01 (primary)")
@@ -1193,19 +1272,19 @@ def run(out_dir: Path) -> None:
         def _import_wizard(dark=dark, theme=theme) -> None:
             """The MobaXterm import wizard, one image per step (synthetic export, no real data)."""
 
-            from ssh_manager.gtkui.dialogs.mobaxterm_import import RESPONSE_NEXT, MobaXtermImportDialog
-            from ssh_manager.gtkui.theme import density
+            from ophion.gtkui.dialogs.mobaxterm_import import RESPONSE_NEXT, MobaXtermImportDialog
+            from ophion.gtkui.theme import density
             from tests.mxt_synthetic import ACME
 
             export = _SANDBOX / "acme.mxtsessions"
             export.write_bytes(ACME.encode("utf-8"))
             import json
 
-            from ssh_manager.gtk_app import SSHManagerWindow
-            from ssh_manager.inventory.manager import StoreConfigManager
-            from ssh_manager.inventory.openssh import commit_openssh_import, plan_openssh_import
-            from ssh_manager.inventory.store import InventoryStore
-            from ssh_manager.settings import AppSettings
+            from ophion.gtk_app import SSHManagerWindow
+            from ophion.inventory.manager import StoreConfigManager
+            from ophion.inventory.openssh import commit_openssh_import, plan_openssh_import
+            from ophion.inventory.store import InventoryStore
+            from ophion.settings import AppSettings
 
             # A fresh app inventory per theme (the scene imports into it), seeded with the sample hosts.
             folder = _SANDBOX / f"import-store-{theme}"
@@ -1217,12 +1296,11 @@ def run(out_dir: Path) -> None:
             manager = StoreConfigManager(InventoryStore(folder / "inventory.db"))
             commit_openssh_import(plan_openssh_import([seed]), manager)
             settings = AppSettings.load()
-            settings.master_password_disabled = True
             window = SSHManagerWindow(app, manager.base_dir, settings, manager=manager)
             window.host_page.latency.enabled = False
             store = window._credential_store
             ops = next((c for c in store.list() if c.username == "ops"), None) or store.add("Ops account", "ops", "pw")
-            dialog = MobaXtermImportDialog(window, window.manager, store, report_dir=_SANDBOX / "imports",
+            dialog = MobaXtermImportDialog(window, window.manager, store, report_dir=_SANDBOX / "imports" / theme,
                                            choose_file=lambda _parent: str(export))
             scale = density.active().dialog_scale
             size = (int(round(820 * scale)), int(round(660 * scale)))
@@ -1242,11 +1320,24 @@ def run(out_dir: Path) -> None:
             dialog.set_row_credential("alice", ops.id)
             dialog.default_combo.set_active_id("__none__")
             shot("3-credentials")
-            dialog.response(RESPONSE_NEXT)
-            shot("4-review")
-            dialog.start_import()
-            dialog.wait()
-            shot("5-result")
+            # Scope the report clock to this real review/commit/save workflow. Do not edit rendered text.
+            import time
+            from types import SimpleNamespace
+            from unittest.mock import patch
+            from ophion.importers import mobaxterm
+
+            clock = SimpleNamespace(strftime=lambda fmt: time.strftime(fmt, time.gmtime(1_700_000_000)))
+
+            def save_fixture_report(text, directory):
+                return SnapshotPath(mobaxterm.save_report(text, directory))
+
+            with patch.object(mobaxterm, "time", clock), \
+                    patch("ophion.gtkui.dialogs.mobaxterm_import.save_report", side_effect=save_fixture_report):
+                dialog.response(RESPONSE_NEXT)
+                shot("4-review")
+                dialog.start_import()
+                dialog.wait()
+                shot("5-result")
             dialog.destroy()
             window.destroy()
 
@@ -1259,7 +1350,7 @@ def run(out_dir: Path) -> None:
     density_base = _SANDBOX / "conf"
     _write_inventory(density_base, populated=True, inventory=DENSITY_INVENTORY)
 
-    def _density_scene(window, session: bool) -> None:
+    def _density_scene(window, session: bool, settle_output: bool = False) -> None:
         import time
 
         window._header.set_user_initials("F")
@@ -1276,11 +1367,27 @@ def run(out_dir: Path) -> None:
             # the tabs read "apzkrfpspst0103.fns" and "apzkrfpspst0103.fns (2)".
             for _number in range(2):
                 tab = window.terminal_tabs.new_terminal(host, autostart=False)
-                tab._terminal.feed(DENSITY_PROMPT.encode("utf-8"))
+                if not settle_output:
+                    tab._terminal.feed(DENSITY_PROMPT.encode("utf-8"))
                 tab._set_status("Connected", True)
                 tab._apply_stats_result({"cpu": 0.0, "mem_used": 1600.0, "mem_total": 3800.0,
                                          "disk_used": 10.4, "disk_total": 15.2})
             window.terminal_tabs.focus_tab(window.terminal_tabs.tabs()[0])
+            if settle_output:
+                from gi.repository import Vte
+
+                notebook = window.terminal_tabs
+                tabs = notebook.tabs()
+                # Establish the current tab BEFORE feeding asynchronous output. The inactive tab's
+                # real contents-changed handler must publish its unread marker before capture/layout.
+                for tab in tabs:
+                    tab._terminal.feed(DENSITY_PROMPT.encode("utf-8"))
+                _wait_snapshot_ready(
+                    lambda: all("ftofighi@apzkrfpspst0103:~$" in
+                                (tab._terminal.get_text_range_format(Vte.Format.TEXT, 0, 0, 10000, -1)[0] or "")
+                                for tab in tabs) and notebook._tab_labels[tabs[1]].activity.get_visible(),
+                    "both density-session prompts and inactive-tab output activity",
+                )
         page.refresh()
         _pump()
 
@@ -1291,7 +1398,7 @@ def run(out_dir: Path) -> None:
             def _compact_scene(dark=dark, theme=theme, kind=kind, session=session) -> None:
                 name = f"compact-{kind}-{theme}"
                 window = _make_window(app, density_base, dark, snapshot_density("compact"))
-                _density_scene(window, session)
+                _density_scene(window, session, settle_output=name == "compact-session-light")
                 capture_window(window, out_dir / f"{name}.png", *DENSITY_SIZE,
                                on_rendered=report_budget(window, out_dir, name))
                 window.destroy()
@@ -1302,7 +1409,7 @@ def run(out_dir: Path) -> None:
         def _host_panel(page=page) -> None:
             """The host panel (slide-over) over a live session."""
 
-            from ssh_manager.gtkui.views.host_page import PanelPage
+            from ophion.gtkui.views.host_page import PanelPage
 
             window = _make_window(app, density_base, True, snapshot_density("compact"))
             _density_scene(window, True)
@@ -1330,6 +1437,8 @@ def run(out_dir: Path) -> None:
             "tile-four": [host, host, other, other],
             "tile-broadcast": [host, host, other],
             "duplicate-session": [host, host],
+            # Broadcast's violet next to the red of a failed session (docs/ui-design-system.md).
+            "broadcast-violet": [host, host, other, other],
         }[kind]
         tabs = []
         for target in hosts:
@@ -1345,8 +1454,48 @@ def run(out_dir: Path) -> None:
         if kind == "tile-broadcast":
             notebook.set_broadcast_mode(True)
             notebook._tile_wrappers[tabs[2]].include.set_active(False)  # one session left out
+        if kind.startswith("broadcast-"):
+            notebook.set_broadcast_mode(True)
+            notebook._tile_wrappers[tabs[2]].include.set_active(False)  # excluded
+            if kind == "broadcast-violet":
+                tabs[3]._set_status("Connection failed", False)  # red: a real problem
+                notebook._tile_wrappers[tabs[3]].include.set_active(False)  # its own (red) border shows
         notebook.focus_tab(tabs[0])
         _pump()
+
+    def _strip_area(window, area: list):
+        """``on_rendered`` hook: where the broadcast strip is in the rendered image."""
+
+        def hook(holder) -> None:
+            strip = window.terminal_tabs._broadcast_strip
+            x, y = strip.translate_coordinates(holder, 0, 0)
+            allocation = strip.get_allocation()
+            area[:] = [x, y, allocation.width, allocation.height]
+
+        return hook
+
+    def _crop_strip(path: Path, area: list, crop: Path) -> None:
+        """The broadcast strip (and the row above it) cut out of ``path``."""
+
+        x, y, width, height = area
+        image = GdkPixbuf.Pixbuf.new_from_file(str(path))
+        top = max(0, y - 40)
+        image.new_subpixbuf(x, top, min(image.get_width() - x, max(width, 600)),
+                            min(image.get_height() - top, height + 48)).savev(str(crop), "png", [], [])
+
+    for kind in ("broadcast-violet",):
+        for theme, dark in (("dark", True), ("light", False)):
+
+            @scenario(f"{kind}-{theme}")
+            def _violet(kind=kind, theme=theme, dark=dark) -> None:
+                window = _make_window(app, density_base, dark, "comfortable")
+                _pane_scene(window, kind)
+                path = out_dir / f"{kind}-{theme}.png"
+                area: list = []
+                capture_window(window, path, 1280, 800, on_rendered=_strip_area(window, area))
+                if kind == "broadcast-violet" and area:
+                    _crop_strip(path, area, out_dir / f"broadcast-strip-{theme}.png")
+                window.destroy()
 
     for kind in ("split-two-panes", "tile-two", "tile-four", "tile-broadcast", "duplicate-session"):
         for theme, dark in (("dark", True), ("light", False)):
@@ -1356,7 +1505,12 @@ def run(out_dir: Path) -> None:
                 def _panes(kind=kind, theme=theme, dark=dark, dens=dens) -> None:
                     window = _make_window(app, density_base, dark, dens)
                     _pane_scene(window, kind)
-                    capture_window(window, out_dir / f"{kind}-{theme}-{dens}.png", 1280, 800)
+                    ready = None
+                    if (kind, theme, dens) in (("tile-two", "light", "comfortable"),
+                                               ("tile-broadcast", "dark", "comfortable")):
+                        ready = lambda: _wait_sidebar_scrollbar(window)
+                    capture_window(window, out_dir / f"{kind}-{theme}-{dens}.png", 1280, 800,
+                                   before_capture=ready)
                     window.destroy()
 
     @scenario("compact-narrow")
@@ -1385,7 +1539,17 @@ def run(out_dir: Path) -> None:
 
     @scenario("popovers-dark")
     def _popovers_dark() -> None:
-        window = _make_window(app, base, True)
+        from dataclasses import replace
+        from unittest.mock import patch
+        from ophion.gtkui.controllers.notifications import ToastController
+        from ophion.gtkui.workspaces import workspace_list
+
+        with patch.object(gtk_app, "ToastController", side_effect=lambda: ToastController(clock=lambda: 1_700_000_000)):
+            window = _make_window(app, base, True)
+        shared = window.inventory.shared_manager
+        workspaces = workspace_list(window.manager.base_dir, window._ui.recent_inventories,
+                                    shared.base_dir if shared is not None else None)
+        window._header.set_workspaces([replace(w, path=SnapshotPath(w.path)) for w in workspaces])
         window._notify("Host key changed for web-02.", Level.WARNING)
         capture_popovers(window, out_dir / "popovers-dark.png")
         window.destroy()
@@ -1445,7 +1609,7 @@ def run(out_dir: Path) -> None:
     def _dialog_scenario(name: str, factory: Callable[[object], Gtk.Dialog], size: tuple[int, int] = (0, 0)) -> None:
         @scenario(name)
         def _run() -> None:
-            from ssh_manager.gtkui.theme import density
+            from ophion.gtkui.theme import density
 
             window = _make_window(app, base, True)
             dialog = factory(window)
@@ -1454,14 +1618,13 @@ def run(out_dir: Path) -> None:
             capture_dialog(dialog, out_dir / f"{name}.png", *(int(round(v * scale)) for v in size))
             window.destroy()
 
-    from ssh_manager.gtkui.theme.tokens import Level  # noqa: E402
-    from ssh_manager.gtk_app import (  # noqa: E402
+    from ophion.gtkui.theme.tokens import Level  # noqa: E402
+    from ophion.gtk_app import (  # noqa: E402
         CredentialManagerDialog,
         HostDialog,
         PreferencesDialog,
-        VaultDialog,
     )
-    from ssh_manager.config_viewer import ConfigViewerDialog
+    from ophion.config_viewer import ConfigViewerDialog
 
     def host_dialog(window) -> Gtk.Dialog:
         host = _first_host(window)
@@ -1478,14 +1641,14 @@ def run(out_dir: Path) -> None:
 
     def config_dialog(window) -> Gtk.Dialog:
         path = base / "production" / "web.conf"
-        return ConfigViewerDialog(window, path)
+        return ConfigViewerDialog(window, SnapshotPath(path))
 
     _dialog_scenario("dialog-host", host_dialog, (900, 650))
 
     def host_password_dialog(window, saved: bool = True) -> Gtk.Dialog:
         """Credentials page with "a password specific to this host" (synthetic credentials, no secret)."""
 
-        from ssh_manager.credentials import Credential
+        from ophion.credentials import Credential
 
         host = _first_host(window)
         shared = Credential("snap-shared", "Ops team", "ops")
@@ -1508,7 +1671,7 @@ def run(out_dir: Path) -> None:
     def host_transfer_dialog(window) -> Gtk.Dialog:
         """The File transfer page of an FTPS host (synthetic address)."""
 
-        from ssh_manager.config import HostEntry
+        from ophion.config import HostEntry
 
         host = HostEntry("files-01", {"hostname": "10.0.0.20", "user": "alice"}, protocol="ftps",
                          metadata={"transfer": {"v": 1, "initial_remote_dir": "/srv/data"}})
@@ -1520,7 +1683,7 @@ def run(out_dir: Path) -> None:
     for dark in (False, True):
         @scenario(f"dialog-host-transfer-{'dark' if dark else 'light'}")
         def _host_transfer(dark=dark) -> None:
-            from ssh_manager.gtkui.theme import density
+            from ophion.gtkui.theme import density
 
             window = _make_window(app, base, dark)
             dialog = host_transfer_dialog(window)
@@ -1533,7 +1696,7 @@ def run(out_dir: Path) -> None:
     def _rdp_report():
         """A synthetic engine report: FreeRDP 3.15 found, no gtk-frdp, X11 (never the real computer's)."""
 
-        from ssh_manager.rdp.engines import (ClientBinary, EngineReport, Platform, build_engines, choose_engine,
+        from ophion.rdp.engines import (ClientBinary, EngineReport, Platform, build_engines, choose_engine,
                                              parse_help_options)
 
         options = parse_help_options((ROOT / "tests" / "fixtures" / "freerdp" / "help-3.15.txt").read_text())
@@ -1546,8 +1709,8 @@ def run(out_dir: Path) -> None:
     def host_rdp_dialog(window, page: str) -> Gtk.Dialog:
         """An RDP host's pages (synthetic address, domain and shared folder)."""
 
-        from ssh_manager.config import HostEntry
-        from ssh_manager.rdp import engines
+        from ophion.config import HostEntry
+        from ophion.rdp import engines
 
         engines.store_report(_rdp_report())
         host = HostEntry("win-01", {"hostname": "10.0.0.50", "user": "CORP\\alice"}, protocol="rdp",
@@ -1565,7 +1728,7 @@ def run(out_dir: Path) -> None:
 
             @scenario(name)
             def _host_rdp(dark=dark, page=page, name=name) -> None:
-                from ssh_manager.gtkui.theme import density
+                from ophion.gtkui.theme import density
 
                 window = _make_window(app, base, dark)
                 dialog = host_rdp_dialog(window, page)
@@ -1576,7 +1739,7 @@ def run(out_dir: Path) -> None:
 
     @scenario("dialog-host-rdp-compact")
     def _host_rdp_compact() -> None:
-        from ssh_manager.gtkui.theme import density
+        from ophion.gtkui.theme import density
 
         window = _make_window(app, base, False, "compact")
         dialog = host_rdp_dialog(window, "rdp")
@@ -1590,8 +1753,8 @@ def run(out_dir: Path) -> None:
 
         @scenario(name)
         def _rdp_diagnostics(dark=dark, name=name) -> None:
-            from ssh_manager.gtkui.dialogs.rdp_diagnostics import RdpDiagnosticsDialog
-            from ssh_manager.gtkui.theme import density
+            from ophion.gtkui.dialogs.rdp_diagnostics import RdpDiagnosticsDialog
+            from ophion.gtkui.theme import density
 
             window = _make_window(app, base, dark)
             dialog = RdpDiagnosticsDialog(window, report=_rdp_report())
@@ -1608,7 +1771,7 @@ def run(out_dir: Path) -> None:
     for dark in (False, True):
         @scenario(f"dialog-settings-remote-desktop-{'dark' if dark else 'light'}")
         def _settings_rdp(dark=dark) -> None:
-            from ssh_manager.gtkui.theme import density
+            from ophion.gtkui.theme import density
 
             window = _make_window(app, base, dark)
             dialog = PreferencesDialog(window, True, 1.0, 11, window._settings)
@@ -1622,7 +1785,7 @@ def run(out_dir: Path) -> None:
     for dark in (False, True):
         @scenario(f"dialog-settings-file-transfer-{'dark' if dark else 'light'}")
         def _settings_transfer(dark=dark) -> None:
-            from ssh_manager.gtkui.theme import density
+            from ophion.gtkui.theme import density
 
             window = _make_window(app, base, dark)
             dialog = settings_transfer_dialog(window)
@@ -1638,7 +1801,7 @@ def run(out_dir: Path) -> None:
 
             @scenario(name)
             def _host_password(dark=dark, saved=saved, name=name) -> None:
-                from ssh_manager.gtkui.theme import density
+                from ophion.gtkui.theme import density
 
                 window = _make_window(app, base, dark)
                 dialog = host_password_dialog(window, saved)
@@ -1649,15 +1812,15 @@ def run(out_dir: Path) -> None:
     def password_retry_dialog(window) -> Gtk.Dialog:
         """After "Permission denied" (synthetic host; no password)."""
 
-        from ssh_manager.auth_flow import PasswordRequest, source_phrase
-        from ssh_manager.gtkui.dialogs.password import PasswordRequestDialog
+        from ophion.auth_flow import PasswordRequest, source_phrase
+        from ophion.gtkui.dialogs.password import PasswordRequestDialog
 
         request = PasswordRequest("web-01", "alice@10.0.0.10:22", 2, rejected=source_phrase("credential", "Ops team"))
         return PasswordRequestDialog(window, request, lambda _password: None)
 
     def password_save_dialog(window) -> Gtk.Dialog:
-        from ssh_manager.auth_flow import SaveContext, SaveOffer
-        from ssh_manager.gtkui.dialogs.password import SavePasswordDialog
+        from ophion.auth_flow import SaveContext, SaveOffer
+        from ophion.gtkui.dialogs.password import SavePasswordDialog
 
         return SavePasswordDialog(window, SaveOffer("web-01", True, SaveContext(credential_name="Ops team")),
                                   lambda _decision: None)
@@ -1669,7 +1832,7 @@ def run(out_dir: Path) -> None:
 
             @scenario(name)
             def _password_dialog(dark=dark, factory=factory, name=name, size=size) -> None:
-                from ssh_manager.gtkui.theme import density
+                from ophion.gtkui.theme import density
 
                 window = _make_window(app, base, dark)
                 dialog = factory(window)
@@ -1681,25 +1844,41 @@ def run(out_dir: Path) -> None:
     def _file_browser_scene(window) -> None:
         """An SFTP host's file-browser tab (in-memory backend, synthetic names and sizes)."""
 
-        import tempfile
+        from dataclasses import replace
+        from unittest.mock import patch
 
-        from ssh_manager.config import HostEntry
-        from ssh_manager.gtkui.file_browser.tab import FileBrowserTab
-        from ssh_manager.transfer.state import BrowserState
+        from ophion.config import HostEntry
+        from ophion.gtkui.file_browser.tab import FileBrowserTab
+        from ophion.transfer.state import BrowserState
         from tests.fake_backend import FakeBackend
 
         files = {f"/srv/data/{name}": b"x" * size for name, size in (
             ("backup-2024-03-01.tar.gz", 48_200_000), ("deploy.sh", 2_048), ("README.md", 6_100),
             ("reports/q1-summary.pdf", 410_000), ("نتایج.csv", 12_500), ("config.yaml", 980))}
         backend = FakeBackend(files, ["/srv/data/logs", "/srv/data/releases"], home="/srv/data")
-        local = Path(tempfile.mkdtemp(prefix="sshm-snap-"))
-        for name, size in (("notes.txt", 1_200), ("photo.jpg", 2_400_000), ("site.tar.gz", 9_800_000)):
-            (local / name).write_bytes(b"0" * size)
-        (local / "Documents").mkdir()
+        # Both panes use synthetic backends: fixed paths and mtimes, no real user's files.
+        # FakeBackend already supplies the remote fixture's fixed 1700000000 timestamp.
+        local = "/home/alice/Snapshots"
+        class LocalFixture(FakeBackend):
+            def _entry(self, path):
+                entry = super()._entry(path)
+                # Preserve the original synthetic local rows' permissions, independent of umask.
+                return replace(entry, mode=0o775 if entry.is_dir else 0o664)
+
+        local_backend = LocalFixture(
+            {f"{local}/{name}": b"0" * size for name, size in
+             (("notes.txt", 1_200), ("photo.jpg", 2_400_000), ("site.tar.gz", 9_800_000))},
+            [f"{local}/Documents"], home=local)
+        local_backend.protocol = "local"
         host = HostEntry("files-01", {"hostname": "10.0.0.20", "user": "alice"}, protocol="sftp",
                          parent_group="staging", child_group="")
-        tab = FileBrowserTab(host, lambda *a: None, backend_factory=lambda h, u, p: backend,
-                             state=BrowserState(local / ".state.json"), local_home=str(local))
+        from ophion.transfer.protolog import ConnectionLog
+
+        with patch("ophion.gtkui.file_browser.tab.LocalBackend", return_value=local_backend), \
+                patch("ophion.gtkui.file_browser.tab.ConnectionLog",
+                      side_effect=lambda *a, **kw: ConnectionLog(*a, **kw, clock=lambda: 1_700_000_000.0)):
+            tab = FileBrowserTab(host, lambda *a: None, backend_factory=lambda h, u, p: backend,
+                                 state=BrowserState(_SANDBOX / "browser-state.json"), local_home=local)
         window.terminal_tabs.add_page(tab)
         for _ in range(60):
             _pump(20)
@@ -1710,9 +1889,9 @@ def run(out_dir: Path) -> None:
     def _show_transfers(window) -> None:
         """Three synthetic jobs in the panel: running, paused, failed."""
 
-        from ssh_manager.transfer.backend import RemoteEntry
-        from ssh_manager.transfer.engine import Direction, Endpoint, State, TransferItem, TransferJob
-        from ssh_manager.transfer.local import LocalBackend
+        from ophion.transfer.backend import RemoteEntry
+        from ophion.transfer.engine import Direction, Endpoint, State, TransferItem, TransferJob
+        from ophion.transfer.local import LocalBackend
 
         tab = window.terminal_tabs.current_tab()
         local = Endpoint("local", LocalBackend, local=True)
@@ -1768,11 +1947,11 @@ def run(out_dir: Path) -> None:
     def _rdp_session_scene(window, state: str) -> None:
         """An RDP session card (external FreeRDP window) in one state; nothing is started."""
 
-        from ssh_manager.config import HostEntry
-        from ssh_manager.gtkui.rdp.runtime import RdpRuntime
-        from ssh_manager.gtkui.rdp.tab import RdpSessionTab
-        from ssh_manager.gtkui.theme.tokens import ConnectionStatus
-        from ssh_manager.trust import TrustStore
+        from ophion.config import HostEntry
+        from ophion.gtkui.rdp.runtime import RdpRuntime
+        from ophion.gtkui.rdp.tab import RdpSessionTab
+        from ophion.gtkui.theme.tokens import ConnectionStatus
+        from ophion.trust import TrustStore
         import tempfile
 
         tmp = Path(tempfile.mkdtemp(prefix="sshm-snap-rdp-"))
@@ -1791,18 +1970,23 @@ def run(out_dir: Path) -> None:
             tab._set_status(ConnectionStatus.FAILED, "The account is locked out. Ask an administrator to unlock it; "
                             "trying again now keeps it locked.", banner=True, error=True)
         elif state == "reconnecting":
+            # Pause the actual spinner's CSS animation at its initial phase BEFORE start().
+            # Fixture-local provider: reconnect state/visibility and production animation stay intact.
+            phase = Gtk.CssProvider()
+            phase.load_from_data(b"spinner { animation-play-state: paused; }")
+            tab.reconnect_spinner.get_style_context().add_provider(phase, Gtk.STYLE_PROVIDER_PRIORITY_USER)
             tab._reconnecting = True
             tab._set_status(ConnectionStatus.CONNECTING, "Connection lost: The connection to the server failed. "
                             "Reconnecting… (attempt 2 of 5)")
         elif state == "embedded":
-            from ssh_manager.rdp.engines import ENGINE_LABELS, Engine, binary_capabilities, ClientBinary
-            from ssh_manager.rdp.engines import parse_help_options as parse
+            from ophion.rdp.engines import ENGINE_LABELS, Engine, binary_capabilities, ClientBinary
+            from ophion.rdp.engines import parse_help_options as parse
 
             options = parse((ROOT / "tests" / "fixtures" / "freerdp" / "help-3.15.txt").read_text())
             client = ClientBinary("xfreerdp3", "/usr/bin/xfreerdp3", (3, 15, 0), "3.15.0", options)
             tab.engine = Engine("xfreerdp-embed", ENGINE_LABELS["xfreerdp-embed"], True, binary=client,
                                 capabilities=binary_capabilities(client, embedded=True))
-            from ssh_manager.gtkui.rdp.display import Surface
+            from ophion.gtkui.rdp.display import Surface
 
             tab._surface_factory = lambda _engine: Surface()  # offscreen rendering has no X window for a Gtk.Socket
             tab._install_surface(tab.engine)
@@ -1838,7 +2022,6 @@ def run(out_dir: Path) -> None:
 
     _dialog_scenario("dialog-settings", prefs_dialog, (820, 620))
     _dialog_scenario("dialog-credentials", lambda w: CredentialManagerDialog(w, w._credential_store), (560, 400))
-    _dialog_scenario("dialog-vault", lambda w: VaultDialog(w, w._vault), (560, 460))
     _dialog_scenario("dialog-config-viewer", config_dialog, (800, 600))
 
     menu_capture = getattr(gtk_app, "render_context_menu_preview", None)

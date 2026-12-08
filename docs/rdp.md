@@ -1,9 +1,9 @@
 # Remote Desktop (RDP)
 
 RDP hosts use the protocol `rdp` (port 3389). The remote desktop itself is
-drawn by **FreeRDP**, an optional system package: SSH Manager starts and
-every other protocol works without it. Code: `ssh_manager/rdp/` (pure
-Python) and `ssh_manager/gtkui/dialogs/rdp_page.py`,
+drawn by **FreeRDP**, an optional system package: Ophion starts and
+every other protocol works without it. Code: `ophion/rdp/` (pure
+Python) and `ophion/gtkui/dialogs/rdp_page.py`,
 `rdp_diagnostics.py`.
 
 | Module | Role |
@@ -206,7 +206,7 @@ types and timeouts.
 1. **Engine:** the host's engine, else the preference, else the first one
    available. In R1 an embedded engine falls back to the external window
    (the connection log says so).
-2. **Password:** the stored one (vault → credential → host password), or
+2. **Password:** the stored one (credential → host password), or
    the password dialog when nothing is stored or "Ask for the password every
    time" is on.
 3. **Probe:** reachability, the security the server selects and its
@@ -289,7 +289,7 @@ it accepted; such lines are ignored.
 - **Stopping:** **Disconnect**, closing the tab (which asks while
   connected) and quitting (which asks once for all sessions) send SIGTERM
   to the group, then SIGKILL after 2 s.
-- **Child registry:** `$XDG_RUNTIME_DIR/ssh-manager/rdp-children.json`
+- **Child registry:** `$XDG_RUNTIME_DIR/ophion/rdp-children.json`
   (0600) records each child. If the app was killed, the next start stops a
   recorded group only if that pid still runs the same client with the same
   start time, and only if the app instance that started it is gone.
@@ -339,7 +339,7 @@ it accepted; such lines are ignored.
 - **Fallback:** if no FreeRDP window appears within 10 s of connecting (a
   window manager or compositor that interferes), the tab notes it, switches
   to an external window and remembers the failure for this engine and
-  session type (`$XDG_STATE_HOME/ssh-manager/rdp-embed.json`).
+  session type (`$XDG_STATE_HOME/ophion/rdp-embed.json`).
 
 ### gtk-frdp
 
@@ -447,7 +447,7 @@ stays trusted for the tab's later attempts.
 - **Sensitive places:** the file system root, `/etc`, `/root`, `/boot`,
   `/proc`, `/sys`, `/dev`, `/var/lib`, `/usr` itself, the home folder,
   `~/.ssh`, `~/.gnupg`, `~/.password-store`, the keyrings, `~/.aws`,
-  `~/.kube`, `~/.docker` and SSH Manager's own configuration and data
+  `~/.kube`, `~/.docker` and Ophion's own configuration and data (and SSH Manager's old)
   folders. Any folder that *is*, *is inside* or *contains* one of them
   counts, and so does a symbolic link that leads into one. Ordinary folders
   in the home folder and `/usr/share` are fine.
@@ -632,8 +632,8 @@ password every time".
 - **Command line:**
 
   ```bash
-  python3 -m ssh_manager --rdp win-01.acme.test:3390 --user alice --domain CORP
-  python3 -m ssh_manager rdp://CORP%5Calice@10.0.0.50
+  python3 -m ophion --rdp win-01.acme.test:3390 --user alice --domain CORP
+  python3 -m ophion rdp://CORP%5Calice@10.0.0.50
   ```
 
   - There is no password option. The password is asked for, or comes from

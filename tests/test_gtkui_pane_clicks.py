@@ -67,6 +67,7 @@ class Offscreen:
 
         self.window = window
         self.child = window.get_child()
+        self._popovers = self._detach_popovers()
         window.remove(self.child)
         self.top = Gtk.OffscreenWindow()
         self.top.set_default_size(width, height)
@@ -82,8 +83,36 @@ class Offscreen:
         self.top.remove(self.child)
         self.child.set_size_request(-1, -1)
         self.window.add(self.child)
+        for attach in self._popovers:
+            attach()
         self.top.destroy()
         _pump()
+
+    def _detach_popovers(self):
+        """A GtkPopover needs a real toplevel: in an OffscreenWindow GDK reports a critical for each one.
+
+        The content's popovers (the sidebar's filter and Add host menus) are not used here; they are
+        detached while it is offscreen. Returns the calls that attach them again.
+        """
+
+        from gi.repository import Gtk  # type: ignore
+
+        attach = []
+
+        def walk(widget) -> None:
+            if isinstance(widget, Gtk.MenuButton) and widget.get_popover() is not None:
+                popover = widget.get_popover()
+                widget.set_popover(None)
+                attach.append(lambda button=widget, popover=popover: button.set_popover(popover))
+            if isinstance(widget, Gtk.Container):
+                widget.forall(walk)
+
+        walk(self.child)
+        sidebar = getattr(self.window, "_sidebar", None)
+        if sidebar is not None:
+            sidebar.add_menu.set_relative_to(None)
+            attach.append(lambda: sidebar.add_menu.set_relative_to(sidebar.add_host_button))
+        return attach
 
     @staticmethod
     def _pointer():
@@ -190,14 +219,14 @@ class PaneClickTests(unittest.TestCase):
         self.sandbox = WindowSandbox()
         self.win = self.sandbox.window
         self.notebook = self.win.terminal_tabs
-        self.spawn = mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn")
-        self.spawn_secondary = mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn_secondary")
+        self.spawn = mock.patch("ophion.gtk_terminal.TerminalTab._spawn")
+        self.spawn_secondary = mock.patch("ophion.gtk_terminal.TerminalTab._spawn_secondary")
         self.spawn.start()
         self.spawn_secondary.start()
         # A right-click opens the terminal menu (gnome-terminal behaviour); a real Gtk.Menu would keep its
         # pointer grab after the test and swallow the next tests' clicks.
         self.menus = []
-        self.popup = mock.patch("ssh_manager.gtk_terminal.popup_menu", side_effect=lambda menu, *a, **k: self.menus.append(
+        self.popup = mock.patch("ophion.gtk_terminal.popup_menu", side_effect=lambda menu, *a, **k: self.menus.append(
             menu.get_attach_widget()))
         self.popup.start()
         self.screen = None
@@ -210,6 +239,17 @@ class PaneClickTests(unittest.TestCase):
         self.spawn_secondary.stop()
         self.popup.stop()
         self.sandbox.close()
+
+    def test_offscreen_detaches_the_popovers_and_restore_puts_them_back(self) -> None:
+        sidebar = self.win._sidebar
+        filter_popover = sidebar.filter_button.get_popover()
+        self.screen = Offscreen(self.win)
+        self.assertIsNone(sidebar.filter_button.get_popover())
+        self.assertIsNone(sidebar.add_menu.get_relative_to())
+        self.screen.restore()
+        self.screen = None
+        self.assertIs(sidebar.filter_button.get_popover(), filter_popover)
+        self.assertIs(sidebar.add_menu.get_relative_to(), sidebar.add_host_button)
 
     # ------------------------------------------------------------ helpers
     def open(self, *aliases: str):
@@ -271,15 +311,21 @@ class PaneClickTests(unittest.TestCase):
                 tab.activate_pane(first)
                 del self.presses[:]
                 del self.menus[:]
-                screen.press(second, 40, 40, button=button)
+                with mock.patch.object(tab, "paste_primary", wraps=tab.paste_primary) as paste:
+                    screen.press(second, 40, 40, button=button)
                 self.assertActive(tab, second, frames, frames[1])
-                self.assertEqual(self.presses, [(second, button)])
+                if button == 2:
+                    paste.assert_called_once_with(second)
+                    self.assertEqual(self.presses, [])  # routed once; VTE must not paste a second time
+                else:
+                    paste.assert_not_called()
+                    self.assertEqual(self.presses, [(second, button)])
                 self.assertEqual(self.menus, [second] if button == 3 else [])  # the menu of the clicked pane
 
     def test_split_drag_select_still_selects(self) -> None:
         from gi.repository import Gdk, Gtk, Vte  # type: ignore
 
-        from ssh_manager.gtk_terminal import terminal_text
+        from ophion.gtk_terminal import terminal_text
 
         (tab,) = self.open("web-01")
         tab.toggle_split()
@@ -418,7 +464,8 @@ class PaneClickTests(unittest.TestCase):
                     self.screen.restore()
                     self.screen = None
                     for tab in list(self.notebook.tabs()):
-                        self.notebook.close_tab(tab)
+                        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+                            self.notebook.close_tab(tab)
                     self.notebook.set_tile_mode(False)
                     _pump()
                 tabs, frames, screen = self._tiles(count)

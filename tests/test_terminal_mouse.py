@@ -31,9 +31,9 @@ class TerminalMouseTests(unittest.TestCase):
         gi.require_version("Vte", "2.91")
         from gi.repository import Gdk, Gtk  # type: ignore
 
-        from ssh_manager import gtk_terminal
-        from ssh_manager.config import HostEntry
-        from ssh_manager.settings import TerminalInputSettings
+        from ophion import gtk_terminal
+        from ophion.config import HostEntry
+        from ophion.settings import TerminalInputSettings
 
         self.Gdk, self.Gtk, self.gt = Gdk, Gtk, gtk_terminal
         self.tab = gtk_terminal.TerminalTab(HostEntry("mouse-test", {"hostname": "example.invalid"}),
@@ -59,6 +59,7 @@ class TerminalMouseTests(unittest.TestCase):
         self.term.spawn_async(Vte.PtyFlags.DEFAULT, None, ["/bin/sh", "-c", script], None, GLib.SpawnFlags.DEFAULT,
                               None, None, -1, None, None, None)
         pump(0.6)
+        self.tab._set_status("Connected", True)
 
     def click(self, button: int, shift: bool = False) -> None:
         Gdk = self.Gdk
@@ -158,11 +159,16 @@ class TerminalMouseTests(unittest.TestCase):
         second = self.tab._secondary_terminal
         self.assertIsNotNone(second)
         calls = []
-        with mock.patch.object(type(second), "paste_primary", lambda term: calls.append(term)):
+        self.tab._session_active = True  # the action routes input only for a live session
+        self.set_clipboard(self.Gdk.SELECTION_PRIMARY, "selection in second pane")
+        with mock.patch.object(type(second), "paste_text", lambda term, text: calls.append((term, text))):
             spec = self.tab.terminal_menu_spec(second)
             item = next(i for section in spec for i in section.items if i.label == "Paste _Selection")
             item.callback()
-        self.assertEqual(calls, [second])
+            pump()
+        self.assertEqual(calls, [(second, "selection in second pane")])
+        self.tab._session_active = False
+        spec = self.tab.terminal_menu_spec(second)
         reconnect = [i for section in spec for i in section.items if i.label == "_Reconnect"]
         self.assertTrue(reconnect and reconnect[0].visible)  # not connected (autostart=False)
 
@@ -174,10 +180,10 @@ if __name__ == "__main__":
 @unittest.skipUnless(display_available(), "needs a display")
 class MousePreferencesTests(unittest.TestCase):
     def test_preferences_edit_the_shared_settings_in_place(self) -> None:
-        from ssh_manager.gtkui.controllers.app_dialogs import AppDialogs
-        from ssh_manager.gtkui.dialogs.preferences import PreferencesDialog
-        from ssh_manager.gtkui.theme.loader import ThemeMode
-        from ssh_manager.settings import AppSettings
+        from ophion.gtkui.controllers.app_dialogs import AppDialogs
+        from ophion.gtkui.dialogs.preferences import PreferencesDialog
+        from ophion.gtkui.theme.loader import ThemeMode
+        from ophion.settings import AppSettings
 
         settings = AppSettings()
         shared = settings.terminal_input  # what every open terminal holds

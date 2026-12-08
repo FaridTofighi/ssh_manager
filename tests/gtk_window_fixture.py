@@ -27,6 +27,10 @@ def shared_application():
 
         _APP = Gtk.Application(application_id="org.codex.SSHManager.Tests", flags=Gio.ApplicationFlags.NON_UNIQUE)
         _APP.register(None)
+        # Never a desktop notification from a test (on a desktop they would pop up): they are recorded.
+        _APP.sent_notifications = []
+        _APP.send_notification = lambda notification_id, notification: _APP.sent_notifications.append(
+            (notification_id, notification))
     return _APP
 
 
@@ -85,25 +89,33 @@ class WindowSandbox:
         self.show_patch = mock.patch.object(Gtk.Widget, "show_all", show_children_only)
         self.show_patch.start()
 
-        from ssh_manager.gtk_app import SSHManagerWindow
-        from ssh_manager.settings import AppSettings
+        from ophion.gtk_app import SSHManagerWindow
+        from ophion.settings import AppSettings
 
         self.app = shared_application()
         settings = AppSettings.load()
-        settings.master_password_disabled = True
         self.store = None
         manager = None
         if store:
-            from ssh_manager.inventory.manager import StoreConfigManager
-            from ssh_manager.inventory.openssh import commit_openssh_import, plan_openssh_import
-            from ssh_manager.inventory.store import InventoryStore
+            from ophion.inventory.manager import StoreConfigManager
+            from ophion.inventory.openssh import commit_openssh_import, plan_openssh_import
+            from ophion.inventory.store import InventoryStore
 
-            self.store = InventoryStore(self.root / "data" / "ssh-manager" / "inventory.db")
+            self.store = InventoryStore(self.root / "data" / "ophion" / "inventory.db")
             manager = StoreConfigManager(self.store)
             commit_openssh_import(plan_openssh_import([self.base]), manager)
         self.window = SSHManagerWindow(self.app, manager.base_dir if manager else self.base, settings,
                                        manager=manager)
         self.window.host_page.latency.enabled = False  # tests never open sockets
+
+    def use_keybox(self, password: str):
+        """A keybox in the sandbox (the fast minimum key derivation), adopted by the window."""
+
+        from ophion import keybox as K
+
+        box = K.Keybox.create(password, self.root / "config" / "ophion" / "keybox.json", scrypt_n=2 ** 15)
+        self.window.adopt_keybox(box)
+        return box
 
     def close(self) -> None:
         self.window.destroy()

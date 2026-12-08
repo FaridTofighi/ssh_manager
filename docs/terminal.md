@@ -1,7 +1,7 @@
 # Terminals: mouse, clipboard, shortcuts and the local shell
 
-Every terminal in SSH Manager (SSH tabs, both panes of a split, tiles and the
-local shell tab) behaves like gnome-terminal. Code: `ssh_manager/terminal_input.py`
+Every terminal in Ophion (SSH tabs, both panes of a split, tiles and the
+local shell tab) behaves like gnome-terminal. Code: `ophion/terminal_input.py`
 (mouse rules), `gtk_terminal.py` (`TerminalTab`), `gtkui/controllers/shortcut_registry.py`
 (shortcuts), `local_shell.py` and `gtkui/local_terminal.py` (the local shell).
 
@@ -21,16 +21,22 @@ Settings → Terminal → *Mouse and selection* (`settings.json`: `terminal_inpu
 friends), unshifted clicks go to it. Right-click is handled *after* VTE's own
 handler, as gnome-terminal does: VTE consumes every press it reports, so the
 menu appears only when nothing in the terminal reads the mouse. VTE has no
-public getter for this. A non-default middle-click setting looks at VTE's pointer
-instead: VTE shows an arrow instead of its text pointer while a program reads
-the mouse. With the default (paste the selection), middle-click is left to VTE
-entirely.
+public getter for this. Middle-click uses VTE's pointer to preserve mouse reporting:
+VTE shows an arrow instead of its text pointer while a program reads the mouse.
+When the click is a Paste action, it uses the same effective input targets as the
+keyboard and menu, retaining PRIMARY versus clipboard selection semantics.
 
 **The menu** acts on the pane under the pointer: Copy, Copy as Plain Text, Paste,
 Paste Selection, Select All · Clear Scrollback, Reset Terminal · Zoom In / Out /
 Normal Size · Split Pane / Close Split, Reconnect (when disconnected; Restart in
 a local tab), Save Transcript… · Preferences… (opens Settings → Terminal). Each
 item shows its current shortcut.
+
+**Copy as Plain Text** (this menu, and the session toolbar's button) copies the
+selection, or with nothing selected everything the session shows (scrollback
+and screen), without colours or other escape sequences and without trailing
+blanks; a message says how many lines were copied. Copy (Ctrl+Shift+C) copies
+the selection.
 
 ## Selection
 
@@ -74,10 +80,39 @@ Terminal defaults:
 | Quick connect | Ctrl+Alt+T (was Ctrl+Shift+T) |
 | Connect to the selected host | Ctrl+T |
 
-The terminal actions act only on the focused terminal. In a text field (the
+Window actions without a key by default (set one if you use them often):
+`known-hosts` (Known Hosts), `tunnels.open` (Tunnels), `multirun.open` (Run
+Command on Hosts, see `docs/multi-run.md`), `ssh-keys.open` (SSH Keys, see
+`docs/ssh-keys.md`).
+
+Terminal actions originate from the focused terminal; input actions follow the
+Broadcast and isolation rules below. Copy, Select All, Zoom and other management
+actions are not broadcast. In a text field (the
 search box, a dialog) they do the field's own copy / paste / select all —
 Shift+Insert in the search box pastes there, never into a terminal behind it —
 and anywhere else nothing.
+
+## Broadcast input and single-session isolation
+
+Typing, Paste (Ctrl+Shift+V), Paste Selection (Shift+Insert), terminal menu Paste,
+configured mouse Paste and terminal control input share one effective target policy.
+The originating pane receives input once, and eligible included connected sessions
+receive it once each. Each destination VTE applies its own bracketed-paste handling;
+clipboard text is not logged. Existing macro confirmation and control-sequence
+behavior remain. Desktop/compositor-reserved shortcuts may never reach Ophion.
+
+Maximizing one tile with its session maximize action temporarily routes terminal
+input only to that session. The strip reads **Broadcast paused — Single session mode**.
+Membership stays unchanged. Restoring the tiled layout resumes Broadcast only if
+it remains enabled; explicitly stopping Broadcast while isolated stays stopped.
+Maximizing the entire application window does not isolate input.
+
+Asynchronous clipboard requests freeze their recipients and input-policy revision.
+Eligibility is checked again before delivery. A transition in Broadcast, connection
+or isolation state cancels the pending request; it never adds recipients or silently
+retries. Paste again after the transition if needed. Closed or disconnected targets
+and hidden isolated peers cannot receive routed input. Authentication and credential
+delivery remain separate existing mechanisms, not Broadcast clipboard content.
 
 ## The local shell ("New tab")
 
@@ -95,8 +130,9 @@ sidebar Add-host menu) opens the user's shell in a tab. The chevron next to
 * **When the shell exits** (Ctrl+D, `exit`): the tab closes. With *Keep the tab
   open* it stays, with "The shell exited with status N" and **Restart** /
   **Close**.
-* **Closing** a local tab, or quitting, asks only while a program other than the
-  shell runs in the foreground (compared with `tcgetpgrp` on the terminal).
+* **Closing** a live local tab, or quitting, asks for confirmation even when the
+  shell is idle. A foreground program retains its specific warning (compared
+  with `tcgetpgrp` on the terminal).
   Closing the tab hangs up the shell (SIGHUP), as in gnome-terminal.
 
 Settings → Terminal → *Local terminal* (`settings.json`: `local_shell`):
@@ -113,7 +149,7 @@ Settings → Terminal → *Local terminal* (`settings.json`: `local_shell`):
 an executable file. If it cannot be started, the tab says why and offers
 *Choose Another Shell…*.
 
-**Its environment** is the app's, minus `SSHPASS` and every `SSH_MANAGER_*` /
+**Its environment** is the app's, minus `SSHPASS` and every `OPHION_*`, `SSH_MANAGER_*` /
 `SSHM_*` variable and the outer `TMUX`, `TMUX_PANE`, `STY` and `WINDOW`. `TERM`
 is `xterm-256color` and `COLORTERM=truecolor`, whatever terminal the app was
 started from (SSH tabs too; see *TERM* below). `HOME`,
@@ -121,13 +157,29 @@ started from (SSH tabs too; see *TERM* below). `HOME`,
 `DBUS_SESSION_BUS_ADDRESS` are kept. The shell gets exactly this list: VTE's
 `SPAWN_NO_PARENT_ENVV` stops VTE from adding the app's environment back.
 
-**AppImage:** when SSH Manager runs from its AppImage (`SSH_MANAGER_APPDIR` is
+**AppImage:** when Ophion runs from its AppImage (`OPHION_APPDIR`, formerly `SSH_MANAGER_APPDIR`, is
 set), the bundled folders are removed from `PATH`, `LD_LIBRARY_PATH`,
 `XDG_DATA_DIRS`, `GI_TYPELIB_PATH`, `GSETTINGS_SCHEMA_DIR`, `GTK_PATH`,
 `GIO_MODULE_DIR`, `PYTHONHOME`, `PYTHONPATH` and the launcher's other paths, and
 its own variables are dropped (`APPIMAGE`, `APPDIR`, `PYTHONNOUSERSITE`, the GTK
 module caches …). So `git`, `python`, `ssh` and every other program started
 from the shell are the host's, not the bundled ones.
+
+## Closing sessions safely
+
+Close buttons and Ctrl+W ask before closing a live terminal or cancelling a
+connection attempt. Ended sessions need no additional confirmation. Close Others
+and Close to the Right collect all required confirmations before removing any
+selected tab; cancelling keeps the original tabs, Broadcast membership and layout.
+If sessions reconnect, are replaced or new work appears during a confirmation,
+the request is cancelled and must be reviewed again.
+
+Closing a running split pane also asks before ending its secondary session.
+Automatic cleanup after a secondary session exits remains unprompted.
+
+Quitting checks active sessions, pending connections, foreground local programs,
+remote desktops, tunnels and transfers. Cancelling a later warning does not stop
+earlier resources. Confirmed shutdown uses the existing resource cleanup paths.
 
 ## TERM
 

@@ -1,7 +1,7 @@
-# SSH Manager UI design system ("Relay")
+# Ophion UI design system ("Relay")
 
 Everything visual in the GTK 3 front-end comes from one place:
-`ssh_manager/gtkui/theme/`. The light theme reproduces the reference design
+`ophion/gtkui/theme/`. The light theme reproduces the reference design
 `docs/ui-target/relay-reference.png`; the dark theme is derived from it. Two
 interface densities share that look: **Compact** (the default, built for
 terminal space) and **Comfortable** (the reference geometry). This document
@@ -34,11 +34,12 @@ every color role becomes `@define-color sm_<role>`.
 | `focus_ring` | `#176B4D` | `#5CCB9C` | 2 px focus ring |
 | `chip_bg` | `#F1F4F2` | `#25272B` | Chips |
 | `avatar_bg` | `#233B32` | `#3F4A45` | User avatar |
-| `broadcast_bg` / `broadcast_fg` | `#FDECEA` / `#8F1D14` | `#4A1A16` / `#FFDAD5` | Broadcast warning strip |
+| `broadcast` | `#5B47B8` | `#B3A6F5` | Broadcast's identity colour (violet): the strip's line, the toolbar toggle, the strip's Stop button, the checked Broadcast chip, the `BROADCAST` badge. **Violet = broadcast; red = errors only** |
+| `broadcast_bg` / `broadcast_fg` | `#F0EDFB` / `#3B2D86` | `#2A2550` / `#E4DFFC` | Broadcast strip (9.6:1 / 11.0:1) |
 | `icon_default` (aliases: `icon_group`, `icon_file`, `icon_host`, `icon_host_selected`) | `#18231F` | `#FFFFFF` | Every group and host icon, in every row state (Phase 9b); a user-picked item color overrides it |
 | `badge_connected` / `badge_unknown` | `#2A9D6A` / `#848E88` | `#48C48D` / `#8A9098` | Host status badge (connecting and failed use `warning` / `danger`); light values are the nearest shades of `success` / `text_muted` that reach 3:1 on the selected row |
 | `scrollbar` | `#C9D2CD` | `#454951` | Overlay scrollbar thumb |
-| `pane_border` / `pane_border_focus` / `pane_border_broadcast` | `#868F8A` / `#176B4D` / `#B42318` | `#5E6269` / `#1F7A57` / `#F07A6E` | Pane outlines in split and tile mode (all ≥ 3:1 against the gutter) |
+| `pane_border` / `pane_border_focus` / `pane_border_broadcast` | `#868F8A` / `#176B4D` / `#6A55C9` | `#5E6269` / `#1F7A57` / `#9C8CF0` | Pane outlines in split and tile mode (all ≥ 3:1 against the gutter) |
 | `pane_header_bg` / `pane_header_bg_focus` | `#FFFFFF` / `#EAF5EF` | `#212226` / `#202A25` | Pane header and footer; focused pane header |
 | `pane_gutter` / `pane_dim` | `#F5F7F6` / 12 % black | `#121315` / 12 % black | Gutter between panes (= `bg_canvas`); veil over unfocused panes |
 | `shadow` / `shadow_popover` | 6 % / 12 % of `#18231F` | 35 % / 45 % black | Soft elevation |
@@ -154,7 +155,7 @@ The dark theme is neutral cool gray (hue ≈ 220°); green is only the accent.
    never `transparent` over a stock container (see Phase 3).
 7. **No literal colors:** colors live only in `tokens.py` and
    `terminal_schemes.py`, and a test fails on any `#rrggbb` elsewhere in
-   `ssh_manager/gtkui`.
+   `ophion/gtkui`.
 
 `text_faint` (3.5:1) is decorative: counts, separators, keyboard hints,
 timestamps and captions. A test fails if any other style uses it.
@@ -186,7 +187,7 @@ share it.
   - plain: 1 px `pane_border` with 1 px padding;
   - focused: 2 px `pane_border_focus` with an accent-tinted header;
   - broadcast (while on): 2 px `pane_border_broadcast` and a `BROADCAST` badge;
-  - focused and broadcast: 1 px danger border with a 1 px accent inner ring;
+  - focused and broadcast: 1 px broadcast (violet) border with a 1 px accent inner ring;
   - failed / disconnected: 1 px danger / warning border, with the status text
     in the footer.
 
@@ -313,11 +314,11 @@ with a token report.
 | `.workspace-switcher`, `.workspace-label`, `.workspace-name` | Top bar | Workspace menu button |
 | `button.health`, `.health-dot`(`.warning`/`.error`), `button.topbar-icon`, `button.avatar`(`.attention`) | Top bar | Health, activity/help, user menu |
 | `.sidebar-pane`, `paned.main-paned > separator` | Sidebar | Pane; the 1 px separator is the sidebar border |
-| `.sidebar-eyebrow`, `.sidebar-title`, `button.add-host` | Sidebar header | Caps label, "Hosts", primary button |
+| `.sidebar-eyebrow`, `.sidebar-title`, `button.add-host` | Sidebar header | Caps label, current Inventory view, contextual unique Host count, primary button |
 | `.sidebar-search-entry`, `.search-icon`, `.keycap`, `button.filter-button`, `.filter-dot` | Search row | Search, Ctrl K keycap, filter |
 | `.relay-tree` | Tree | Custom-painted rows (see `RelayRowRenderer`) |
 | `.bulk-bar` | Sidebar | Multi-selection actions |
-| `.sidebar-footer`, `button.footer-link`, `button.footer-icon` | Sidebar footer | Settings, Keys, collapse |
+| `.sidebar-footer`, `button.footer-link`, `button.footer-icon` | Sidebar footer | Keys and content-only collapse; Settings is at the rail bottom |
 | `.page-bar`, `.breadcrumb-*`, `button.page-more`, `button.page-primary` | Page bar | Breadcrumb, ··· menu, Connect |
 | `.host-header`, `.host-tile`, `.host-title`, `.host-address`, `.env-badge.env-<kind>` | Host header | Tile, title, environment badge, mono address |
 | `.stat-label`, `.stat-value`, `.latency-dot`/`.latency-{good,warn,bad}` | Host header | LAST CONNECTED / LATENCY |
@@ -327,20 +328,23 @@ with a token report.
 | `.info-bar`, `.info-label`, `.info-value`, `.info-live`, `button.info-copy` | Info bar | Connection facts, docked live stats |
 | `.empty-state`, `.ready-state`, `.empty-card`, `.empty-title`, `.empty-description`, `.empty-caption`, `button.hero` | Empty states | Ready to connect and other placeholders |
 | `notebook.session-tabs`, `.session-strip-actions`, `.session-toolbar-row`, `.terminal-card` | Terminal tab | Session strip, toolbar, terminal card |
-| `.statusbar`, `.stat-warn`, `.stat-critical`, `.stat-icon` | Live stats | Warn at 80 %, critical at 90 % |
-| `.broadcast-strip`, `.broadcast-active` | Workspace | Broadcast warning; a single session's outline while broadcasting in tabs mode |
+| `.statusbar`, `.stat-warn`, `.stat-critical`, `.stat-icon` | Live stats | Warn at 80 %, critical at 90 %; one height in every state (`min-height`, a fixed 12 px spinner slot) |
+| `.broadcast-strip`, `.broadcast-active`, `button.broadcast-toggle` | Workspace | Broadcast strip (violet, the broadcast icon); a single session's outline while broadcasting in tabs mode; the toolbar toggle |
 | `.pane-frame` (`.focused`, `.broadcast`, `.broadcasting`, `.failed`, `.disconnected`), `.pane-header`, `.pane-footer`, `.pane-dim`, `.pane-gutter`, `paned.pane-split`, `button.broadcast-chip` | Panes | Split panes and tiles (see "Panes" below) |
 | `button.primary` / `.suggested-action`, `button.outlined`, `.destructive-action` | Buttons | Primary, secondary, destructive |
 | `popover.sm-popover`, `.popover-menu-item`, `menuitem .menu-icon`, `.accel-hint`, `menuitem.destructive` | Menus | Popovers and menus |
 | `.chip`, `.chip.accent`, `.badge`, `.status-dot.*`, `.toast*`, `.level-*`, `.caps`, `.mono` | Shared | Chips, counters, status, toasts, type helpers |
 | `.section-title`, `.section-description`, `.form-help`, `.form-error`, `entry.invalid`, `.settings-sidebar` | Dialogs | Forms and settings |
 
+Widgets next to a terminal must never change size at runtime; reserve space instead of show/hide (a
+terminal that gains or loses a row reflows and its content jumps).
+
 ## Components
 
 | Component | Module | Purpose |
 |---|---|---|
 | `HeaderView` | `views/header.py` | Top bar: brand (aligned to the sidebar edge), workspace switcher, health, activity, help, avatar menu |
-| `SidebarView` | `views/sidebar.py` | Header + Add host (secondary menu on right-click / Shift+click / long-press), search with keycap, filter popover, tree stack, bulk bar, footer |
+| `SidebarView` | `views/sidebar.py` | Activity Rail, contextual header + Add host, search/filter controls, one tree stack, bulk bar and Keys footer |
 | `SessionTreeView`, `RelayRowRenderer` | `views/session_tree.py` | Tree with inset rounded selection, accent bar, chevrons, counts and status dots |
 | `HostPageView` (`PageBar`, `HostHeader`, `PageTabs`, `DetailsCard`, `ActivityCard`, `InfoBar`) | `views/host_page.py` | The right-hand page |
 | `ReadyState` | `widgets/ready_state.py` | Card, title, body, hero button, caption |
@@ -386,3 +390,58 @@ with a token report.
   overshoot.
 - Don't bind global accelerators to keys terminals need. Ctrl+K is passed
   through to a focused terminal (readline kill-line).
+
+
+## Settings subsystem
+
+The owner-authorized native Settings redesign follows [Settings design standard](settings-design-system.md): grouped searchable navigation, fixed page header and GTK response footer, shared responsive cards, real service-backed actions and checked draft publication. Its scoped theme rules do not restyle the accepted inventory Sidebar or workspace. Actual native visual acceptance and reference promotion remain separate owner decisions.
+
+
+Host configuration follows the same [native configuration design standard](settings-design-system.md#host-configuration).
+Add/Edit Host reuse the Settings navigation shell, fixed header/footer, responsive
+cards and scoped semantic tokens. Protocol-specific controls retain their existing
+validation and services; this does not restyle the Workspace or inventory Sidebar.
+
+
+## Inventory Activity Rail
+
+The owner-authorized rail uses the same native Relay surfaces, accent, semantic
+icons, hover, focus and density tokens as the shared configuration design language.
+Folders (folder), Environments (globe), Favorites (star) and Tags (tag) are icon-only
+view selectors with tooltips/accessibility names, toggle state and visible focus.
+The Settings gear is separated at the bottom and invokes existing application Settings.
+Up/Down/Home/End traverse view controls; Enter/Space activate. Keys remains a labelled
+content-footer action. No new icon/theme dependency or global token changes.
+
+The shell to the right has the current view title, a unique visible Host count
+(including zero, in both densities), Add Host, independent search/filter state and
+scrollable tree. Environment chips appear only in Environments; Tags reuses their
+horizontal nonwrapping scroll and focus clearance. Folders and Environments no longer
+embed a separate Favorites section. Favorites remains reachable when empty. Settings
+does not change the selected view. Full names retain tooltip/accessibility access.
+
+Source-derived sizing: the rail requests `Size.ICON_BUTTON + 2 * Space.S + 1`, or
+37 px Compact / 57 px Comfortable. Native target requests remain the established
+28 / 40 px, with token-based breathing room. Existing default total Sidebar widths
+284 / 408 (paned position 283 / 407) are retained, rather than adding the entire rail.
+The existing content floor is 220 px in either density, so the widget minimum is
+257 / 277 px; the existing Comfortable layout minimum of 300 still applies.
+Compact's former total minimum of 220 cannot also fit a 37 px rail and 220 px content:
+this explicit 257 px floor prioritizes the unchanged usable content contract.
+These are source requests, not measured allocation or accessibility acceptance.
+
+Content-only collapse keeps the rail and saves the expanded width. View activation
+reopens content. The original full-hide shortcut and focus mode remain available;
+terminal widgets and scrollback stay intact. Counts and favorite presence do not
+add/remove rail controls or alter its geometry.
+
+For this mission only, visual and interactive UI testing is **DEFERRED TO OWNER —
+EXPLICITLY AUTHORIZED**. No UI tests, captures, geometry campaigns, full gate or
+replacement artifact are generated. Existing CI, comparator/masks/thresholds and
+approved source `a57985e9963def1fbcc515562467ad2307c2aa4c` remain unchanged.
+Pending consolidated maintenance covers the rail, removed selector/embedded list,
+contextual header/count/footer, Tags/Favorites and rail-only state. Existing exact
+Favorites-list and old header allocation tests conflict intentionally with the new
+information architecture; propose replacement assertions for stable rail geometry,
+independent view state and content reachability after owner inspection. Do not weaken
+unrelated row-pitch, terminal-space, focus-clearance or density requirements.

@@ -1,21 +1,32 @@
 # Passwords
 
 How the terminal finds the password for a connection, when it asks for one,
-and how it knows a login worked. Code: `ssh_manager/auth_flow.py` (no GTK),
+and how it knows a login worked. Code: `ophion/auth_flow.py` (no GTK),
 `CredentialController.resolve_password` and `TerminalTab` in
-`ssh_manager/gtk_terminal.py`.
+`ophion/gtkui/gtk_terminal.py` (its authentication part in `ophion/gtkui/terminal/auth.py`).
+
+## Where passwords are stored
+
+Saved passwords live in `passwords.json` (version 3), encrypted with AES-256-GCM
+under one key that the master password protects (`keybox.json`). The OS
+keyring is **no longer a password store**, and there is **no plain-text
+fallback**: either saving is on (the encrypted file) or it is off
+(**Don't save passwords**, every connection asks). Passwords that older
+versions kept in the keyring or in an older `passwords.json` are moved
+automatically at the first start. How the key works, the unlock modes, the
+recovery key, the migration and what this does and does not protect against:
+[`docs/security.md`](security.md).
 
 ## Where the password comes from
 
 Each connection resolves its password once per attempt, **read-only**, in this
 order (`PasswordResolution.source`):
 
-1. **vault:** the host's bound vault entry, when the vault is unlocked;
-2. **credential** or **host:** the password of the credential bound to the
+1. **credential** or **host:** the password of the credential bound to the
    host. It is `host` when that credential is the host's own (see below);
-3. **legacy:** the per-host secret stored by older versions under
+2. **legacy:** the per-host secret stored by older versions under
    `(host name, port, user)`;
-4. **none:** nothing is stored.
+3. **none:** nothing is stored.
 
 Resolving never writes. Older versions copied the credential's password into
 the legacy per-host secret on every connect; that is gone, so a shared
@@ -45,7 +56,7 @@ A host-specific password is a **private credential**: an ordinary
 `Credential` with `private: true`, bound 1:1 to the host through the usual
 bindings (`credentials.json`, keyed by the host id; by
 `parent::child::alias` in folder inventories). Its secret is stored like any
-credential's (`credential:<id>` in the keyring or encrypted file).
+credential's (`credential:<id>` in the encrypted password file).
 
 - **Fields:**
   - `based_on` remembers the shared credential it replaced.
@@ -81,17 +92,37 @@ credential's (`credential:<id>` in the keyring or encrypted file).
   "Password: host-specific", and Auth reads "Host-specific password". The tree
   tooltip shows the same line. The value is never shown, logged, exported or
   written to host options or metadata.
-- **Locked store:** with a locked password file or a failing keyring, Save
-  keeps the dialog open with the reason and changes nothing. If saving still
+- **Locked store:** with a password file that cannot be opened, saving
+  turned off, or a migration that has not finished, Save keeps the dialog
+  open with the reason and changes nothing. If saving still
   fails afterwards, "Could not save the password for ‘…’. Nothing was
   changed." is shown and every store is rolled back.
 - **Every connection uses it:** terminal tabs, Reconnect, Duplicate Session,
   remote stats and the Paramiko connector all resolve through
   `resolve_password`.
-  - **Split panes:** they open a plain `ssh` and ask for the password in the
-    pane, as before.
+  - **Split panes:** each pane now uses an independent instance of the normal
+    native SSH authentication flow. The current Host and credential provider are
+    resolved again; the original session's typed password is never copied.
+    Saved credentials, key passphrases, host-key checks and manual fallback follow
+    the existing native connection rules. Auxiliary panes still do not offer to
+    save passwords or infer password changes from typed input. Split transport
+    remains native OpenSSH even when the original tab uses Paramiko.
+    Removed Store IDs and changed Folder endpoints require reopening the Host;
+    a Folder path is not a durable UUID. Temporary hosts are not persisted.
   - **Not affected:** there is no SFTP browser, and broadcast only sends
     keystrokes.
+
+## Moving credentials to another computer
+
+**Credentials → Export…** writes the shared credentials with their passwords
+to a `.sshcred` file, always encrypted with an export passphrase you type
+twice (scrypt n=32768, r=8, p=1 and AES-256-GCM, the header authenticated; it
+is not the master password and is never stored). Host-specific passwords stay
+on this computer. **Import…** asks for the passphrase, lists the credentials
+with a check box each and, when a name is already used, skips it, numbers it
+"(2)" or keeps the existing one if its username and password are the same.
+A wrong passphrase, a changed file or a newer format writes nothing. Code:
+`ophion/credentials_export.py`, `ophion/aead.py`.
 
 ## What triggers the password dialog
 
@@ -123,16 +154,16 @@ Nothing else asks for a password. `classify_exit` keeps these apart:
 ## Recovery after "Permission denied"
 
 The flow is a per-tab state machine (`PasswordFlow` in
-`ssh_manager/auth_flow.py`). The GTK side only shows its texts.
+`ophion/auth_flow.py`). The GTK side only shows its texts.
 
-1. **First attempt:** the resolved password (vault, credential, host-specific
-   or legacy). With none stored, the password dialog opens first.
+1. **First attempt:** the resolved password (credential, host-specific or
+   legacy). With none stored, the password dialog opens first.
 2. **On `AUTH_FAILED`,** after ≥ 1 s, a non-blocking dialog asks again.
    - **Title:** "Password for ‘web’".
    - **Text:** "‘web’ rejected the saved password (credential ‘Ops’). Enter
      the password for `alice@10.0.0.10:22`." The phrase names the source: a
-     credential, a host-specific password, a vault entry, a saved password, or
-     the password you entered.
+     credential, a host-specific password, a saved password, or the password
+     you entered.
    - **Buttons:** **Retry** / **Cancel**, and "Attempt N of 3".
    - **Cancel, Escape or an empty entry:** stops the flow. The red banner
      with **Reconnect** stays.
@@ -160,7 +191,6 @@ The flow is a per-tab state machine (`PasswordFlow` in
 
 - the password came from a store and worked;
 - the typed password equals the stored one (nothing is said);
-- the host has a **vault entry** — it overrides; the log explains that;
 - it was already asked in this tab;
 - `sshpass` is missing (success cannot be verified; the existing warning
   stays);
@@ -173,7 +203,8 @@ The flow is a per-tab state machine (`PasswordFlow` in
 - **Hosts that cannot be edited:** `can_edit=false`, a read-only inventory,
   or a secrets policy that forbids unencrypted passwords. They show **Use for
   this session** instead of **Save for this host**; nothing is written.
-- **Save errors** (locked store, master password, keyring error):
+- **Save errors** (a password file that cannot be opened or written, saving
+  turned off, an unfinished migration):
   - the dialog stays open with the reason and **Retry Save**;
   - the session stays connected;
   - only the error type is logged.
@@ -215,7 +246,7 @@ spawn adds
 OpenSSH runs `LocalCommand` on this machine right after a successful login,
 so the marker file appearing means "authenticated".
 
-- **The marker:** `$XDG_RUNTIME_DIR/ssh-manager/<uuid>.ok`, in a 0700
+- **The marker:** `$XDG_RUNTIME_DIR/ophion/<uuid>.ok`, in a 0700
   directory. It is deleted when the attempt ends. The path is shell-quoted,
   with `%` doubled, because `LocalCommand` expands `%` tokens.
 - **A host's own `LocalCommand`** still runs, after the marker

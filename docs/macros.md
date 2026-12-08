@@ -1,7 +1,7 @@
 # Terminal macros
 
 Record what you type in a terminal, give it a name and a shortcut, and replay
-it later. Code: `ssh_manager/macros.py` (model, recorder, player, encrypted
+it later. Code: `ophion/macros.py` (model, recorder, player, encrypted
 store; no GTK), `gtkui/controllers/macro_controller.py` (recording, playback,
 menus, shortcuts), `gtkui/dialogs/macros.py` (dialogs).
 
@@ -66,11 +66,45 @@ to the password-change detection.
 
 ## Running a macro
 
+* **Run macro…** in *More session actions*, or **Ctrl+Alt+Shift+M** while a
+  connected terminal has focus. This opens the searchable Macro Quick Launcher.
 * Its **shortcut**, while a terminal has the keyboard focus. In a text field,
   or anywhere else, a macro's shortcut does nothing, so it can never type into
   a terminal in the background.
 * *More session actions → Run Macro ▸* (each with its shortcut hint).
 * *Manage Macros… → Run*.
+
+### Quick Launcher
+
+Type part of a macro's name to filter the alphabetically ordered list. Names
+without individual shortcuts are included. Up/Down changes the highlighted
+result; Enter or a click runs it. Highlighting alone never runs anything.
+Escape closes the launcher and returns focus to the original terminal without
+sending Escape or search text to it. Full names are available as tooltips;
+command bodies and secret steps are not displayed or searched.
+
+Change **Open macro launcher** under **Settings → Keyboard shortcuts → Macros**
+using the existing capture, conflict and reset controls. Ctrl+Shift+M remains
+the existing session-maximize shortcut. The launcher's Ctrl+Alt+Shift+M default
+is withheld if an existing user binding or unlocked macro already owns it;
+choose an available binding in Settings. Desktop-reserved shortcuts may never
+reach Ophion. Individual macro shortcuts remain available.
+
+The launcher shows the current execution scope, including Broadcast targets and
+busy sessions. A maximized tiled session shows **Single session · Broadcast
+paused** and is the only eligible target. Closing or disconnecting a session,
+changing Broadcast membership/state or changing the active session cancels an
+outdated launcher. Open it again to inspect the new scope. Macro edits update
+the list through the existing manager; a deleted or changed selection is checked
+again before execution. No new macro registry, executor or persistence format
+is introduced.
+
+The same execution entry point handles direct shortcuts, menus and the launcher.
+It checks the original terminal identities and effective targets before and
+after any confirmation. If a macro or target context changed during that dialog,
+nothing runs. Existing recorded steps, timing, confirmation and cancellation
+rules apply; macros do not gain parameter substitution or Production Safety
+enforcement through this launcher.
 
 ### Which sessions
 
@@ -96,6 +130,8 @@ session first." otherwise).
 * **Independent:** every session has its own player with the recorded timing;
   a slow session never holds the others up. A session that disconnects or
   closes during the run drops out, and the others go on.
+  Session-level maximize also prevents further input to other tiled sessions;
+  restoring tiles does not add new targets to an already started macro.
 * **Exactly once:** the steps go straight to each terminal, never through the
   broadcast mirroring, so no session gets them twice. Macro input is never
   recorded into another macro and never reaches the password-change detection.
@@ -104,7 +140,7 @@ session first." otherwise).
   macro is already running in this session."). Other sessions can run their
   own macros meanwhile.
 
-**Asking first:** before a run on two or more sessions, SSH Manager asks "Run
+**Asking first:** before a run on two or more sessions, Ophion asks "Run
 macro “<name>” on N sessions?" with the list of sessions. *Cancel* runs nothing
 anywhere. *Don't ask again for multi-session runs* turns the question off; the
 checkbox *Ask before running a macro on several sessions* in Manage Macros
@@ -155,51 +191,51 @@ macro first.
 
 ## Storage and encryption
 
-`macros.enc` in the configuration folder (`$XDG_CONFIG_HOME/ssh-manager/`,
-usually `~/.config/ssh-manager/`):
+`macros.enc` in the configuration folder (`$XDG_CONFIG_HOME/ophion/`,
+usually `~/.config/ophion/`):
 
 ```json
-{"format": "ssh-manager-macros", "version": 1, "kdf": "pbkdf2-sha256",
- "iterations": 600000, "salt": "<base64, 16 bytes>", "cipher": "fernet",
- "data": "<Fernet token>"}
+{"format": "ssh-manager-macros", "version": 2, "keybox_id": "<base64>",
+ "cipher": "aes-256-gcm", "nonce": "<base64, 12 bytes>", "data": "<base64>"}
 ```
 
 * **Everything** (names, shortcuts, descriptions, steps) is inside `data`.
-* **Key:** PBKDF2-HMAC-SHA256 of the master password, 600 000 iterations
-  (stored, so it can be raised later), with a random salt of this file's own
-  (never the vault's or the master-password hash's). Deriving takes about
-  0.25 s, so it runs in a thread once per session ("Unlocking macros…"); only
-  the derived key is kept in memory, and it is dropped when the window closes.
-* **Cipher:** Fernet (AES-128-CBC + HMAC-SHA256, from `cryptography`). Fernet
-  does not authenticate the plain header, so the encrypted payload repeats
-  `format`, `version`, `kdf`, `iterations` and `salt`; a file whose header
-  differs (e.g. fewer iterations) is rejected. Fewer than 600 000 iterations,
-  another KDF or cipher, or a newer version are refused outright.
+* **Key:** the `macros` subkey of the data key in `keybox.json`, the one key
+  the master password protects (see [`docs/security.md`](security.md)).
+  There is no key derivation per file: once Ophion is unlocked, the
+  macros open at once.
+* **Cipher:** AES-256-GCM. The header (`format`, `version`, `keybox_id`,
+  `cipher`) is authenticated. A file of another key, a changed header, a
+  newer version or a damaged file is refused and kept.
 * **Writing:** a temporary file created with mode 0600 in the same folder,
   `fsync`, then rename; the folder is made 0700. The previous file is kept as
   `macros.enc.bak` (also encrypted). Before writing, the file is read again:
-  macros another SSH Manager window saved meanwhile are merged by id (the
+  macros another Ophion window saved meanwhile are merged by id (the
   newest change wins; deletions here stay deleted).
 * **No drafts:** a recording lives in memory only until you save or discard
   it. There are no temporary files, no autosave and no recovery after a crash.
+* **Version 1** (its own key: PBKDF2-HMAC-SHA256 of the master password,
+  600 000 iterations, Fernet) is read only by the migration, which rewrites it
+  as version 2 and keeps the old file as `macros.enc.pre-keybox` until the
+  new one is verified.
 
-`macros.enc` can be copied to another computer by hand; it is useless without
-the master password. **A forgotten master password makes the macros
-unrecoverable.** Macros are not part of any export or backup (OpenSSH,
-MobaXterm, `.rdp`, the inventory backup).
+`macros.enc` can be copied to another computer together with `keybox.json`;
+it is useless without the master password (or the recovery key). **Forgetting
+both makes the macros unrecoverable.** Macros are not part of any export or
+backup (OpenSSH, MobaXterm, `.rdp`, the inventory backup).
 
 ### The master password
 
-* **None set** (or turned off): macros cannot be saved, and never in plain
-  text. Saving offers **Set Master Password…** (create one, or confirm the
-  existing one and turn it back on) or **Discard Macro**.
-* **Changing it** (Settings → Master Password → *Change Master Password…*)
-  re-encrypts `macros.enc` and its backup with a new salt *before* the new
-  password is stored. If that fails, nothing changes and the old password
-  stays in use.
-* **Turning it off** (*Don't ask for the master password on startup*) is
-  refused while macros exist ("The master password stays on: it encrypts your
-  macros…"). Delete the macros first; an empty `macros.enc` is removed then.
+* **None set** (*Don't save passwords*): macros cannot be saved, and never in
+  plain text. Saving offers **Set Master Password…** (it creates the key
+  file) or **Discard Macro**.
+* **Changing it** (Settings → Security → *Change Master Password…*) only
+  re-wraps the key in `keybox.json`; `macros.enc` is not rewritten.
+* **Don't save passwords** is refused while macros exist ("The master
+  password stays on: it encrypts your macros…"). Delete the macros first; an
+  empty `macros.enc` is removed then.
+* **Migration not finished** (safe mode): macros are unavailable until
+  Preferences → Security → *Finish Migration…* has run.
 
 ### When the file cannot be opened
 

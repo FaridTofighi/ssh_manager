@@ -1,0 +1,41 @@
+# Names that may leave the API surface (R5): one "module[:Class].name  # justification" per line.
+ophion.ui  # step 0.1: the legacy Textual UI was deleted (imported only by ophion.main and its own test)
+ophion.terminal  # step 0.1: the legacy Textual UI's terminal widget, imported only by ophion.ui
+ophion.main  # step 0.1: the legacy Textual entry point (python -m ophion.main); the GTK app starts from ophion.gtk_main
+ophion.gtkui.i18n._  # step 0.2: re-exported from ophion.i18n (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.i18n.ngettext  # step 0.2: re-exported from ophion.i18n (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_alias  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_child_path  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_display_alias  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_display_name  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_display_path  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_group_name  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_hostname  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_port  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validate_required  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.validation.validators_for  # step 0.3: re-exported from ophion.validation (moved); the same function object (tests/refactor/test_shims.py)
+ophion.gtkui.controllers.native_transfer.GLib  # step 2.2: the export's thread moved to ophion.gtkui.tasks.run_task; GLib is no longer used here (no test patches it)
+ophion.gtkui.dialogs.known_hosts.threading  # step 2.2: the dialog's threads moved to ophion.gtkui.tasks.run_task; threading is no longer used here (no test patches it)
+ophion.gtkui.dialogs.ssh_keys.threading  # step 2.2: key generation moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
+ophion.gtkui.dialogs.ssh_keys.GLib  # step 2.2: the worker moved to ophion.gtkui.tasks.run_task; GLib is no longer used here; no test patches it
+ophion.gtkui.dialogs.ssh_agent_section.threading  # step 2.2: ssh-add moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
+ophion.gtkui.dialogs.ssh_agent_section.GLib  # step 2.2: the worker moved to ophion.gtkui.tasks.run_task; GLib is no longer used here; no test patches it
+ophion.gtkui.dialogs.transfer_page.threading  # step 2.2: Test Connection moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
+ophion.gtkui.dialogs.rdp_page.threading  # step 2.2: Test Connection moved to ophion.gtkui.tasks.run_task; threading is no longer used here; no test patches it
+ophion.gtkui.unlock_flow.threading  # step 2.2: run_off_thread's thread moved to ophion.tasks.TaskRunner; threading is no longer used here; no test patches it
+ophion.gtk_terminal:TerminalTab._host_key_bar  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_bar in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_buttons  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_buttons in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_icon  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_icon in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_label  # phase 3 (3.5a): assigned only in moved code now (self._tab._host_key_label in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_change  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_change in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_check_id  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_check_id in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._host_key_prompt  # phase 3 (3.5b): assigned only in moved code now (self._tab._host_key_prompt in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalTab._passphrase_fill  # phase 3 (3.5i): assigned only in moved code now (self._tab._passphrase_fill in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._strip  # phase 3 (3.7f): assigned only in moved code now (self._tab._strip in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._strip_separator  # phase 3 (3.7f): assigned only in moved code now (self._tab._strip_separator in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._tabs_menu_button  # phase 3 (3.7f): assigned only in moved code now (self._tab._tabs_menu_button in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toggle_handlers  # phase 3 (3.7f): assigned only in moved code now (self._tab._toggle_handlers in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toolbar  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toolbar_row  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar_row in gtkui/terminal/): the same attribute of the same object
+ophion.gtk_terminal:TerminalNotebook._toolbar_slot  # phase 3 (3.7f): assigned only in moved code now (self._tab._toolbar_slot in gtkui/terminal/): the same attribute of the same object
+ophion.gtkui.controllers.tree.is_favorite_key  # step 4.2: moved to ophion.gtkui.shortcut_keys and re-exported here (the same function); it broke a runtime import cycle

@@ -1,0 +1,374 @@
+# Test edits (R4)
+
+Allowed edits of existing tests: (a) deleting tests of code deleted in step 0.1 (the legacy Textual UI),
+(b) mechanical import-path / patch-target updates when a symbol moved and no shim can keep the old path,
+(c) new tests. Every (a) and (b) edit is listed here with its justification and commit.
+
+## Phase −1 (safety net)
+
+No existing test was edited, removed, skipped or loosened. Only new tests were added, all under
+`tests/refactor/` (see `baseline.md`).
+
+## Phase 0 (cleanup and layer boundaries)
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(0.1)` | deleted `tests/test_ui_helpers.py` (4 tests: `parse_extra_options` / `format_extra_options` of `ophion/ui.py`) | R4 (a) | The tests exercised only the legacy Textual UI, deleted in the same commit. `baseline_counts.json` `removed_legacy_tests` 0 → 4. |
+
+Follow-up (not done in 0.1): `ophion/launcher.py` (`ConnectionLauncher`) was used only by the deleted
+`ophion/main.py`; it stays because it is still exported from `ophion/__init__.py` (`_EXPORTS`), so removing it
+would shrink the API surface. `docs/rename-audit.md` still mentions the Textual UI: it is a historical audit and
+is left as written.
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(0.2)` | `tests/rename_allowlist.txt` row 19: `ophion/gtkui/i18n.py` → `ophion/i18n.py` (same literal `ssh-manager`, same reason) | R4 (b) | `DOMAIN = "ssh-manager"` moved with `git mv`; the shim imports it instead of repeating the literal, so the row must name the file that holds it. `tests/test_rename_guard.py` itself is unchanged. |
+
+## Phase 1 (contracts)
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(1.2a.1)` | `tests/test_architecture_boundaries.py`: the class-size ratchet (d) also reads `tests/refactor/class_growth_allowlist.txt` (a class may exceed its baseline size only to exactly its allowlisted size); four new non-vacuity cases | owner's decision | Step 1.2 must add fields to `UiState` and code to `ColorController`, which the ratchet forbade (1.2a failed the gate on it and was reverted, R13). The owner chose a justified per-class allowlist over loosening the rule; every other class keeps the strict ratchet, and an exceeded, oversized or stale entry fails. The same rule is in `tools/arch_metrics.py --check` (gate step 4). |
+
+## Phase 3 (terminal split)
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(3.7j.0)` | `tests/test_local_terminal.py::test_the_local_tab_has_everything_the_workspace_calls` also reads the `Notebook*` classes of `ophion/gtkui/terminal/` (one loop added; the assertions are unchanged) | R4 (b), the owner's decision | The test scans the notebook's *source* in `gtk_terminal.py` for `tab.<name>` and checks that a local tab has each name. Phase 3 moved notebook code (verbatim) into `gtkui/terminal/`, out of the test's sight. Before Phase 3 it checked 45 names; after 3.7i only 36, so 3.6a–3.7i had weakened it without failing. 3.7j made it fail (`25 not greater than 30`) and was reverted (R13). With the moved code read as well, it checks exactly the same 45 names as before Phase 3 (none missing, none extra). |
+
+## Phase 4 (controllers and relocation)
+
+| Commit | Edit | Kind | Justification |
+|---|---|---|---|
+| `refactor(4.3.5)` | `tests/test_local_terminal.py::test_the_local_tab_has_everything_the_workspace_calls` reads `ophion/gtkui/gtk_terminal.py` instead of `ophion/gtk_terminal.py` | R4 (b) | The module moved (4.3.5). Its old path is an alias shim, which keeps every import and patch working, but a shim cannot keep the *file's text* at the old path, and this test scans the file's text. The path is the only change. |
+| `refactor(4.3.6r)` | `tests/rename_allowlist.txt`: the row for `ssh-manager-window` names `ophion/gtkui/gtk_app.py` (was `ophion/gtk_app.py`) | R4 (b) | The module moved (4.3.6; that commit failed the gate on this and was reverted, R13). The CSS widget name is the same literal with the same reason; only the file it lives in changed. `tests/test_rename_guard.py` itself is unchanged. |
+
+## Environment Step 5 recovery (Package A, pending commit; owner-authorized)
+
+| Change | Edit | Kind | Justification |
+|---|---|---|---|
+| Package A | `tests/test_environments.py::FilterTests.test_names_and_aliases`: import `filter_host_resolved` and route only the five Environment-aware call sites (including the nested alias/name subtest) to it | Approved mechanical API routing | Approach A retains the exact legacy wrapper. All host/query cases and expected assertions are unchanged; the two registry-free assertions still call `filter_host`. No baseline changed. |
+| Package A | New `FilterRecoveryTests`, `EnvironmentRevealRecoveryTests`, `EnvironmentFilterRebuildTests` in the three approved test files | Additive regression coverage | Legacy signatures/re-export/delegation; aliases/quotes/AND/invalid values/ordinary keys/favorites; shared/read-only rows; actual two-backend rebuild, ancestor reveal, expansion restoration, matching selection, smart-group/search composition and simulated session identity. Existing assertions untouched. |
+
+The incomplete quoted `R AND D` expression exercises the existing invalid-term error; this does not promise that every unmatched quote is rejected by the legacy parser. Mapped scrolling/excluded-selection limitations are recorded in `docs/ui-ux-baseline.md` rather than concealed by weakened assertions. No existing tests removed, skipped or relaxed.
+
+## Package P/A historical-source reconciliation (pending commit; explicitly owner-authorized)
+
+| Change | Edit | Kind | Justification |
+|---|---|---|---|
+| P/A reconciliation | Existing terminology guard's `scan` and `test_docs`; exact source path and complete diff preserved in the durable execution report | Explicit owner-approved contract reconciliation, 2026-12-04 | Scan all existing production/UI/documentation paths unchanged. Permit only one historical source line at the exact approved specification path after validating source-body SHA-256, exact provenance, occurrence/context/count and container SHA-256. Malformed/changed archives fail closed. Original archives remain unchanged; no directory or unconditional file exclusion. |
+| P/A reconciliation | Eight new `HistoricalArchiveGuardTests` methods in the same guard module | Additive negative and positive regression coverage | Exact archive allowed; altered source/provenance/container/markers/count rejected; identical content at another path rejected; production/UI/tools and ordinary documentation still reject the prohibited term case-insensitively with original line reporting. Existing assertions and GUI checks retained. |
+
+## Package A final UX recovery (pending commit; explicitly owner-authorized)
+
+| Change | Edit | Kind | Justification |
+|---|---|---|---|
+| Final UX recovery | Add `TreeViewPreservationTests` (21 methods) to `tests/test_environments_settings_ui.py` | R4 (c), additive behavioural regression coverage | Owner-approved temporary-selection policy and scroll correction: ordinary rebuild with/without selection; excluded identity stays non-actionable and returns only after all constraints clear; explicit selection/deselection/scroll wins; repeated and combined constraints; no-results; deleted/renamed/moved identities; closed ancestors; clamping; rapid rebuilds; one-frame scroll race and cancellation; failure unwinding; keyboard focus; simulated terminal/grid/bounded text preservation; legacy-backend parity. Existing methods/assertions are unchanged. |
+
+New mapped tests use the existing WindowSandbox and deterministic frame processing with a bounded failure timeout, not sleep-based assertions. The user-scroll-before-allocation regression first failed (1590 instead of400); the failure and the correction's subsequent results remain in the external evidence bundle. Event devices are supplied explicitly. The tests do not imply screen-reader, real SSH, long-running resource or packaged-release acceptance. No existing test/fixture/gate/baseline/allowlist was changed for this recovery; earlier source-archive guard reconciliation remains frozen.
+
+The final three methods cover late allocation/draw adjustment, explicit navigation after allocation and destruction with a pending paint callback. A later targeted run exposed a60px viewport shift after an earlier full-gate pass; both results are preserved. The deterministic late-layout regression fails against the preserved earlier implementation and passes with one-shot after-paint restoration. Cleanup checks whether GTK has already disconnected a tracked handler; warnings are not suppressed. These additions supersede the earlier allocation-only restoration evidence, not the original assertions.
+
+## Package B1 — Store Environment plan integrity (2026-12-07, pending review)
+
+| Test edit | Classification | Justification and preserved assertions |
+|---|---|---|
+| `tests/test_environment_hosts.py::WriteTests._check`, Store fixture branch only | R4 mechanical fixture adaptation | Capture guarded Store plans while the original entries exist, including the subsequently deleted `gone` host. Unguarded path-based `Change` values can no longer claim Store provenance. Preserve all existing result assertions, including `(2, 1, 1, 0)` for written/read-only/missing/failed, and the metadata assertions. The Folder fixture and its assertions remain unchanged. |
+| New `StoreIntegrityTests` in the same file (24 methods) | R4 additive coverage | UUID/provenance, exact raw preconditions, current metadata merge, rollback/commit/publication distinctions, independent-process transaction interleaving, immutable plans, and unchanged Folder behavior characterization. Persisted rows are checked through an independent connection. The Folder stale-write characterization records an unresolved defect, not acceptable final behavior. |
+| New `StoreEnvironmentPlanUiTests` in `tests/test_environments_settings_ui.py` (5 methods) | R4 additive coverage | Original guard retention across Settings accumulation, Cancel, committed-write publication warnings, changes during bulk confirmation, read-only feedback and simulated terminal preservation. Existing Settings/tree/session assertions remain intact. |
+
+The new core fixture initially used the wrong `count_hosts` invocation, then reused an entry detached by refresh when creating a *new* plan. Those fixture defects were corrected; their failed runs are retained externally. Neither correction relaxes production provenance checks. The independent process uses `busy_timeout=0` at the actual read/check/write boundary and must return before the owner releases its transaction; no arbitrary sleep or deadlocking wait is used.
+
+Evidence: `/home/farid/Documents/ophion-evidence/package-b-20261206/b1-store-20261207/`. The 211-test focused selection and full snapshot gate passed (2051 passed, 1 skipped). A separately reproduced combined bulk-tags/Environment integration gap remains BLOCKED pending approval of the narrow `HostActions` call-site change. Passing tests do not waive that uncovered workflow. No existing assertion, API baseline, architecture allowance or gate was weakened.
+
+## B1 combined bulk integration — 2026-12-07 (blocked)
+
+Added seven `CombinedEnvironmentBulkTests` methods in `tests/test_environments_settings_ui.py`; no prior test or assertion was changed. The real `HostActions.bulk_tag_selected` and actual `BulkTagDialog.ask` run with a deterministic modal response hook. Authoritative rows, tag preservation, immutable original guards after refresh, Cancel, stale changes after tags, modal-time changes, deleted/replaced UUIDs, manager-local Environment reopen blocking and unchanged Folder list identity are asserted.
+
+First execution: six passed, one failed. The failing modal-time intervention is a real pre-existing tag-writer data-loss path: `StoreConfigManager.update_host` writes cached metadata before the Environment guard. The new assertion remains intact; it is not skipped, weakened or replaced with a later intervention. The separate post-tag intervention passes and demonstrates why testing only that timing would miss the defect. Exact trace and proposed additional scope are preserved in the external B1 completion evidence. No existing whole-host persistence API or tag-save call was changed without authorization.
+
+
+## Feature continuation — 2026-12-07
+
+- `CombinedEnvironmentBulkTests.run_bulk`: move the deterministic after-tag intervention from `manager.update_host` to the new narrow `environment_actions.persist_tags` boundary. Store tags now use authoritative row updates rather than whole-host replacement; persisted-state and partial-outcome assertions remain unchanged.
+- Folder selection assertion now requires the same original selected HostEntry objects in the list-compatible captured selection, rather than exact builtin-list identity. This carries conservative Folder guards across the modal and advances them only after this operation's successful tag refresh; no public constructor changes.
+- `StoreIntegrityTests.test_folder_capture_rejects_observed_stale_behavior`: replace the earlier characterization expecting the known stale-write bug with rejection and preservation of Staging. Verify the same snapshot key/display values; private guarded values now carry Folder continuity. Historical reproduction is retained externally.
+- Add modal concurrent-tags/notes/options preservation and Folder detached-write, failure/recovery, revision/identity and batch regressions. Existing meaningful success, cancellation, rejection and persistence assertions remain intact.
+
+- Remove the obsolete `HostActions` class-growth allowance: extracting authoritative tag persistence reduces the class to459 lines, below its464-line baseline. This tightens the existing ratchet; no baseline or size limit is increased.
+
+
+## Environment Step7 — 2026-12-07
+
+No existing behavioral assertion removed or weakened. New `tests/test_native_environment_import.py` covers definitions, policies, raw overwrite-off state, independent commit/publication outcomes, settings failure, actual wizard callbacks, cancellation and round trips. New `persist_environment_roundtrip.json` was generated only for that new test; existing goldens remain byte-identical. `tools/crossversion_data.py` now adds Environment data, checks recognized definitions against the actual file, imports plain/encrypted exports into fresh stores, and asserts preserved host text on both builds. Its equality normalization omits the new definition field only after those explicit assertions, because old readers intentionally ignore it; all old comparisons remain.
+
+Class-size governance: Code's exact30-line entry adds the three v3 import issue codes; AppSettings' obsolete202-line entry is removed after its serializer extraction. No baseline regeneration, API exception or broad allowance. The wizard's existing commit patch target has additive interception coverage after worker/publication separation.
+
+Additive Unicode badge coverage verifies import validation and explicit/derived display remain at most four characters after case expansion. No existing assertion changed. This closes a shared-validator defect exposed by the Step7 import review.
+
+## Environment Step8 — 2026-12-07
+
+Additive `tests/test_env_grouping.py` covers pure hierarchy/count/order/pruning, unknown/alias/shared values, immutable input, real versus scoped identities, remapping, actual GTK expansion/lookup/selection and virtual-node action restrictions. Existing assertions and fourteen-column model tests are unchanged. RowKind exact20 allowance adds the specified enum value; obsolete TreeController573 allowance removed because the class is below baseline. No API baseline or visual reference changes.
+
+
+## Environment Step9 — 2026-12-07
+
+Additive `tests/test_environment_sidebar.py` covers chip composition/counts, default-omitting persistence, mode/selection/expansion restoration, empty/changed registries, lifecycle cleanup, actual Settings navigation, keyboard Space/Enter and horizontal focus visibility, and guarded drag/drop on Store and Folder backends. Existing tests/assertions are unchanged. New mapped keyboard checks deliver GDK events through GtkWindow (GTK's focused-button activation boundary); no arbitrary sleep asserts success.
+
+Exact additive class entries: UiState122 replaces120 for two serializer hooks; SidebarView518 replaces its514 baseline via a four-line integration allowance; SettingsPageLayout98 replaces96 for showing the late-added page and navigation row before selection. Renderer, drag/drop and tree logic remain below their baselines through narrow helpers preserving old methods/patch targets. No API baseline, visual reference or test threshold changes.
+
+
+## Step9 bounded layout recovery — 2026-12-07 (R4)
+
+- `tests/test_favorites_ui.py::SmokeTests.test_themes_rtl_and_keyboard`: owner-authorized mechanical replacement of four fixed Tab presses with bounded traversal until the tree. All original header/list/tree relative-order assertions remain; additionally assert every mode/chip focus stop precedes Favorites, reverse traversal returns to search in reverse order, and no trap occurs. Existing activation, RTL and accessibility assertions remain.
+- `tests/test_environment_sidebar.py`: additive density/target/label-height/hidden-spacing checks on Store and Folder; additive mapped mode Space/Enter activation with persisted UI mode, visible-host and focus assertions. New test's initial wrong attribute name corrected from `group_mode` to established `group_by`; no production behavior changed to fit it. Existing chip keyboard tests/assertions remain intact.
+- `tests/test_gtkui_density.py` and the no-Favorites `GOLDEN`/binding test are unchanged. Compact minimum remains28. The geometry test still fails with visible controls; proposed adaptation requires owner approval. Empty-registry original-golden verification exists only as an external probe, not a replacement or skip of the failing test.
+- No snapshot fixture/reference/tag/comparator/threshold/mask change. No additional class-growth allowance or baseline edit in recovery; existing Step9 entries remain byte-identical to the preserved starting implementation.
+
+## Step9 owner geometry disposition and reference preparation — 2026-12-07
+
+- `tests/test_favorites_ui.py::SectionVisibilityTests.test_absent_without_favorites_and_the_layout_is_unchanged`:
+  owner-authorized exact adaptation. Preserve the existing `GOLDEN` byte-for-byte; explicitly empty the
+  Environment registry for that historical case. Exercise both densities again with a populated registry,
+  changing only expected stack/tree to Compact `(0,120,283,648)` and Comfortable `(0,205,283,528)`.
+  Keep all header/search/footer, hidden/unmapped and removal-without-allocation-change assertions. No skips,
+  broad tolerance or weakened density/keyboard requirement. Four registry/density subcases in the same test.
+- Add `tests/test_snapshot_reference.py` for immutable identity, committed approval/manifest provenance,
+  exact118-scene membership, reference bytes/dimensions, existing comparator failures, no fallback, and
+  actual gate dispatch/failure propagation using the existing synthetic shell harness. Package Q tests
+  and static enforcement are unchanged.
+- Add `tests/test_snapshot_fixtures.py`: three independent renderer processes, all ten targeted scenes;
+  real widget/backend state assertions and exact image hashes. Preserve local775/664 permissions,
+  filenames/sizes, remote rows, messages and active/visible reconnect spinner. No production fixture hooks.
+
+
+## Step9 six additional deterministic fixtures — 2026-12-07
+
+- Extend existing `tests/test_snapshot_fixtures.py` regression; preserve every previous file-browser,
+  log and active-spinner assertion. Three independent processes now inspect22 images including all
+  wizard steps, rather than treating image filenames as multi-image scenario selectors.
+- Assert Config Viewer full synthetic display path, real private-sandbox file and exact text-buffer content.
+  Assert actual Review and Result states, fixed clock, successful Store import/counts, full generated report,
+  review/result correspondence, private real report file and0600 permission, and visible Open Report.
+- Assert the actual unread warning message/epoch and full workspace-path tooltip. Add exact1285x606 popover
+  dimension assertion after visual review caught an initially shortened fixture path changing sheet width.
+  Use a stable sufficiently descriptive synthetic path; no layout override or production change.
+- Existing equality checks now cover all22 captures across three processes. Final combined selection174 PASS.
+  This does not claim full-set reproducibility: the two complete sets exposed additional unauthorized
+  `compact-session-light.png` activity/header volatility; strict118-image integrity remains FAIL.
+- No reference-governance, Package Q, density, geometry or prior behavioral assertions weakened or skipped.
+
+
+## Step9 bounded session-fixture recovery — 2026-12-07
+
+- Add `test_session_output_readiness_in_five_independent_processes` to the already authorized fixture file.
+  Its subprocess adapter observes two actual session/VTE identities, prompt text before/after rendering,
+  active/inactive and actual activity states, existing controls/opacity, active180x49 grid,1920x1041 image
+  dimensions and five exact PNG byte comparisons. No permanent production test hooks.
+- Exercise missing-readiness timeout and both GLib-source removals, plus already-ready fast path. Readiness
+  follows real VTE text and inactive-tab activity, not an arbitrary timer or forced flag.
+- Correct only a newly added assertion after failure: the inactive Close control is allocated with opacity0,
+  not hidden. Both controls visible, opacities1/0 are now asserted. Original failed source/log retained.
+- Existing16-fixture test and every previous assertion unchanged. Final fixture tests2 PASS; separate173
+  existing focused checks PASS, including37 reference-governance and17 Package Q tests. No skip or weakened
+  assertion. Full mandatory gate remains deferred to approved immutable-reference bootstrap.
+
+
+## Step9 owner-directed Sidebar visual recovery — 2026-12-07
+
+- `tests/test_environment_sidebar.py`: rename the compressed-controls test to separated-controls; replace only the obsolete zero-gap and mode-container≤chip-height assertions with token-based separation and framed-segment containment. The latest owner direction expressly rejects the zero-gap layout. Preserve all target-size, text-height, focusability, hidden-registry tree-spacing and horizontal/nonwrapping policy assertions. No density or Favorites geometry golden changed.
+- Add mapped focus-clearance coverage, inherited for Store and Folder: light/dark × Compact/Comfortable × minimum/400/480px; every chip's actual focused border/outline fits the viewport; full tooltip and filter selection remain. Require sufficient search/selector separation. Use bounded frame-clock completion and clean up its temporary signal/tick/deadline.
+- Preserve initial failures externally. Fix the new test's missing top-level activation with `present()` before asserting real keyboard focus. No product behavior was altered to accommodate that test. The long-chip regression exposed actual label sizing based on GTK's rounded maximum digit/character metric; corrected in the widget.
+- Final focused selection206 passed,2 failed: the unchanged binding28-row requirement (actual25) and previous no-Favorites geometry. No skips/waivers, golden replacement or reference changes. Owner disposition remains required; this is not a green complete gate.
+
+
+## Owner-approved recovered Sidebar contracts — 2026-12-07
+
+- `tests/test_gtkui_density.py`: change only `RealLayoutTests.test_compact_gives_the_terminal_the_window`'s complete-row minimum28→25 for its existing populated-controls1920x1041 fixture. Owner explicitly accepts70px more control area (tree846→776px) for spacing/targets/focus. All other density assertions, including host height28–30px, Comfortable geometry, terminal shares and Sidebar widths, remain unchanged. No global28→25 replacement.
+- `tests/test_favorites_ui.py`: exact Compact empty GOLDEN search(12,40,259,32)→(12,52,259,32), stack(0,72,283,696)→(0,84,283,684), tree(0,78,283,690)→(0,90,283,678). Comfortable empty values unchanged. Previously approved populated stack=tree Compact(0,120,283,648)/Comfortable(0,205,283,528) are replaced by separately measured stack/tree: Compact(0,178,283,590)/(0,190,283,578); Comfortable(0,283,283,450)/(0,299,283,434). Search follows the empty-registry values. These exact owner-approved differences account for the intentional tree-top margin; no tolerance/skip introduced.
+- Header/footer values, both densities/registry states, hidden/unmapped Favorites, removal without allocation change, ordering/activation/accessibility assertions are preserved. Original values above and original reports/screenshots remain historical evidence.
+- `tests/test_environment_sidebar.py`: retain all existing target/focus/text assertions and add minimum30px Compact/38px Comfortable button targets, enforcing the recovered design rather than only the lower generic target floor.
+- No production, snapshot-fixture, comparator, threshold, mask, reference-selection or gate change. Actual validation and reproducibility outcomes are recorded externally and in the next continuity checkpoint; an approved design is not an automatically approved reference image set.
+
+
+Validation outcome:264 focused tests PASS,0 skips, including all approved density/geometry expectations; mandatory static/API/metrics/boundary/patch/alias checks PASS. No further assertion adaptation was needed. The two full candidate renders exposed separate strict-hash and tree-icon coverage blockers, retained externally; no threshold, mask, fixture or scene assertion was changed in response. Full candidate visual review stopped as expressly required on new nondeterminism.
+
+## AAE mandatory active-reference selection — 2026-12-07
+
+`tests/test_snapshot_reference.py::test_enclosing_gate_forwards_reference_and_failure`
+now passes `--snapshot-reference=pre-refactor` explicitly for its historical case.
+The same exact forwarded arguments and failure assertions remain. The owner
+approved normal milestone/CI selection of the committed active image artifact;
+new tests separately prove the default fails without approval. The standalone
+snapshot CLI's historical-default regression is unchanged. No comparator, scene,
+threshold, mask or existing geometry assertion is relaxed.
+
+## AAE snapshot coverage and scrollbar phase — 2026-12-07
+
+Owner-authorized fixture recovery changes `tools/ui_snapshots.py` only for the two
+identified tiled Comfortable overlay-scrollbar captures and complete tree-icon
+coverage. The scrollbar now reaches its actual fully visible fade-in state before
+capture, with a bounded failure; production animation and visible thumb remain.
+The Comfortable icon-fixture window grows1000→1094px and the crop derives from the
+last expanded row, not the last row that happened to fit. This restores connecting
+and shared rows/overlays and fails explicitly on insufficient viewport. New candidate
+sizes are407×653 Comfortable and283×476 Compact, pending image-reference approval.
+`tests/test_snapshot_fixtures.py` adds three-process checks, actual control/content
+assertions, expanded-row coverage and timeout/cleanup negatives. Earlier17 fixture
+corrections and their assertions remain. No production geometry, scene inventory,
+comparison mathematics, masks, historical images or density contracts change.
+
+## AAE terminal input routing — 2026-12-07
+
+Four existing tests receive mechanical adaptations to the authorized input policy:
+`tests/test_terminal_mouse.py` marks the spawned synthetic terminal connected and
+asserts retrieved PRIMARY text reaches the selected split pane; it restores ended
+state before checking Reconnect. `tests/test_shortcuts_ui.py` similarly uses a live
+fixture and real PRIMARY text, awaits GTK delivery and checks `paste_text` after
+rebinding. `tests/refactor/test_terminal_components_characterization.py` retains
+active/explicit-pane assertions with supported VTE paste/control APIs; the old
+`inject_terminal_control(create=True)` mock hid an API absent from VTE0.80.1, so
+Interrupt now asserts `feed_child(b'\x03')`. `tests/test_gtkui_pane_clicks.py` expects
+the routed middle-click Paste to be consumed, preventing a second native paste;
+activation/focus/right-click/menu assertions remain. Nineteen additive mapped PTY
+regressions cover the new routing, isolation and asynchronous cancellation contract.
+
+AAE R7 connection-order adaptation: `tests/refactor/test_connect_order.py` now
+asserts the exact five additive connections at their precise construction phases
+(two window destroy cleanup hooks, two VTE paste-action hooks, one standalone
+session-status invalidation hook). After those exact assertions it compares every
+original connection in its original order against the unchanged `connect_order`
+golden. Missing, duplicated or reordered old connections still fail. This is an
+explicit behavioral extension for lifecycle cleanup and safe Paste, not a golden
+regeneration or a generic signal exclusion. The first integrated gate's original
+characterization failure is retained externally.
+
+## Native Settings redesign — owner-authorized AAE mission, 2026-12-07
+
+The complete Settings redesign intentionally adds dirty-draft confirmation and keeps a failed pre-commit save open. Mechanical modal harness adaptations in `tests/test_accent_ui.py`, `tests/test_tree_colors_ui.py` and `tests/test_environments_settings_ui.py` explicitly answer the new `preferences_lifecycle.confirm_discard` prompt when the original scenario intends Cancel/discard. `tests/test_environment_management.py` also returns Cancel on the next modal entry after the original failed Save; persistence, host-row, preview and notification assertions remain intact. New state tests separately exercise both discard and keep-editing responses, retry, partial publication and actual mapped dialogs. This is not a waiver of a failed write or automatic discard behavior.
+
+The `AppDialogs` extraction shrinks the class below its original280-line baseline. Remove its now-obsolete286-line growth allowance; no baseline or allowance increases. Delegated Preferences builders retain all original methods, signatures, import patch targets and explicitly typed owned control attributes. New reusable Settings components do not alter the Host dialog's shared layout contract. Historical snapshots remain immutable; intentional Settings visual changes require separate candidate approval.
+
+Integration retained the existing dialog-width, radius-scale and11px typography assertions unchanged. Settings now declares its1040px size through `DialogSize.SETTINGS`, keeping the original420/560/760px classes and shared density/monitor clamping. Scoped radii use existing density tokens; category text uses1em rather than0.9em, which violated the font floor at10pt Compact. The initial full-suite four failures and their focused corrections remain in external evidence. The new no-results regression also asserts that filtering cannot widen navigation. No snapshot expectation, density floor, mask, comparator, API baseline or architecture threshold was changed.
+
+Final mapped resize/search inspection found an adaptive field retaining its38px wide-row allocation after narrowing while its stacked children required65px. A controlled probe retained27px child overflow across paint frames, search, keyboard focus and elapsed time; explicitly requesting a resize corrected it. The production component now declares height-for-width and selects orientation during measurement. The unchanged probe then records65px narrow allocations and zero child overflow before any diagnostic resize. The additive Audit regression checks actual field-child bounds after wide/narrow/search transitions, rather than relying on card padding to conceal overflow. Earlier screenshots and failed diagnostics remain external; no original assertion was weakened.
+
+The final integrated suite exposed a latent tree restoration failure: GTK can validate additional rows after the first paint, after the old restoration had clamped and discarded its requested position. A controlled real-row CPU-cost probe reproduces1625px instead of1235px without changing the original assertion or inserting sleeps. The narrow correction retains the requested anchor and rearms restoration on extent changes; user navigation, selection, rebuild and destruction invalidate or replace it. Five additive regressions cover delayed validation, user override, keyboard/expansion, navigation before pending restoration completes, rebuild and cleanup. Original selection/scroll tolerances remain unchanged; no Sidebar geometry or renderer change. The separate pane-click X11Window initialization failure remains causally unverified: diagnostic successes are not a correction, and its original test remains intact.
+
+## 2026-12-08 — Macro launcher milestone: RDP fixture-owned writer cleanup
+
+The full integrated gate exposed `tests/test_rdp_session.py::SessionTabTests::test_tls_or_heuristic_never_offers_save`
+failing in `TemporaryDirectory.cleanup`, with `OSError: [Errno 39] Directory not empty`.
+Its behavior/security assertions had completed successfully. A controlled diagnostic
+paused the real child-registry waiter immediately before saving its removed entry,
+then released it at `rmtree`'s final `rmdir`: the waiter recreated `children.json`
+and reproduced the exact failure without sleeps, retries or assertion changes.
+
+The fixture now retains all processes passed through its own runtime's `track`,
+destroys tabs in the original cleanup order, then stops any remaining process and
+joins each waiter/output reader with bounded failure assertions before removing the
+temporary directory. Merely waiting for the child PID or filtering `running`
+processes is insufficient because registry removal follows child exit on a waiter.
+One additive Event-synchronized regression verifies that the directory still exists
+when joining an already-exited child, its final registry write completes, and no
+writer remains before removal. All 15 original test methods are AST-identical;
+the file's 16 tests pass. No RDP production implementation, security policy,
+timeout assertion, skip policy, threshold or exception-ignore flag changes.
+
+Evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/macro-launcher/rdp-heuristic-diagnostic/`.
+This test-owned resource correction does not close the broader production
+child-process/lifecycle debt. Earlier failed gate and diagnostic evidence is retained.
+
+## 2026-12-08 — Active-session close protection
+
+The owner authorizes confirmation before live-session close and nonvisual delivery.
+Legacy tests intending a confirmed close now answer the new shared confirmation
+at the individual call boundary, never in a global fixture. All original assertions
+and existing specialized busy-job Cancel tests remain intact.
+
+- `tests/test_macro_launcher.py`: Confirm deliberate source close before checking launcher invalidation and delayed-activation rejection; add unittest.mock import.
+- `tests/test_macro_ui.py`: Confirm class-local shell cleanup, playback target close and recording target close; preserve player cleanup and recording offer-save assertions.
+- `tests/test_macro_broadcast.py`: Confirm class-local shell cleanup and intended playback target close; preserve frozen targets and playback cancellation assertions.
+- `tests/test_broadcast_input_policy.py`: Confirm closed source/target and zoomed-grid rebuild operations; preserve async stale request zero-input and isolation assertions.
+- `tests/test_broadcast_ended.py`: Confirm only class-local cleanup of remaining live shells. Ended-session explicit and keyboard close paths remain unpatched.
+- `tests/test_local_terminal.py`: Confirm idle-shell close and shell cleanup/reaping; preserve local specialized confirm not-called assertion and busy-job Cancel response unchanged.
+- `tests/test_gtkui_workspace.py`: Confirm close-to-right and close-others navigation operations; preserve exact remaining tab identities.
+- `tests/test_gtkui_tile_focus.py`: Confirm intended live tab removals during layout/focus tests; preserve target identity, actual input and focus assertions.
+- `tests/test_gtkui_pane_clicks.py`: Confirm inter-case live tile cleanup only; preserve pane click activation assertions.
+- `tests/test_gtkui_window_flows.py`: Confirm deliberate duplicate-session close and connecting status-dock close; preserve labels, current identity and dock ownership assertions.
+- `tests/test_statusbar_height.py`: Confirm notebook cleanup. Setting session_active false does not clear the synthetic CONNECTING state; preserve original geometry/state setup.
+- `tests/test_ssh_keys_use.py`: Confirm class-local cleanup of synthetic localhost SSH key sessions; passphrase and login assertions unchanged.
+- `tests/test_host_key_banner.py`: Confirm class-local cleanup of synthetic localhost host-key attempts; specialized key trust/refusal assertions unchanged.
+- `tests/test_hostkey_unknown_password_hosts.py`: Confirm class-local cleanup of synthetic localhost password/key sessions; trust, cancellation and credential assertions unchanged.
+- `tests/refactor/test_broadcast_characterization.py`: Confirm intended close-current action while retaining wrapped SessionPage.confirm_close call count and immutable golden assertions.
+
+`test_macro_ui.py` also restores its application-wide detailed macro accelerators
+after the collision test. Its Ctrl+Shift+C macro survived window destruction in
+the shared Gtk.Application and intercepted the subsequent clipboard test, opening
+a master-password dialog. The same two-test sequence stalls before cleanup and
+passes after it; original behavior assertions are unchanged.
+
+New close, shutdown and spawn regressions cover Cancel, native keyboard/buttons,
+all-or-nothing confirmation, lifetime changes, reentrancy, resource cleanup and
+late asynchronous completion. The now-obsolete SSHManagerWindow 728-line allowance
+is removed after shutdown extraction shrinks the class below its original baseline.
+No assertion, API baseline, ratchet limit, security format or visual control is weakened.
+
+Detailed AST preservation and failed-attempt evidence: `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/close-protection/`.
+
+The mixed RDP embed/resize/screenshot test is mechanically split through a shared
+context manager: all original statements and assertions, in order, remain in the
+original screenshot test. A new nonvisual test exercises the same embedding,
+resize, focus and disconnect assertions without the three PNG statements. CI
+retains both tests. The mission-only external runner excludes actual UI capture
+and pixel-validation cases under the owner's explicit exemption; repository gate
+and skip policies are unchanged. Synthetic artifact/comparator unit tests remain
+included because they test integrity and comparison logic, not application visuals.
+
+`tests/refactor/test_terminal_components_characterization.py` now creates a real
+secondary VTE pane with spawning stubbed before delivering its child-exited event.
+The old fixture passed the primary terminal into a secondary-only handler. All
+original log, deferred cleanup and exactly-once assertions remain unchanged; the
+new production identity guard correctly rejects unrelated/stale pane events.
+
+
+## 2026-12-08 — Workspace overflow removal
+
+The owner explicitly removes the visible Workspace overflow. The existing
+accessibility test replaces its visible More-actions name expectation with absence
+from both header widget trees, plus a detached/hidden/non-focusable check for the
+API-preserved lazy accessor. All other accessibility assertions remain unchanged.
+One additive window-flow regression verifies identical Host/child-Folder/parent-
+Folder menu specifications after Sidebar collapse/restore, native popup-menu signal
+routing, and retained Connect, Details and Activity action dispatch. No screenshots,
+visual assertions, comparator changes or reference updates are introduced.
+
+
+## 2026-12-08 — Host configuration redesign
+
+`tests/test_rdp_dialog.py::HostDialogTests` (the existing validation navigation
+case) changes only the expected page for a forbidden RDP extra argument from
+`rdp` to `rdp_connection`, where that field is actually located. This implements
+the owner's explicit invalid-field navigation requirement. Validation rejection,
+secret redaction and all remaining assertions are retained. The GUI case is not
+executed under this mission's explicit exemption; it remains part of normal CI.
+New non-GUI tests cover detached metadata/identity, backend writes and failures,
+notes format validation, form orchestration and truthful credential partial outcomes.
+No comparator, baseline, allowlist, threshold or CI test selection is changed.
+
+
+## 2026-12-08 — Inventory Activity Rail
+
+No existing functional/visual assertions, test skips, fixtures, snapshots or CI
+selection are changed. Additive nonvisual tests cover pure Favorites/Tags projection,
+identity/count deduplication, virtual-group action safety, session-local view history
+and scoped Folder rename keys. The obsolete class-growth allowances for
+`RowKind` (20) and `SidebarView` (518) are removed because focused extraction brings
+both within their original baselines; no size baseline or permission is increased.
+
+Old embedded-Favorites presence/height goldens and old horizontal selector/header
+geometry intentionally describe the superseded UI. They remain intact, unexecuted
+under this mission's exemption. A future owner-accepted replacement should assert
+permanent rail navigation, one contextual tree, independent history, unchanged
+content readability/focus clearance and contextual chips. Do not weaken unrelated
+density, terminal-space, renderer or reference-integrity contracts.

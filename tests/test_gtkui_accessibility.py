@@ -86,7 +86,11 @@ class MainWindowAccessibilityTests(unittest.TestCase):
             self.assertEqual(widget.get_accessible().get_name(), expected)
         self.assertTrue(header.health_button.get_accessible().get_name())
         page = self.window.host_page.view
-        self.assertEqual(page.page_bar.more.get_accessible().get_name(), "More actions")
+        self.assertNotIn("More actions", [widget.get_accessible().get_name()
+                                        for band in (page.page_bar, page.header) for widget in _walk(band)])
+        self.assertIsNone(page.page_bar.more.get_parent())
+        self.assertFalse(page.page_bar.more.get_visible())
+        self.assertFalse(page.page_bar.more.get_can_focus())
         self.assertEqual(page.page_bar.info.get_accessible().get_name(), "Host details (Ctrl+I)")
         self.assertEqual(page.panel.get_accessible().get_name(), "Host details")
 
@@ -95,7 +99,7 @@ class MainWindowAccessibilityTests(unittest.TestCase):
         self.assertTrue(self.window.tree_view.get_accessible().get_name())
 
     def test_every_accelerator_is_registered(self) -> None:
-        from ssh_manager.gtkui.controllers.shortcuts import ACTIONS
+        from ophion.gtkui.controllers.shortcuts import ACTIONS
 
         for spec in ACTIONS:
             if spec.accels:
@@ -107,7 +111,7 @@ class MainWindowAccessibilityTests(unittest.TestCase):
     def test_shortcuts_window_lists_actions(self) -> None:
         from gi.repository import Gtk  # type: ignore
 
-        from ssh_manager.gtkui.controllers.shortcuts import build_shortcuts_window
+        from ophion.gtkui.controllers.shortcuts import build_shortcuts_window
 
         shortcuts = build_shortcuts_window(self.window)
         # Never destroyed (GTK 3.24 bug, see build_shortcuts_window): kept for the process.

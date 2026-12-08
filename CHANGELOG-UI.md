@@ -6,6 +6,270 @@ reference). Phase-1 screenshots are in the history of `docs/ui-after/`
 (commit b7597c5). Design reference: `docs/ui-design-system.md`. Code map:
 `docs/ui-architecture.md`.
 
+## Fixes
+
+- "Copy as plain text" copies: the session toolbar's button (and the terminal menu's item) copies
+  the selection, or with nothing selected the whole session, without colours, and says how many
+  lines. It used to be an on/off switch that copied nothing itself (and made Ctrl+Shift+C copy the
+  whole terminal instead of the selection).
+- Tree colours are per inventory: a workspace no longer shows another one's colours for groups
+  or hosts with the same names. After the update, each inventory keeps the colours of its own
+  items it showed before.
+- A renamed or moved host or group keeps its tree colour (it lost it, and a later item with
+  the old name took it over); deleting an item removes its colour.
+- New: Favorites — star hosts and groups (context menu, Ctrl+D, header star) and reach them
+  from the Favorites section at the top of the sidebar; filter with `is:favorite`.
+- The password dialog now follows the standard small dialog width and wraps long messages;
+  dialogs are clamped to the screen width.
+- Preferences opens at its standard width (it was at least 1115 px): long labels wrap and
+  the colour swatches take two lines.
+- The Host dialog opens at its standard width (up to 1036 px before, with the File transfer
+  and RDP pages): long labels wrap; "Browse…" / "SSH Keys…" and "Common sizes…" moved to
+  the line under their fields.
+- The Multi-Run dialog opens at its standard width (it was 873 px, and as wide as the longest
+  command once that was in the history): the result buttons take two lines.
+- Known Hosts, Tunnels, SSH Keys, the MobaXterm and credential imports, the host chooser of
+  Multi-Run and the credential editor open at their standard widths (Known Hosts was
+  1124 px for 760): their button rows take two or three lines, long labels wrap.
+- New: choose the default colour of groups and hosts in Preferences → Appearance (per-item
+  colours still win). "Clear Color" in the tree's menu is now "Use Default Colour". A nested
+  folder now inherits the colour of the nearest coloured group above it (before, only its
+  top-level group's).
+- The Ophion mark is now drawn transparent in the light theme (the dark plate was removed).
+- New: choose the application's accent colour (buttons and highlights) in
+  Preferences → Appearance. Ten presets or any colour; it is adjusted for
+  readability in the light and dark theme. Status colours (connected,
+  warnings, errors, Broadcast) never change.
+- Exports now use the `.ophion` extension; `.sshm` files from earlier versions can still be
+  imported. Only the name changed, not the file's content: rename an `.ophion` file to `.sshm` to
+  open it in an older version.
+- The sidebar now has a single toggle in the top bar (Ctrl+B); it stays in
+  the same place whether the sidebar is open or closed.
+- New Host and Import .rdp Files now use the group you selected or
+  right-clicked; the group chooser only appears when nothing is selected.
+- The New Host dialog now opens instantly on large inventories (RDP pages and
+  the SSH-tunnel list are built on demand). With more than 30 SSH hosts the
+  SSH-tunnel choice is a searchable list. The host tree also redraws about
+  2.7× faster after a change.
+- Added install.sh / uninstall.sh: per-user install with application-menu
+  entry and icon.
+- New Ophion icon (spiral mark) in the window, taskbar, header and About
+  dialog. In the light theme the mark sits on a dark plate; the artwork is
+  never recoloured.
+- First connection to a host with a saved password now shows the host-key
+  trust dialog instead of failing with "Host key verification failed".
+- Session tiles: the Broadcast badge and the chip's text were replaced by
+  one compact broadcast icon (violet when the tile is included, dimmed when
+  it is excluded; the tooltip says which). Header controls no longer overlap
+  the pane border.
+- Show all sessions: the current session keeps keyboard focus when entering
+  and leaving the tile view (also via Broadcast). Closing a session and
+  turning Broadcast off from the toolbar also leave the keyboard in the
+  current session.
+- Fixed the maximize/restore button in session tiles: it now reacts when the
+  pointer is on the icon. Before, only its edges worked after the first zoom
+  or restore. The macro Record/Stop button had the same problem and is fixed
+  too.
+
+## Renamed to Ophion
+
+- Renamed to Ophion ("Connection manager for SSH, SFTP, FTP and RDP"), with a new icon. Your data
+  moves automatically to ~/.config/ophion and ~/.local/share/ophion. See "Upgrading from SSH
+  Manager" in the README.
+- The window title, header, About, menus, dialogs, reports and the OpenSSH export say Ophion. The
+  header's brand tile shows the new icon.
+- Command `ophion`, application id `io.github.faridtofighi.Ophion`, desktop file
+  `io.github.faridtofighi.Ophion.desktop`, AppImage `Ophion-<version>-x86_64.AppImage`.
+- `.sshm` exports, macros, the key file and saved passwords keep their formats: everything SSH
+  Manager wrote still opens.
+
+## Application icon
+
+- Ophion has its new application icon (window, taskbar, About dialog, desktop
+  entry). The "Add your first host" welcome shows it at 128 px.
+- The windows' X11 class is now the application id, so docks group them
+  under the launcher and its icon (it was "main.py").
+
+## Host keys in Paramiko connections
+
+- Run Command, file transfer and tunnels no longer report a false "Host key
+  changed" for hosts whose stored key type differs from the first one offered,
+  or that have several lines in known_hosts (now behaves like OpenSSH).
+- A host known only with other key types gets the first-connection question,
+  which names the type trusted before. A key on an `@revoked` line is refused.
+- Run Command: host-key results name the host, the key type and the
+  fingerprints. **Details…** opens the host-key dialog (remove the old key or
+  trust the new one), then offers to re-run that host.
+
+## SSH keys
+
+- **SSH Keys…** (app menu, Credentials, the host dialog): the keys in
+  `~/.ssh` and keys added by path, with type, fingerprint, comment,
+  passphrase and the hosts that use each. Generate (Ed25519, RSA 3072 / 4096),
+  Import, Copy / Show Public Key, Derive Public Key, Change Passphrase, Rename,
+  Delete (names the hosts still using it), Show in Folder.
+- **Passphrases:** optionally saved in the encrypted password store. The saved
+  one is typed once at ssh's prompt in the tab and used by Paramiko
+  connections. It is never in arguments, the environment or logs.
+- **Host dialog → Connection:** a key picker (known keys, Browse…, SSH Keys…)
+  that warns when the file does not exist, and **Forward the SSH agent**
+  (off by default, with a warning).
+- **Install SSH Key… / Deploy to Hosts…:** `ssh-copy-id` for many hosts using
+  their saved logins. It appends only if missing and verifies with the key
+  alone; the results table has Retry Failed, Copy Report and an optional Set
+  IdentityFile with Undo.
+- **Settings → Security → SSH agent:** whether an agent is running, and Add
+  Key to Agent… (ssh-add with the passphrase typed on a pty).
+- New window action `ssh-keys.open` (no default shortcut).
+
+## Run Command on Hosts
+
+- **One command or script on many hosts**, with no tabs.
+  - **Opening:** from the app menu, a host's or group's menu, or the filter
+    (the matching hosts).
+  - **How it runs:** the script goes to `sh -s` (heredocs and quotes work).
+    `{host}` / `{alias}` / `{user}` / `{port}` are replaced per host. Several
+    hosts run at a time, with timeouts and an output cap.
+- **Results table:** status as an icon and a word, exit code, time, and
+  the first line; All / Failed / Succeeded filters; stdout and stderr per
+  host with a search; Group by Output and Show Differences.
+- **Actions:** Copy Results, Export (CSV with a formula guard, JSON, text),
+  Re-run Failed Only, Open Sessions to Failed Hosts.
+- **Safety:** asks before more than 5 hosts or a disruptive command (rm -rf,
+  reboot, mkfs …, with an "I understand" tick). Hosts that need a typed login
+  are reported, not prompted. No sudo password.
+- **Saved commands and history:** encrypted like macros; memory only
+  without a master password.
+
+## Port forwarding (tunnels)
+
+- **Forwards per host:** Local, Remote and Dynamic (SOCKS5). SSH Manager runs
+  them itself, beside the terminal, over one SSH connection per host with the
+  app's usual host-key rules and credentials.
+- **Starting:** by hand, with a session (stopped when the host's last session
+  closes, by default), or with the app (one at a time, one summary of
+  failures).
+- **Tunnels…:** list with an icon and a word for the status (connections,
+  traffic, the last error), Start / Stop, Add, Edit, Delete, Copy Address,
+  Open in Browser, Stop All.
+- **Host dialog → Port Forwarding:** `LocalForward` & co. from the ssh options
+  can be imported as managed forwards; the options themselves stay.
+- **Safety:** loopback only unless "Bind to all interfaces" is chosen, with a
+  warning.
+- **Reconnection:** a lost connection reconnects with backoff; there is a
+  notification when it drops and when it is back.
+- **Status and quitting:** the `⇄ N` chip shows the active tunnels. Quitting
+  asks before stopping running tunnels.
+
+## Known Hosts and host-key warnings
+
+- **Terminal:** ssh's "REMOTE HOST IDENTIFICATION HAS CHANGED" now shows a
+  warning bar on that tab, with **Details…** and **Remove Old Key and
+  Reconnect…** (confirmed, Cancel by default, backup first, exactly that
+  line). A first connection shows the fingerprint with **Copy Fingerprint**.
+  Nothing is trusted for you: ssh still asks in the terminal.
+- **Known Hosts manager** (app menu → Known Hosts…, a host's Forget Host
+  Key…, the `known-hosts` shortcut action): entries matched to the inventory
+  (hashed ones too), hosts without a key, several keys per host, unmatched
+  hashed entries. Delete with Undo, Import, Export, Verify Host Key Now.
+  Edits are atomic and byte-preserving, with backups.
+- **File browser and RDP SSH tunnels:** a changed key opens the same dialog
+  (Details… / Remove Old Key and Retry…). Remote stats only say "Host key
+  changed", once in the log.
+- **Settings → SSH Security:** auto-add explains what it does. Unknown keys
+  are trusted for that connection only; a changed key is still refused.
+
+## Status bar: a constant height
+
+- Fixed: refreshing the server resources no longer makes the terminal
+  content jump (the status bar keeps a constant height).
+- The spinner shown while fetching keeps a fixed slot and is only hidden by
+  transparency.
+
+## Broadcast: close or reconnect every ended session at once
+
+- In broadcast mode, q (close) and r (reconnect) on an ended session now
+  apply to all ended broadcast sessions at once.
+- The banner's Close / Reconnect and the toolbar's Reconnect do the same.
+  Ended sessions reconnect 150 ms apart. The tab menu's Close and Reconnect
+  stay single-tab.
+
+## Old Credential Vault converter removed
+
+- Removed the converter for the old Credential Vault. Update through the
+  previous release first if you still have a `vault.json`.
+- A `vault.json` left in the configuration folder is ignored: no dialog, and
+  the file is not touched.
+
+## Saved passwords and macros: one key, protected by the master password
+
+- Saved passwords and macros are now encrypted with one key protected by the
+  master password; the 'don't ask on startup' setting is replaced by
+  'Remember on this computer'; existing data is migrated automatically.
+- **Key file:** `keybox.json` holds the key, wrapped with scrypt (Argon2id
+  where available) and AES-256-GCM. `passwords.json` becomes version 3 and
+  `macros.enc` version 2. The desktop keyring is no longer a password store,
+  and the plain-text password file is gone.
+- **Start-up:** the first run offers **Set Master Password** or **Don't Save
+  Passwords**. Unlocking runs in the background with a growing delay after
+  five wrong tries. **Forgot master password?** uses the recovery key. A
+  missing key file never creates a new key silently.
+- **Settings → Security** replaces Master Password:
+  - change the master password;
+  - when SSH Manager starts;
+  - the recovery key and the saved count;
+  - Don't save passwords;
+  - leftovers of older versions.
+- **Migration:** each step is verified and can be resumed. Nothing old is
+  deleted before its new copy is verified. A failure or *Not Now* starts in
+  safe mode with a banner and **Finish Migration…**. See `docs/security.md`.
+
+## Credential Vault removed
+
+- The Credential Vault was removed; its entries are moved to Credentials. At
+  the first start the entries become shared credentials (reused when the
+  username and password match), the hosts that used them are rebound, and
+  after a verified move SSH Manager offers to delete the old file. *Later*
+  asks again at the next start; the Credentials manager has **Import old
+  vault…** meanwhile.
+- **Credentials → Export… / Import…**: shared credentials with their
+  passwords in a `.sshcred` file, always encrypted with a passphrase
+  (scrypt + AES-256-GCM); it replaces the vault's export.
+
+## SSH Manager export and import (.sshm)
+
+Details: `docs/export-import.md`.
+
+- **Export** (app menu → Export → SSH Manager Export, a group's Export Group…, a
+  host's Export Selected Hosts…): groups and subgroups at any depth, hosts of
+  every protocol with their settings, colours, notes and tags, credential
+  references (name and username), smart groups if wanted — never passwords,
+  vault entries, keys, certificate pins or macros. Optional passphrase
+  (AES-256-GCM). The export report lists what was removed.
+- **Import** (app menu → Import → From SSH Manager Export, or the empty
+  sidebar): a wizard like the MobaXterm one — destination, colour policy,
+  protocols, groups to import, a credential for each user found (matching
+  credentials suggested), the same conflict rules (skip / copy / update), one
+  transaction. Export → import → export gives the same file.
+
+## Large inventories: the group chooser
+
+- New Host on a large group now opens a searchable group chooser; dialogs can
+  no longer outgrow the screen. (New Host, or dropping hosts, on a top-level
+  group with a thousand child groups used to open a prompt listing all of
+  them, taller than the screen.) Type to filter, pick a group, or type a new
+  name to create it. The Move / Copy group picker uses the same list when
+  there are more than 30 groups.
+
+## Broadcast colour
+
+- Broadcast mode now uses a violet highlight instead of the red error colour:
+  the strip (with the broadcast icon instead of a warning triangle, same
+  text), its Stop button, the toolbar toggle, pane outlines, the Broadcast
+  chip and the `BROADCAST` badge. Red is left for real problems (failed
+  sessions, errors, destructive actions, critical statistics). Screenshots:
+  `docs/ui-after/broadcast-violet-*.png`, `broadcast-strip-*.png`.
+
 ## Terminal macros
 
 Details: `docs/macros.md`.

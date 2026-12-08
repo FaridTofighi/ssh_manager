@@ -1,13 +1,25 @@
-# SSH Manager GTK UI architecture
+# Ophion GTK UI architecture
+
+Layers, the rules the tests enforce and the seams (`InventoryBackend`, `TaskRunner`, `ControllerBase`, the
+terminal components) are in `architecture.md`.
 
 ```
-ssh_manager/
+ophion/
   gtk_main.py           CLI entry → SSHManagerApplication
-  gtk_app.py            SSHManagerApplication + SSHManagerWindow (composition root) + re-exports
-  gtk_terminal.py       TerminalTab (one session) and TerminalNotebook (workspace)
-  password_dialog.py    re-export of gtkui.dialogs.password
+  gtk_app.py, gtk_terminal.py, password_dialog.py, vte_bridge.py, connector.py
+                        alias shims (phase 4.3): the same modules as ophion/gtkui/<name>.py
   config_viewer.py      GTK-free config lint/save helpers (+ lazy dialog re-export)
+  tasks.py              TaskRunner, CancelToken (GTK-free; gtkui/tasks.py delivers on the main loop)
   gtkui/
+    gtk_app.py          SSHManagerApplication + SSHManagerWindow (composition root) + re-exports
+    gtk_terminal.py     TerminalTab (one session) and TerminalNotebook (workspace): delegators to terminal/
+    terminal/           the tab's and notebook's components: stats, spawn, input, broadcast, hostkeys,
+                        auth, tiles, labels, toolbar, pages (see architecture.md)
+    password_dialog.py  re-export of gtkui.dialogs.password
+    vte_bridge.py       Paramiko channel ↔ Vte.Terminal
+    connector.py        Paramiko connections (worker thread, GLib callbacks)
+    tasks.py            GlibDispatcher, run_task()
+    shortcut_keys.py    is_favorite_key (a leaf: used by the tree and the Favorites list)
     constants.py        RowKind, TreeColumn, Icons
     i18n.py             _() / ngettext()
     validation.py       alias, port, host name and group-name validators
@@ -19,17 +31,25 @@ ssh_manager/
     identity.py         avatar initials of the local user              (GTK-free)
     latency.py          LatencyProbe: threaded, cached TCP connect timing
     host_history.py     HostHistory: last connected + activity (.host_history.json)
+    unlock_flow.py      start-up: set / ask for the master password, recovery key, key file missing
+    migration_flow.py   the dialogs of the move to the key file (ophion/migration.py does it)
     assets/icons/       bundled sshm-*-symbolic.svg outline icons
+    assets/app-icon/    the application icon "ophion" (hicolor PNGs from data/icons, see "Icons" below)
     theme/              density (Compact/Comfortable presets), tokens (palette; live Space/Size/
                         Layout/FontScale views), stylesheet generator, fonts, css_dark/css_light,
                         loader, terminal_schemes
     widgets/            chips, status_dot, dot, toast, empty_state, ready_state, secret_entry,
-                        icon_button, menus, forms, icons (SvgIcon)
+                        icon_button, menus, forms, icons (SvgIcon), searchable_list
     dialogs/            base, confirm, prompt, files, secrets, settings_layout, list_manager,
-                        host_dialog, preferences, credentials, vault, group_picker,
-                        config_viewer, password, bulk_tag
+                        host_dialog, preferences, credentials, credentials_transfer, group_picker,
+                        child_group_chooser (New Host / drop on a top-level group: search +
+                        list of its child groups, "Create new group"), config_viewer, password,
+                        bulk_tag, native_export / native_import (the .ophion export dialog and
+                        import wizard), security_page (Settings → Security)
     views/              header (top bar), sidebar, session_tree, host_page, workspace, statusbar
     controllers/
+      base.py               ControllerBase: notify/settings/… forwarded to the window at call time
+      ports.py              AppContext and its Protocols (what controllers use of the window)
       ui_state.py           UiState + load/save (tolerant)                 (GTK-free)
       notifications.py      ToastController + MessageHistory               (GTK-free)
       tree_controller.py    search/filter parsing, row building, empty states (GTK-free)
@@ -40,13 +60,16 @@ ssh_manager/
       tree.py               TreeController: rebuild, selection, smart groups, context menus
       drag_drop.py          DragDropController
       session_controller.py SessionController: open hosts, Paramiko, status, audit log, quick connect
-      credentials_controller.py  credential/vault resolution, permissions, password persistence
+      credentials_controller.py  credential resolution, permissions, password persistence
       host_actions.py       HostActions: create/edit/duplicate/move/tag/delete hosts
       group_actions.py      GroupActions: parent/child group CRUD
       inventory.py          reloads, shared inventory polling, Git watch
-      app_dialogs.py        settings, credentials, vault, config file, about, shortcuts
+      app_dialogs.py        settings, credentials, config file, about, shortcuts
+      security.py           SecurityActions: Settings → Security (unlock mode, recovery key, saving off)
       layout.py             sidebar visibility and width, focus mode, narrow variant, brand alignment
       colors.py             per-item tree colors
+      native_transfer.py    NativeTransferController: .ophion export (dialog, worker write) and import
+                            (wizard, then colours / smart groups saved after the commit)
       host_page.py          HostPageController: page content, ready state, tabs, latency, history
 ```
 
@@ -58,7 +81,8 @@ ssh_manager/
 - **Controllers** contain the UI logic and never construct widgets, apart
   from opening dialogs. Each one gets the window (`self.win`) to reach shared
   services (`manager`, stores, settings) and its sibling controllers
-  (`win.tree`, `win.sessions`, …).
+  (`win.tree`, `win.sessions`, …). They subclass `ControllerBase` and use its
+  forwarders (`self.notify(…)`, `self.settings`, …) rather than `self.win._…`.
 - **Tree expansion state** lives in `SessionTreeView.expanded_keys`: the
   `(kind, parent, child)` keys of the groups opened in this session.
   - **Startup:** a new view starts empty, so **every launch shows all groups
@@ -92,7 +116,7 @@ ssh_manager/
 
 ```
 HeaderView (top bar: 44 px Compact, 76 px Comfortable)
-Paned ─┬─ SidebarView ─ header · search · SessionTreeView · bulk bar · footer
+Paned ─┬─ SidebarView ─ ActivityRail · contextual header/search/chips · SessionTreeView · bulk bar · Keys footer
        └─ HostPageView ─ page bar · host header ·
                          Overlay[ TerminalPage(ReadyState | TerminalNotebook) + HostPanel ] ·
                          info bar (docks the current session's status bar)
@@ -140,6 +164,12 @@ activates its neighbour, a re-layout keeps it, and re-activating it is a no-op.
   the public entry point.
 - **Callers:** clicks, Alt+arrows, Ctrl+Tab, Alt+1…9, the session strip, new
   and closed splits, and the terminals' own focus-in all go through it.
+- **Layout changes:** tile ↔ tabs and closing a session preserve the current
+  session and restore terminal focus after mapping (`_set_tile_mode`,
+  `close_tab`, `_focus_after_layout`). The notebook's switch-page is ignored
+  while the layout is rebuilt. A user toggle (`_as_user`) always hands the
+  keyboard back; other changes do only if focus was in the sessions area. See
+  `tests/test_gtkui_tile_focus.py`.
 
 `PaneFrame` is an input-only `Gtk.EventBox` around the styled box
 (`frame.style()` carries `pane-frame` and the state classes). Every GdkWindow
@@ -148,6 +178,22 @@ buttons, footer, padding and border. Its capture-phase `GestureMultiPress`
 (all buttons) activates the pane and never claims the sequence, so VTE still
 gets the press. A press inside a split pane of a tile is left to that pane's
 own frame. The divider, the tile gutters and the scroll wheel never activate.
+
+**Header buttons: the hit area must equal the drawn area.**
+- **No window in a button:** widgets that only draw (`SvgIcon`, `Dot`,
+  `StatusDot`, `AppLogo`) have no GdkWindow (`set_has_window(False)`). A
+  `Gtk.Button` takes the pointer through its own input window, raised above
+  its children when it is mapped. An icon with a window of its own that is
+  swapped in later (`IconButton.set_icon`, as zoom ↔ restore does) would be
+  stacked above it, and only the button's edges would react.
+- **No size changes on hover:** never change size-affecting CSS (padding,
+  border, margin) on hover or focus; change colours only.
+- **Fit inside the header:** header controls must be at most the header's
+  inner height and vertically centred. Size them as icon buttons (`flat
+  toolbar-icon`, like zoom, close and the tile's broadcast toggle), never as
+  taller pills (see `tests/test_gtkui_pane_header_geometry.py`).
+
+`tests/test_gtkui_pane_header_hitarea.py` checks both.
 
 ### Density
 
@@ -181,6 +227,24 @@ through `on_sessions_changed`.
 
 The pane separator is the sidebar border; `LayoutController` keeps the top-bar
 brand block exactly as wide as the sidebar so the two dividers line up.
+One control per function: the sidebar toggle lives in the top bar, never in the
+sidebar itself (`HeaderView.sidebar_toggle_button`, after the wordmark, so it
+stays put when the brand block changes width).
+
+### Where a new host goes
+
+`HostActions.prompt_new_host`, the group's right-click **New Host…**
+(`create_host_in_current_group`) and **Import .rdp Files…**
+(`RdpFileActions.import_files`) use the selected row
+(`HostActions.selected_target`). A right-click selects the clicked row first.
+
+| Selected row | New host goes to |
+|---|---|
+| A host | That host's group |
+| A sub-group | That sub-group |
+| A top-level group (app store) | The top-level group itself, `(group, "")`; the tree lists such hosts under the group |
+| A top-level group (folder inventory) | A child group you choose: hosts live in its `.conf` files |
+| Nothing, or a shared (read-only) inventory | A group you choose ("Choose a Group for the New Host") |
 
 ## Adding things
 
@@ -193,6 +257,37 @@ brand block exactly as wide as the sidebar so the two dividers line up.
    call `set_response_validator(lambda r: not is_accept(r) or section.validate())`.
 3. Provide an `ask()` that runs, reads the values, destroys the dialog and
    returns a result. Call it from a controller.
+4. **Width:** every wrapping label in a dialog uses `widgets.forms.wrapped_label`
+   (`width_chars` / `max_width_chars`; pass `width=` for a pixel budget). A
+   wrapping label without them asks for its unwrapped width, and a
+   non-resizable dialog would open that wide; the password dialog opened at
+   831 px instead of 420. `BaseDialog` also enforces the rule before every
+   show:
+   - **Labels:** `fit_wrapping_labels` limits every wrapping label to the
+     dialog's text width, in the label's own font.
+   - **Window:** `width_limit` caps the dialog at its `DialogSize`, 85 % of the
+     work area, and a narrower parent window (at least 320 px). A dialog
+     whose content still asks for more is logged at debug level and opened
+     at the limit, resizable, so the text wraps.
+   - **Large screens:** keep the standard width.
+   - **Minimum width:** a resizable dialog opens at its minimum width when
+     that is wider than the limit, so fixed rows must be able to shrink too.
+     `settings_layout.let_shrink` wraps the labels and check boxes and
+     ellipsizes the combos of a page (Preferences and the Host dialog, also
+     for the pages they fill later); buttons beside a field go on the next
+     line; colour swatches are eight to a line (`widgets/accent_picker.py`).
+     Rows of many buttons are split into fixed lines by purpose (Known hosts,
+     Tunnels, SSH keys, Multi-Run); entries that expand get a small
+     `width_chars` (the default minimum is 150 px).
+   - **Checked by** also: `test_fixed_content_fits_the_standard_width_too`
+     (every dialog's minimum width, both densities).
+   - **Checked by:** `tests/test_dialog_sweep.py` builds every dialog with
+     long messages; `python3 -m tests.dialog_sweep` prints the table.
+5. Never put a list that grows with the inventory (groups, hosts) into a
+   message: use `widgets/searchable_list.py` (one `TreeView`, filtered) or
+   "first N … (+M more)". `BaseDialog` caps any dialog at 85 % of the
+   monitor's work area (the body scrolls) and `PromptDialog` scrolls long
+   messages, but that is a safety net.
 
 ### A new action, shortcut or menu entry
 
@@ -213,6 +308,265 @@ self.win._notify(_("Upload failed."), Level.ERROR,      # stays 30 s (warnings 2
 
 Use `Level.INFO` for hints. Every toast is also recorded in the message
 history popover in the header bar.
+
+## Theme
+
+- **Source of colours:** `theme/tokens.py` holds the light and dark palettes,
+  as roles; the stylesheet and cairo-drawn widgets read them through
+  `current_palette()`. Literal colours exist only in the token modules
+  (enforced by tests).
+- **Switching:** `ThemeManager` (`theme/loader.py`) keeps one CSS provider,
+  swapped on every change. Its listeners (`callback(is_dark)`) let drawn
+  widgets repaint.
+
+### Accent colour
+
+- **Choosing it:** Preferences → Appearance → Accent colour
+  (`widgets/accent_picker.py`): ten presets or a custom `#RRGGBB`.
+  - Each choice is applied at once (`ThemeManager.set_accent`); Cancel
+    restores the previous accent.
+  - It is saved as `accent_color` in the UI state, next to `theme_mode`, and
+    applied before the window is built. A missing or invalid value means
+    `"default"`.
+- **Default:** `"default"` returns the palette itself (today's green): no change
+  for anyone who never picks a colour.
+- **Accent roles** (`theme/accent.py: ACCENT_ROLES`): `accent`, its hover and
+  pressed shades, `accent_text`, `accent_tint`, `accent_soft_border`,
+  `on_accent`, `bg_selected`, `focus_ring`, `pane_border_focus`,
+  `pane_header_bg_focus` and `avatar_bg` (the avatar shows its initials in
+  `on_accent`).
+- **Derivation** (`derive_accent(base, dark)`, pure Python):
+  - **Hue and saturation:** kept from the chosen colour.
+  - **Button:** the lightness is tuned per theme so the button text (white,
+    else near-black `#0B1210`) reaches 4.5:1 and the button 3:1 on the
+    surface. Hover and pressed step away from the text colour.
+  - **Selected row and focused header:** the accent mixed into the theme's
+    surface (about 9–10 %), less if text or icons would lose contrast on it.
+  - **Links and focus ring:** a lighter shade in the dark theme; the button's
+    own shade or darker in the light theme.
+  - **Unreadable colours:** a colour that cannot pass by lightness alone loses
+    saturation step by step, and `adjusted` is set (the picker says "Adjusted
+    for readability").
+  - **Guarantee:** every `CONTRAST_PAIRS` row passes, for the presets and for
+    200 random colours, in both themes (`tests/test_accent.py`).
+- **Never changes with the accent:** success / connected, warning, danger,
+  info, the broadcast violet, neutral text and surfaces, environment badges,
+  and the terminal colours (including the dark scheme's selection `#28443a`).
+  A hue within ±25° of the broadcast violet only gets a hint in the picker.
+- **Adding a preset:** add `(id, English name, base colour)` to
+  `ACCENT_PRESETS` in `tokens.py`. The picker shows it (named
+  "<Name> accent"), and the tests check its contrast and that its lightness
+  alone changes.
+
+### Inventory Activity Rail and contextual projections
+
+`widgets/activity_rail.ActivityRail` selects four `InventoryView` values, in order:
+Folders, Environments, Favorites and Tags. Its bottom Settings gear dispatches the
+existing `win.settings` action; it is not a fifth view. `SidebarNavigation` composes
+the rail alongside one `SidebarView` content shell. Keys remains in the content
+footer. The old horizontal mode row and embedded Favorites are detached, nonfocusable
+compatibility objects, destroyed with their owners; they are not parallel UI surfaces.
+
+`controllers/environment_sidebar.EnvironmentSidebarController` coordinates the
+views, registry subscriptions and pure projections. `TreeController` constructs
+searched inventory rows once per rebuild and populates one `SessionTreeView` model.
+Switching views rebuilds this display projection without refreshing inventories,
+pruning credentials or saving favorite associations. There are no four inventory
+stores, duplicate Environment/tag registries or persistent cached tree models.
+
+- **Folders:** the actual hierarchy and ordering, with Environment badges and all
+  existing actions. The dedicated Environment filter does not affect this view.
+- **Environments:** the existing `env_grouping` projection, registry aliases,
+  unlisted/No environment rules and horizontal chips. Empty registries do not force
+  a switch to Folders. Protected metadata does not imply Production Safety enforcement.
+- **Favorites:** `inventory_projection.favorites_rows` resolves existing favorite
+  keys in persisted order. Favorite folders retain their actual subtree; separately
+  starred descendants remain independent roots with distinct display scopes. The rail
+  item is always present, including the dedicated empty state. Existing Store UUID
+  and Folder path keys, limits, rename/remap hooks, read-only restrictions and
+  per-inventory `.ui_state.json` storage remain. Removing a favorite removes only its
+  association. Legacy `favorites_expanded` remains readable but is not repurposed as
+  persisted expansion state for the new tree. Starring updates the active Favorites
+  projection through the existing listener; every repeated Host occurrence gets status
+  updates. Ctrl+D remains tree-local; terminal end-of-input is unchanged.
+- **Tags:** existing comma-separated Host tag options are trimmed and lowercased
+  exactly as existing tag search; first spelling is retained for group labels.
+  Chip multiselection uses OR. Explicit advanced filter expressions retain their
+  existing AND semantics. A Host can appear in multiple groups, but contextual totals,
+  selected-host actions and drag payloads deduplicate the same underlying object.
+  `RowKind.TAG` is a virtual group, outside `GROUP_KINDS`: only expand/collapse actions,
+  no folder mutation or tag-assignment drag semantics. Hosts and real nested folders
+  retain existing context menus and inventory paths. Empty tags create no fictional group.
+
+Display scopes distinguish `tag`, `favorite` and existing Environment projections.
+They never replace real Host IDs or inventory keys. Environment badges remain on
+Folders/Favorites/Tags Host rows. Shared inventory identity is separate from personal
+identity; missing/deleted objects cannot retarget a stored UUID selection by name.
+
+`inventory_view_state` stores each view's search, advanced filter, expanded keys,
+selection and scroll anchor in memory. Environment and tag chip selections remain
+separate coordinator state. The one existing tree restoration lifecycle is reused;
+search-reveal expansion is temporary, and selecting a view never activates a Host.
+Folder remapping updates inactive histories. Inventory-source changes clear stale
+selection/expansion histories. Only existing `folders`/`environment` startup mode
+and prior UI-state fields are persisted; Favorites/Tags do not widen the schema.
+
+`controllers/inventory_layout` receives explicit sidebar/paned ports at composition.
+The content-footer collapse action keeps only the rail; selecting a view or focusing
+search restores content and its saved width. The existing Sidebar toggle and focus
+mode still fully hide the Sidebar for maximum terminal space. Rail-only width is
+never saved as the expanded width. No terminal/session widget is reconstructed.
+
+This replaces the embedded-list geometry contract: old Favorites UI goldens and
+exact header allocations require consolidated reference maintenance, not weaker
+assertions. See [Relay design system](ui-design-system.md#inventory-activity-rail)
+for geometry and acceptance status.
+
+### Tree colours
+
+**Resolution order.** `ColorController.item_color_for(parent, child, alias)`
+(`controllers/colors.py`) is the one resolver. The tree (through
+`TreeRow.color`), the details header's icon tile and the group pickers'
+folder icons all use it. In order:
+1. the host's own colour (hosts only);
+2. the nearest coloured group above the item: its own path, each shorter path,
+   then the top-level group (`a/b/c` → `a/b` → `a` → the top-level group);
+3. the default for its kind: "Default group colour" or "Default host colour"
+   (Preferences → Appearance);
+4. `""`: the theme's `icon_default`. This is "Automatic", today's behaviour.
+
+**Readability guard.** A default is drawn at the nearest lightness that keeps
+3:1 against the tree surface and the selected row of the current theme
+(`theme/accent.readable_color`; hue and saturation are kept). The stored value
+never changes, and the picker says "Adjusted for readability in the
+light/dark theme." Per-item colours are drawn exactly as the user chose them.
+
+**Live changes.** A new default or a theme switch updates the colour column of
+the open tree in place (`TreeController.recolor`), so selection, expansion and
+scroll stay.
+
+**Storage.** The defaults are display preferences in the UI state
+(`default_group_color` / `default_host_color`, next to the accent colour).
+They are never exported: an item without its own colour exports `color: ""`.
+
+**Never recoloured:** status badges, the read-only lock and the broadcast
+violet.
+
+**Context menu.** "Use Default Colour" removes only the item's own colour.
+
+**Per inventory.** `UiState.inventory_colors` holds one
+`{"groups": {…}, "hosts": {…}}` per inventory (the resolved inventory path, as
+for favorites); `ColorController.activate()` picks the active one at start and
+on a workspace switch (`InventoryController.load_workspace`), and edits go to
+those dicts in place. The flat `group_colors` / `host_colors` keys are still
+written with the active inventory's colours, for older versions. A file from
+before (no `inventory_colors`) had one set for every inventory: it is kept as
+`unscoped_colors`, and each inventory, the first time it opens, takes the
+entries that match its own items (what it showed before, without the other
+inventories' and the orphaned ones). A store that failed to open (read-only and
+empty) does not take its share yet. Colours of `[Shared] …` rows go with every
+inventory, as the shared inventory shows next to each one.
+
+**Keys follow the item.** Per-item colours are keyed by path (groups
+`parent` / `parent/child`, hosts `parent::child::alias`) in both inventory
+kinds. `ColorController.move_host` / `move_group` (`remap_color_keys`) carry
+them after a rename or move (Edit, Move, bulk move, drag and drop, group
+rename and move, next to the credential and favorite sync) and drop stale keys
+at the new place; `forget_host` / `forget_group` remove them after a delete.
+
+## Icons
+
+- **Application icon:** the icon name is `ophion`: a spiral mark (orange,
+  cream, dark green) on a transparent background, with no tile. Its files are
+  in `gtkui/assets/app-icon/hicolor/<size>x<size>/apps/ophion.png` (16, 22, 24,
+  32, 48, 64, 96, 128, 256, 512 px).
+- **Source:** `data/icons/source/SOURCE_ORIGINAL_UNMODIFIED.png`, the approved
+  artwork byte for byte (raster, RGBA). `tools/prepare_ophion_icon.py` makes
+  every size from it (Pillow + numpy, development only):
+  - **Crop:** a square centred on the mark's opaque core, with 6 % padding.
+  - **Resample:** each size is a downscale of that square.
+  - **Nothing else:** no recolouring, smoothing, sharpening or retouching.
+  - **Result:** the mark fills 87–92 % of each square, centred within 1 px
+    (asserted by `tests/test_app_icon.py`).
+  - **Regenerate:** `python tools/prepare_ophion_icon.py`. Change the script,
+    never the PNGs.
+  - **Haze:** the source's faint background haze is kept; inside the square its
+    alpha is at most 2/255. `--clear-haze` exists but is not used.
+- **Raster only:** there is no vector and no `ophion.svg` (an SVG wrapping the
+  PNG would mislead). Sizes above 1024 px, or print use, need a vector redraw.
+  At 16 px the three bands merge into a spiral blob.
+- **Startup:** `install_app_icon()` (`widgets/icons.py`) adds the hicolor
+  folder to the icon theme search path and makes `ophion` the default icon of
+  every window and dialog, before the first window opens. If the theme cannot
+  find it, the packaged files are used; a missing icon never stops the app.
+  No window sets an icon of its own.
+- **Where it shows:**
+  - **Header brand slot:** `widgets/app_logo.py` draws the mark as it is, with
+    no clip, border or shadow. It uses the smallest PNG at least as large as
+    the slot at the screen's scale, scaled down with HYPER, never enlarged.
+  - **About logo:** at 128 px; the theme's drop shadow is removed.
+  - **"Add your first host" welcome:** the mark at 128 px instead of the card
+    (`ReadyState.set_content(logo=True)`).
+- **Transparent in both themes:** the header, welcome and About marks are
+  drawn as they are, directly on the background. There is no plate, outline,
+  glow or shadow, and the mark fills the header's brand slot.
+- **Known limitation:** the cream band is weak on white, and the dark-green
+  accent on near-black; at header size the mark reads as an orange ring. This
+  is the owner's decision. It is not handled by recolouring, and the artwork
+  is never changed in code.
+- **Packaging:** the AppImage installs the same files under
+  `usr/share/icons/hicolor` (`packaging/appimage/build.sh`). Its desktop
+  entry says `Icon=ophion`, and `StartupWMClass` is the application id, which
+  is also the X11 `WM_CLASS` (`GLib.set_prgname` / `Gdk.set_program_class`
+  in `SSHManagerApplication`). The per-user launcher (`desktop_integration`)
+  copies them to `$XDG_DATA_HOME/icons/hicolor` and refreshes changed files
+  at every start.
+- **Adding a size:** add `n` to `SIZES` in the script and to `APP_ICON_SIZES`,
+  run the script, and make sure the size is in the hicolor theme's
+  `index.theme`. The build script copies every size folder.
+- **Symbolic icons:** the UI's own `sshm-*-symbolic.svg` icons are separate
+  (`assets/icons`, `make_icon`).
+
+## Performance budgets
+
+**Measure on a large inventory.** Run
+
+```bash
+python3 tools/bench_large_inventory.py                       # median of 3 runs, every operation
+python3 tools/bench_large_inventory.py --profile "tree.rebuild()"   # cProfile top 25 of one operation
+```
+
+It needs a display and builds a throw-away inventory in a temporary HOME:
+3 top groups × 333 deep child groups × 4 hosts (3,996 hosts, about 1,000
+groups; `tests/large_inventory.py`). Dialogs are built, never run.
+
+**Budgets** (asserted by `tests/test_host_dialog_perf.py` on that inventory;
+when the 10-host time is slow, 3× that time is allowed instead):
+
+| What | Budget | Measured |
+|---|---|---|
+| New Host dialog (SSH) | < 0.5 s | 29 ms (was 3.9 s) |
+| Edit RDP host dialog | < 1.0 s | 85 ms (was 3.8 s) |
+| SSH-tunnel list, 20,000 rows | < 150 ms | |
+| `tree.rebuild()` | (not asserted) | 130 ms (was 356 ms) |
+
+**How the dialog stays fast:**
+- **RDP and File transfer pages:** empty shells until the protocol needs them
+  or the page is shown (`HostDialog._ensure_rdp_pages`,
+  `HostDialog.transfer_page`).
+- **Lists the dialog needs only later:** the tunnel hosts and the other
+  hosts' forwards are callables, asked at that moment.
+- **The SSH-tunnel row:** more than 30 SSH hosts get a searchable popover
+  (`widgets/host_picker.py`) instead of a combo box, which measures every item.
+- **Tunnel hosts query:** `InventoryStore.list_ssh_host_labels` reads only
+  `(id, alias, hostname)` in one query.
+
+**Filling GTK models fast:** use `insert_with_values` (TreeStore) or
+`insert_with_valuesv` (ListStore), not `append`. The `append` override
+converts each value in Python; it was 0.4 s of a 4,000-host tree rebuild, and
+5× slower for a list.
+- **Python objects:** pass them as `GObject.Value(GObject.TYPE_PYOBJECT, obj)`.
+- **Filters:** fill a new store before a `TreeModelFilter` watches it.
 
 ## Lifetimes and cleanup
 
@@ -250,6 +604,37 @@ history popover in the header bar.
 GTK tests skip when `Gtk.init_check()` fails. Windows are never mapped and
 latency probing is disabled, so tests never open sockets.
 
+`tools/run_gtk_tests.py` runs any command on a private X server (Xvfb, else
+Xephyr) with fixed settings: 1920 × 1200 at 96 dpi, Adwaita and Sans 10 from a
+temporary `XDG_CONFIG_HOME`, GSettings in memory, its own D-Bus session whose
+configuration has no service folders, so nothing can be started on it (a
+Flatpak sync client started on an earlier version of it asked for a login in a
+browser; portals, gvfs and online accounts started too), `XDG_DATA_DIRS`
+without Flatpak exports, and a no-op default handler for
+links, files and folders whose calls it lists at the end. Under a desktop
+compositor an unseen window may never get a frame, so CSS changes and layout
+are never applied (stale sizes after a density switch); with a private server
+frames run. Pixel goldens that depend on the display are taken under the runner
+and compared only when `OPHION_TEST_DISPLAY` is `private-96dpi`. Without a
+compositing window manager GTK draws the window `solid-csd`, where Adwaita pulls
+the title bar 1 px over the window border: `chrome_budget` reports
+`solid_csd` and the top bar check allows for it.
+
+The fake SSH server (`tests/fake_sftp.py`) really runs the commands tests send
+(`sh`, in its temp root): they run in a new session without a terminal, and
+`GUARDED` names (`sudo`, `su`, `pkexec`, `doas`, `reboot`, `shutdown`,
+`poweroff`, `halt`, `systemctl`) resolve to stubs that fail like a host where
+sudo needs a password. Before that, the Multi-Run sudo test ran the real
+`sudo`, which asked for the password on the terminal.
+
+`tests/__init__.py` sets `OPHION_REMOTE_STATS=off` for every run (pytest and
+unittest): with it, `TerminalTab._fetch_stats_thread` fetches no remote
+statistics (no `ssh`, no live connection) and the status bar shows N/A. Tests
+that mark a fake session connected start its stats timer; before, that ran the
+real `ssh` to made-up hosts every 10 s, also from earlier tests' sessions (96
+tests). Tests of the stats call the fetch functions themselves, with
+`subprocess.run` mocked.
+
 Snapshots use the Compact density unless a scenario pins one: the `relay-*`
 scenarios use Comfortable, and `SSHM_DENSITY` overrides it for a whole run.
 The `compact-*` and `comfortable-session-dark` scenarios print and save a
@@ -280,3 +665,33 @@ the sampled pixels against the palette tokens. It writes
 `neutral-dark-report.md` and exits non-zero on a mismatch. The `popovers-dark`
 and `toasts-dark` scenarios render the header popovers and one toast of each
 level.
+
+
+### Split connection authentication ownership (2026-12-08)
+
+`controllers/split_connection.py` binds fresh Host preparation to the normal SSH
+opener, using the existing credential controller and shared local-permission
+confirmation. Store lookup retains UUID identity; Folder endpoint/source-file
+changes fail closed. The callback carries metadata and deferred providers, never
+an existing terminal's password. No inventory or credential data is written.
+
+`split_terminal.SplitConnection` supplies pane-local ownership to the existing
+`TerminalTab` engine through `_SplitTerminalTab` in the composition root. This
+avoids an import cycle and keeps existing patchable authentication/spawn/host-key
+methods authoritative. It adopts the already-created secondary VTE, retaining the
+containing tab's input, mouse, Broadcast, focus and pane-frame ownership. Only
+normal authentication output and security/retry banners belong to the child.
+Auxiliary no-save policy remains intact; primary password-change tracking never
+consumes secondary output/input. Native split transport remains unchanged.
+
+Pending startup/retry and child status feed existing split close-protection state.
+Transitions invalidate the authoritative input revision so earlier asynchronous
+paste/macro contexts cannot survive a replacement connection. Destruction cancels
+pane authentication sources/dialogs; delayed spawn callbacks use the existing
+abandoned-child guard. Local shell splitting remains on its existing path.
+
+For this fix only, all functional/integration/visual tests are explicitly deferred
+to the owner. Source/static results are not evidence of working authentication or
+runtime interaction. Existing CI, tests, reference artifacts and thresholds remain
+unchanged. No vertical/nested split feature is introduced: the current action
+creates one horizontal two-pane split, while session duplication uses normal open.

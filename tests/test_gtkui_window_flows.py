@@ -43,6 +43,36 @@ class WindowFlowTests(unittest.TestCase):
         self.assertEqual(win.tree.detail_content().title, "Nothing selected")
         self.assertTrue(any(i.label == "New _Host…" for s in win.tree.context_menu_spec() for i in s.items))
 
+    def test_inventory_menus_remain_accessible_without_header_overflow(self) -> None:
+        win = self.win
+        selections = (
+            lambda: win.tree.select_host("prod", "web.conf", "web-01"),
+            lambda: win.tree.select_child_group("prod", "web.conf"),
+            lambda: win.tree.select_parent_group("prod"),
+        )
+        for select in selections:
+            select()
+            before = win.tree.context_menu_spec()
+            win.layout.set_sidebar_visible(False, persist=False)
+            self.assertTrue(win._header.sidebar_toggle_button.get_visible())
+            win.activate_action("toggle-sidebar", None)
+            self.assertTrue(win.layout.sidebar_visible)
+            self.assertEqual(win.tree.context_menu_spec(), before)
+            with mock.patch("ophion.gtkui.controllers.tree.build_context_menu") as build, \
+                    mock.patch("ophion.gtkui.controllers.tree.popup_menu"):
+                self.assertTrue(win.tree_view.emit("popup-menu"))
+            self.assertEqual(build.call_args.args[0], before)
+
+        win.tree.select_host("prod", "web.conf", "web-01")
+        host = win.tree.selected_host()
+        with mock.patch.object(win.sessions, "open_hosts") as open_hosts:
+            win.activate_action("host-connect", None)
+        open_hosts.assert_called_once_with([host])
+        win.activate_action("toggle-details", None)
+        self.assertTrue(win.host_page.view.panel.is_open)
+        win.activate_action("host-activity", None)
+        self.assertEqual(win.host_page.view.panel.stack.get_visible_child_name(), "activity")
+
     def test_search_filter_and_empty_state(self) -> None:
         win = self.win
         win._sidebar.search_entry.set_text("primary")
@@ -59,7 +89,7 @@ class WindowFlowTests(unittest.TestCase):
     def test_open_session_status_reconnect_menu_and_copy_ssh(self) -> None:
         win = self.win
         win.tree.select_host("prod", "web.conf", "web-01")
-        with mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn"):
+        with mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             win.sessions.connect_selected()
         self.assertEqual(win.terminal_tabs.tab_count(), 1)
         tab = win.terminal_tabs.current_tab()
@@ -72,7 +102,7 @@ class WindowFlowTests(unittest.TestCase):
 
     def test_create_rename_delete_group_and_host_flows(self) -> None:
         win = self.win
-        with mock.patch("ssh_manager.gtkui.controllers.group_actions.GroupActions.prompt_child_destination"), \
+        with mock.patch("ophion.gtkui.controllers.group_actions.GroupActions.prompt_child_destination"), \
                 mock.patch.object(type(win), "_prompt_text", side_effect=["ops"]):
             win.groups.create_parent_group()
         self.assertIn("ops", win.manager.tree)
@@ -89,7 +119,7 @@ class WindowFlowTests(unittest.TestCase):
         self.assertNotIn("ops2", win.manager.tree)
 
     def test_edit_and_delete_host_through_dialog_fakes(self) -> None:
-        from ssh_manager.config import HostEntry
+        from ophion.config import HostEntry
 
         win = self.win
         win.tree.select_host("prod", "web.conf", "web-02")
@@ -129,15 +159,15 @@ class WindowFlowTests(unittest.TestCase):
         self.assertIn("details_expanded", saved)
 
     def test_settings_apply_and_inventory_refresh(self) -> None:
-        from ssh_manager.gtkui.dialogs.preferences import PreferencesValues
-        from ssh_manager.gtkui.theme.loader import ThemeMode
-        from ssh_manager.settings import TerminalAppearanceSettings
+        from ophion.gtkui.dialogs.preferences import PreferencesValues
+        from ophion.gtkui.theme.loader import ThemeMode
+        from ophion.settings import TerminalAppearanceSettings
 
         win = self.win
         values = PreferencesValues(
             theme_mode=ThemeMode.LIGHT, terminal_font_scale=1.1, ui_font_size=13,
             host_key_policy="auto-add", connect_timeout=5.0, auth_timeout=6.0, banner_timeout=7.0,
-            use_paramiko_vte=False, master_password_disabled=True, allowed_ciphers=[], allowed_kex=[],
+            use_paramiko_vte=False, allowed_ciphers=[], allowed_kex=[],
             secrets_policy={}, enable_audit_logging=False, audit_log_path="", git_watch_enabled=False,
             git_watch_path="", git_watch_interval=600, terminal_appearance=TerminalAppearanceSettings(),
         )
@@ -152,7 +182,7 @@ class WindowFlowTests(unittest.TestCase):
 
     def test_window_fits_minimum_width(self) -> None:
         win = self.win
-        with mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn"):
+        with mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             win.tree.select_host("prod", "web.conf", "web-01")
             win.sessions.connect_selected()
             win.tree.select_host("prod", "web.conf", "web-02")
@@ -162,8 +192,8 @@ class WindowFlowTests(unittest.TestCase):
 
     def test_quick_connect_opens_adhoc_session(self) -> None:
         win = self.win
-        with mock.patch("ssh_manager.gtkui.dialogs.prompt.PromptDialog.ask", return_value="root@10.1.2.3:2200"), \
-                mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn"):
+        with mock.patch("ophion.gtkui.dialogs.prompt.PromptDialog.ask", return_value="root@10.1.2.3:2200"), \
+                mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             win.sessions.quick_connect()
         tab = win.terminal_tabs.current_tab()
         self.assertEqual(tab.host.option("hostname"), "10.1.2.3")
@@ -185,7 +215,7 @@ class TopBarTests(unittest.TestCase):
         self.sandbox.close()
 
     def test_health_follows_unread_problems(self) -> None:
-        from ssh_manager.gtkui.theme.tokens import Level
+        from ophion.gtkui.theme.tokens import Level
 
         win = self.win
         self.assertEqual(win._header.health_text, "All systems operational")
@@ -207,10 +237,12 @@ class TopBarTests(unittest.TestCase):
         for name in ("open-folder", "documentation", "quit", "focus-search"):
             self.assertIsNotNone(win.lookup_action(name), name)
         self.assertIsNotNone(win._sidebar.add_menu)
+        win.layout.toggle_sidebar()  # one toggle, always shown: its state follows the sidebar
+        self.assertTrue(win._header.sidebar_toggle_button.get_visible())
+        self.assertFalse(win._header.sidebar_toggle_button.get_active())
         win.layout.toggle_sidebar()
-        self.assertTrue(win._header.sidebar_expand_button.get_visible())
-        win.layout.toggle_sidebar()
-        self.assertFalse(win._header.sidebar_expand_button.get_visible())
+        self.assertTrue(win._header.sidebar_toggle_button.get_visible())
+        self.assertTrue(win._header.sidebar_toggle_button.get_active())
 
 
 @unittest.skipUnless(HAS_DISPLAY, "GTK display not available")
@@ -223,8 +255,8 @@ class RelayTreeTests(unittest.TestCase):
         self.sandbox.close()
 
     def test_row_geometry_matches_reference(self) -> None:
-        from ssh_manager.gtkui.theme import density
-        from ssh_manager.gtkui.views.session_tree import row_geometry
+        from ophion.gtkui.theme import density
+        from ophion.gtkui.views.session_tree import row_geometry
 
         # One icon column per level: chevron, CHEVRON_GAP, icon, ICON_GAP, label (Phase 9).
         with density.using("comfortable"):
@@ -317,7 +349,7 @@ class HostPageTests(unittest.TestCase):
     def test_details_panel_shortcuts_and_focus_mode(self) -> None:
         from gi.repository import Gdk
 
-        from ssh_manager.gtkui.views.host_page import PanelPage
+        from ophion.gtkui.views.host_page import PanelPage
 
         win = self.win
         view = self.page.view
@@ -371,7 +403,7 @@ class HostPageTests(unittest.TestCase):
 
         win = self.win
         win.tree.select_host("prod", "web.conf", "web-01")
-        with mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn"):
+        with mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             win.sessions.connect_selected()
         view = self.page.view
         workspace = labels(win.terminal_tabs._strip) + labels(view.page_bar) + labels(view.header)
@@ -382,7 +414,7 @@ class HostPageTests(unittest.TestCase):
         win = self.win
         notebook = win.terminal_tabs
         win.tree.select_host("prod", "web.conf", "web-01")
-        with mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn"):
+        with mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             win.sessions.connect_selected()
             first = notebook.current_tab()
             win.sessions.duplicate_current_session()
@@ -395,7 +427,8 @@ class HostPageTests(unittest.TestCase):
         self.assertIn("web-01", tooltip)
         self.assertRegex(tooltip, r"\S+@web-01\.internal:22")
         self.assertIn("Duplicate session", tooltip)
-        notebook.close_tab(first)
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            notebook.close_tab(first)
         self.assertEqual(notebook.labels(), ["web-01 (2)"])  # stays stable
 
         # Label setting and renamed tabs.
@@ -426,7 +459,7 @@ class HostPageTests(unittest.TestCase):
         win = self.win
         notebook = win.terminal_tabs
         win.tree.select_host("prod", "web.conf", "web-01")
-        with mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn"):
+        with mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             for _ in range(16):
                 win.sessions.connect_selected()
         self.assertEqual(len(notebook._strip.tabs()), 16)
@@ -445,7 +478,7 @@ class HostPageTests(unittest.TestCase):
     def test_host_bar_follows_the_active_session(self) -> None:
         win = self.win
         notebook = win.terminal_tabs
-        with mock.patch("ssh_manager.gtk_terminal.TerminalTab._spawn"):
+        with mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             win.tree.select_host("prod", "web.conf", "web-01")
             win.sessions.connect_selected()
             web01 = notebook.current_tab()
@@ -482,14 +515,15 @@ class HostPageTests(unittest.TestCase):
         self.assertTrue(win.terminal_tabs.has_session_for(host))
         self.page.refresh()
         self.assertEqual(self.page.view.content.primary_label, "_Reconnect")
-        win.terminal_tabs.close_tab(tab)
+        with mock.patch("ophion.gtkui.session_close.confirm", return_value=True):
+            win.terminal_tabs.close_tab(tab)
         self._pump()
         self.assertEqual(self.page.terminal_page.get_visible_child_name(), "ready")
         self.assertEqual(self.page.view.info_bar.live.get_children(), [])
 
     def test_latency_uses_cache_and_skips_proxied_hosts(self) -> None:
         win = self.win
-        from ssh_manager.config import HostEntry
+        from ophion.config import HostEntry
 
         proxied = HostEntry(alias="p", options={"hostname": "10.0.0.1", "proxyjump": "bastion"})
         self.assertIsNone(self.page.latency_key(proxied))
@@ -539,7 +573,7 @@ class WorkspaceStripTests(unittest.TestCase):
         self.assertTrue(notebook.toolbar_in_strip)
 
     def test_latency_preference_round_trip(self) -> None:
-        from ssh_manager.gtkui.dialogs.preferences import PreferencesDialog
+        from ophion.gtkui.dialogs.preferences import PreferencesDialog
 
         win = self.win
         dialog = PreferencesDialog(win, win._theme_mode, 1.0, 11, win._settings, latency_probe=False)

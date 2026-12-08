@@ -1,0 +1,14 @@
+# Classes the refactor lets grow beyond their size in metrics_baseline.json (the owner's decision in phase 1:
+# an additive step must add lines to a class). One "module.Class <lines>  # step: why" per line. The class must
+# have exactly <lines> lines: an entry that is exceeded, larger than the class, or no longer needed fails
+# (tools/arch_metrics.py --check, tests/test_architecture_boundaries.py).
+ophion.gtkui.controllers.ui_state.UiState 122  # Environment v3 step9: two thin default-omitting grouping/chip serializer hooks; existing id-color behavior retained
+ophion.gtkui.controllers.colors.ColorController 232  # 1.2: id-keyed colours (dual-write, id-first lookup, prune on delete, backfill, apply_imported); the id logic itself is in _IdColors
+ophion.inventory.store.InventoryStore 549  # 1.3: the RLock (one attribute) and transaction() holding it around the unchanged body (_transaction); the per-method locking is the _serialized class decorator outside the class
+ophion.gtkui.views.host_page.HostPageContent 23  # environments feature: environment_class field
+ophion.gtkui.dialogs.preferences.PreferencesValues 34  # environments feature: environments field
+ophion.gtkui.dialogs.settings_layout.SettingsPageLayout 98  # Environment v3 step9: show dynamically attached page/row before selecting; existing move_page retained
+ophion.gtkui.controllers.actions.WindowActions 148  # environments feature: set_group_environment (the folder menu item; logic in environment_actions.py)
+ophion.gtkui.dialogs.bulk_tag.BulkTagDialog 44  # environments feature: "Set environment" check and drop-down
+ophion.gtkui.controllers.tree_controller.TreeCallbacks 10  # environments feature: environment lookup field
+ophion.importers.native.Code 30  # Environment v3 step7: three additive import issue codes (invalid definition, unlisted values, merge conflict); existing codes unchanged

@@ -1,0 +1,104 @@
+{
+ "app_version": "environment-fixture",
+ "counts": {
+  "by_protocol": {
+   "ftp": 0,
+   "ftps": 0,
+   "rdp": 0,
+   "sftp": 0,
+   "ssh": 1
+  },
+  "groups": 1,
+  "hosts": 1
+ },
+ "credentials": [],
+ "environments": [
+  {
+   "aliases": [
+    "prod",
+    "prd",
+    "live"
+   ],
+   "badge": "PROD",
+   "color": "#C62828",
+   "name": "Production",
+   "protected": true
+  },
+  {
+   "aliases": [
+    "stage",
+    "stg",
+    "uat",
+    "preprod"
+   ],
+   "badge": "STG",
+   "color": "#E0A100",
+   "name": "Staging",
+   "protected": false
+  },
+  {
+   "aliases": [
+    "dev",
+    "develop",
+    "test",
+    "qa",
+    "local"
+   ],
+   "badge": "DEV",
+   "color": "#2E7D32",
+   "name": "Development",
+   "protected": false
+  },
+  {
+   "aliases": [
+    "dr",
+    "recovery"
+   ],
+   "badge": "DR",
+   "color": "#123456",
+   "name": "Disaster Recovery",
+   "protected": true
+  }
+ ],
+ "exported_at": "1970-01-01T00:00:00Z",
+ "format": "ssh-manager-export",
+ "groups": [
+  {
+   "children": [],
+   "color": "",
+   "hosts": [
+    {
+     "alias": "server",
+     "color": "",
+     "hostname": "server.invalid",
+     "metadata": {
+      "environment": "Disaster Recovery",
+      "notes": "incoming note",
+      "tags": [
+       "incoming"
+      ]
+     },
+     "position": 0,
+     "protocol": "ssh",
+     "ref": "h1"
+    }
+   ],
+   "name": "Imported",
+   "note": "",
+   "position": 0
+  }
+ ],
+ "integrity": {
+  "sha256": "3200a5e9060c1111d88fc81d8b07c735a06c12b07166b6a2fa4780102e4b03ea"
+ },
+ "options": {
+  "colors": true,
+  "credential_refs": true,
+  "environments": true,
+  "notes": true,
+  "smart_groups": false
+ },
+ "scope": "all",
+ "smart_groups": [],
+ "version": 1
+}

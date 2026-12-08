@@ -1,14 +1,14 @@
 import unittest
 
-from ssh_manager.gtkui.theme import css_dark, css_light
-from ssh_manager.gtkui.theme.stylesheet import build_css, defined_colors, unresolved_color_refs
-from ssh_manager.gtkui.theme.terminal_schemes import (
+from ophion.gtkui.theme import css_dark, css_light
+from ophion.gtkui.theme.stylesheet import build_css, defined_colors, unresolved_color_refs
+from ophion.gtkui.theme.terminal_schemes import (
     DARK_COLORS,
     LIGHT_COLORS,
     SOLARIZED_PALETTE,
     resolve_terminal_colors,
 )
-from ssh_manager.gtkui.theme.tokens import (
+from ophion.gtkui.theme.tokens import (
     PALETTES,
     STATUS_GLYPHS,
     ConnectionStatus,
@@ -18,7 +18,7 @@ from ssh_manager.gtkui.theme.tokens import (
     contrast_ratio,
     contrast_report,
 )
-from ssh_manager.settings import TerminalAppearanceSettings
+from ophion.settings import TerminalAppearanceSettings
 
 
 class TokenTests(unittest.TestCase):
@@ -51,7 +51,7 @@ class TokenTests(unittest.TestCase):
         self.assertIs(ConnectionStatus.coerce("weird"), ConnectionStatus.UNKNOWN)
 
     def test_spacing_scale_is_fixed(self) -> None:
-        from ssh_manager.gtkui.theme import density
+        from ophion.gtkui.theme import density
 
         with density.using("comfortable"):
             self.assertEqual(Space.values(), (4, 8, 12, 16, 20, 24, 32, 36))
@@ -61,7 +61,7 @@ class TokenTests(unittest.TestCase):
 
 class RelayContrastTests(unittest.TestCase):
     def test_environment_badges_meet_aa(self) -> None:
-        from ssh_manager.gtkui.theme.tokens import ENV_BADGES
+        from ophion.gtkui.theme.tokens import ENV_BADGES
 
         for theme, badges in ENV_BADGES.items():
             for kind, (background, foreground) in badges.items():
@@ -167,7 +167,7 @@ if __name__ == "__main__":  # pragma: no cover
     unittest.main()
 
 
-from ssh_manager.gtkui.theme.tokens import DARK  # noqa: E402
+from ophion.gtkui.theme.tokens import DARK  # noqa: E402
 
 
 class NeutralDarkPaletteTests(unittest.TestCase):
@@ -194,7 +194,7 @@ class NeutralDarkPaletteTests(unittest.TestCase):
     CHROMATIC = {
         "accent", "accent_hover", "accent_pressed", "accent_text", "accent_soft_border", "focus_ring",
         "on_accent", "success", "warning", "danger", "danger_strong", "on_danger", "info",
-        "badge_connected", "broadcast_bg", "broadcast_fg", "shadow", "shadow_popover",
+        "badge_connected", "broadcast", "broadcast_bg", "broadcast_fg", "shadow", "shadow_popover",
         "pane_border_focus", "pane_border_broadcast", "pane_dim",
     }
     OLD_GREEN = ("#17201C", "#0F1613", "#131B18", "#1C2722", "#1B2521", "#202C27", "#18382B", "#27332E", "#33423B")
@@ -210,7 +210,7 @@ class NeutralDarkPaletteTests(unittest.TestCase):
         return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
 
     def ratio(self, fg, bg):
-        from ssh_manager.gtkui.theme.tokens import contrast_ratio
+        from ophion.gtkui.theme.tokens import contrast_ratio
 
         return contrast_ratio(getattr(self._DARK, fg), getattr(self._DARK, bg))
 
@@ -236,7 +236,7 @@ class NeutralDarkPaletteTests(unittest.TestCase):
                     self.assertLessEqual(g, b, "green cast on a neutral token")
 
     def test_elevation_steps_by_lightness(self) -> None:
-        from ssh_manager.gtkui.theme.tokens import relative_luminance
+        from ophion.gtkui.theme.tokens import relative_luminance
 
         layers = ["bg_canvas", "bg_window", "bg_surface", "bg_surface_raised", "bg_hover"]
         lum = [relative_luminance(getattr(self._DARK, role)) for role in layers]
@@ -267,7 +267,7 @@ class NeutralDarkPaletteTests(unittest.TestCase):
         self.assertGreaterEqual(self.ratio("text_faint", "bg_surface"), 3.0)
 
     def test_environment_badges(self) -> None:
-        from ssh_manager.gtkui.theme.tokens import ENV_BADGES, contrast_ratio
+        from ophion.gtkui.theme.tokens import ENV_BADGES, contrast_ratio
 
         for kind, (background, foreground) in ENV_BADGES["dark"].items():
             with self.subTest(kind=kind):
@@ -276,9 +276,9 @@ class NeutralDarkPaletteTests(unittest.TestCase):
         self.assertLessEqual(max(r, g, b) - min(r, g, b), 12)
 
     def test_terminal_default_scheme(self) -> None:
-        from ssh_manager.gtkui.theme.terminal_schemes import resolve_terminal_colors
-        from ssh_manager.gtkui.theme.tokens import contrast_ratio
-        from ssh_manager.settings import TerminalAppearanceSettings
+        from ophion.gtkui.theme.terminal_schemes import resolve_terminal_colors
+        from ophion.gtkui.theme.tokens import contrast_ratio
+        from ophion.settings import TerminalAppearanceSettings
 
         colors = resolve_terminal_colors(TerminalAppearanceSettings())
         self.assertEqual((colors.background, colors.foreground), ("#16171a", "#d6d9de"))
@@ -297,7 +297,7 @@ class NeutralDarkPaletteTests(unittest.TestCase):
         self.assertEqual((light.background, light.highlight), ("#f8fafc", "#2f333a"))
 
     def test_dark_css_has_no_green_neutrals_or_unresolved_names(self) -> None:
-        from ssh_manager.gtkui.theme import density
+        from ophion.gtkui.theme import density
 
         for preset in (density.COMPACT, density.COMFORTABLE):
             css = css_dark.css(tokens=preset)
@@ -309,7 +309,7 @@ class NeutralDarkPaletteTests(unittest.TestCase):
     def test_text_faint_is_decorative_only(self) -> None:
         import re
 
-        from ssh_manager.gtkui.theme import density
+        from ophion.gtkui.theme import density
 
         for preset in (density.COMPACT, density.COMFORTABLE):
             css = re.sub(r"/\*.*?\*/", "", css_dark.css(tokens=preset), flags=re.S)
@@ -324,7 +324,7 @@ class NeutralDarkPaletteTests(unittest.TestCase):
         import re
         from pathlib import Path
 
-        root = Path(__file__).resolve().parent.parent / "ssh_manager" / "gtkui"
+        root = Path(__file__).resolve().parent.parent / "ophion" / "gtkui"
         allowed = {root / "theme" / "tokens.py", root / "theme" / "terminal_schemes.py"}
         offenders = [
             f"{path.relative_to(root)}:{number}"
@@ -339,7 +339,7 @@ class NeutralDarkStateTests(unittest.TestCase):
     """Hover, selected and focus stay distinguishable on every gray layer."""
 
     def test_states_on_gray_layers(self) -> None:
-        from ssh_manager.gtkui.theme.tokens import DARK, contrast_ratio
+        from ophion.gtkui.theme.tokens import DARK, contrast_ratio
 
         for state in ("bg_hover", "bg_selected"):
             for layer in ("bg_surface", "bg_canvas"):
@@ -350,3 +350,134 @@ class NeutralDarkStateTests(unittest.TestCase):
                 self.assertGreaterEqual(contrast_ratio(DARK.focus_ring, getattr(DARK, layer)), 3.0)
         # Disabled text stays visible (decorative contrast) on surfaces.
         self.assertGreaterEqual(contrast_ratio(DARK.text_disabled, DARK.bg_surface), 3.0)
+
+
+class BroadcastColourTests(unittest.TestCase):
+    """Broadcast has its own violet identity: readable, and never mistaken for an error, focus or info."""
+
+    ROLES = ("broadcast", "broadcast_bg", "broadcast_fg", "pane_border_broadcast")
+
+    @staticmethod
+    def hue(color: str) -> float:
+        import colorsys
+
+        from ophion.gtkui.theme.tokens import parse_hex
+
+        r, g, b = (c / 255.0 for c in parse_hex(color))
+        return colorsys.rgb_to_hsv(r, g, b)[0] * 360.0
+
+    def test_every_palette_defines_the_roles_and_they_pass_contrast(self) -> None:
+        from ophion.gtkui.theme.tokens import CONTRAST_PAIRS, PALETTES, contrast_report
+
+        for pair in (("broadcast_fg", "broadcast_bg"), ("broadcast", "bg_surface"), ("broadcast", "broadcast_bg"),
+                     ("pane_border_broadcast", "bg_surface")):
+            self.assertIn(pair, [(fg, bg) for fg, bg, _minimum in CONTRAST_PAIRS])
+        for name, palette in PALETTES.items():
+            for role in self.ROLES:
+                with self.subTest(palette=name, role=role):
+                    self.assertTrue(getattr(palette, role).startswith("#"))
+                    self.assertIn(f"@define-color sm_{role} ", build_css(palette))
+            for fg, bg, ratio, minimum in contrast_report(palette):
+                if "broadcast" in fg or "broadcast" in bg:
+                    with self.subTest(palette=name, pair=(fg, bg)):
+                        self.assertGreaterEqual(ratio, minimum)
+
+    def test_a_hue_of_its_own(self) -> None:
+        from ophion.gtkui.theme.tokens import PALETTES
+
+        for name, palette in PALETTES.items():
+            for role in ("broadcast", "pane_border_broadcast", "broadcast_fg"):
+                for other in ("danger", "danger_strong", "warning", "info", "accent", "pane_border_focus", "success"):
+                    distance = abs(self.hue(getattr(palette, role)) - self.hue(getattr(palette, other))) % 360
+                    with self.subTest(palette=name, role=role, other=other):
+                        self.assertGreaterEqual(min(distance, 360 - distance), 30)
+
+    def test_badge_and_chip_text_on_their_tint(self) -> None:
+        from ophion.gtkui.theme.tokens import PALETTES, parse_hex
+
+        def over(color: str, background: str, alpha: float) -> str:
+            mixed = (round(alpha * f + (1 - alpha) * b) for f, b in zip(parse_hex(color), parse_hex(background)))
+            return "#" + "".join(f"{c:02X}" for c in mixed)
+
+        for name, palette in PALETTES.items():
+            for alpha in (0.12, 0.14):  # the BROADCAST badge, the checked chip
+                tint = over(palette.broadcast, palette.pane_header_bg, alpha)
+                with self.subTest(palette=name, alpha=alpha):
+                    self.assertGreaterEqual(contrast_ratio(palette.broadcast, tint), 4.5)
+
+    def test_no_red_in_broadcast_styling_and_red_stays_for_errors(self) -> None:
+        import re
+
+        from ophion.gtkui.theme.tokens import PALETTES
+
+        for name, palette in PALETTES.items():
+            css = build_css(palette)
+            self.assertEqual(unresolved_color_refs(css), set())
+            body = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+            rules = re.findall(r"([^{}]+)\{([^{}]*)\}", body)
+            broadcast = [(sel.strip(), decl) for sel, decl in rules if "broadcast" in sel]
+            self.assertGreaterEqual(len(broadcast), 6, name)
+            for selector, declarations in broadcast:
+                with self.subTest(palette=name, selector=selector):
+                    self.assertNotRegex(declarations, r"sm_(danger|danger_strong|on_danger)\b")
+            styles = {sel.strip(): decl for sel, decl in rules}
+            self.assertIn("@sm_danger", styles[".pane-frame.failed"])
+            self.assertNotIn(".pane-badge", styles)  # no BROADCAST badge any more: the tile's icon shows it
+            self.assertIn("@sm_broadcast", styles[".sm-window .pane-frame.broadcasting button.broadcast-chip:checked"])
+            self.assertIn("@sm_danger", styles[".statusbar .stat-critical"])
+            self.assertTrue(any("destructive-action" in sel and "@sm_danger" in decl for sel, decl in rules
+                                if "broadcast" not in sel))
+
+
+class EnvironmentStyleTests(unittest.TestCase):
+    """``environment_style``: badge text >= 4.5:1, dot and strip >= 3:1, in both themes (environments feature)."""
+
+    COLORS = ["#FF0000", "#FFFF00", "#000000", "#111111", "#FFFFFF", "#FAFAFA", "#808080", "#1565C0", "#6A1B9A"]
+
+    def test_contrast_in_both_themes(self) -> None:
+        from ophion.gtkui.theme.tokens import DARK, LIGHT, contrast_ratio, environment_style
+
+        for dark, palette in ((False, LIGHT), (True, DARK)):
+            for color in self.COLORS:
+                with self.subTest(color=color, dark=dark):
+                    style = environment_style(color, dark)
+                    self.assertGreaterEqual(contrast_ratio(style.badge_fg, style.badge_bg), 4.5)
+                    self.assertGreaterEqual(contrast_ratio(style.dot, palette.bg_surface), 3.0)
+                    self.assertGreaterEqual(contrast_ratio(style.strip, palette.bg_surface), 3.0)
+
+    def test_the_seeded_colours_keep_todays_badges(self) -> None:
+        from ophion.environments import DEFAULT_ENVIRONMENTS
+        from ophion.gtkui.theme.tokens import ENV_BADGES, environment_style
+
+        for env in DEFAULT_ENVIRONMENTS:
+            for dark in (False, True):
+                with self.subTest(env=env.name, dark=dark):
+                    style = environment_style(env.color, dark)
+                    self.assertEqual((style.badge_bg, style.badge_fg),
+                                     ENV_BADGES["dark" if dark else "light"][env.name.lower()])
+
+    def test_badge_classes(self) -> None:
+        from ophion.environments import Environment, EnvironmentRegistry, EnvironmentSettings
+        from ophion.gtkui.theme.environment_css import css_for, environment_class
+
+        registry = EnvironmentRegistry(EnvironmentSettings(items=[
+            Environment("Production", "#C62828", "PROD", True, ("prod",)), Environment("DR", "#1565C0"),
+            Environment("Lab"), Environment("QA")]))
+        self.assertEqual(environment_class(registry, "prod"), "env-production")  # as before
+        self.assertEqual(environment_class(registry, "dr"), "env-i1")
+        self.assertEqual(environment_class(registry, "lab"), "env-development")  # its automatic colour is a seeded one
+        self.assertEqual(environment_class(registry, "qa"), "env-i3")  # an automatic colour that is not
+        self.assertEqual(environment_class(registry, "elsewhere"), "env-neutral")
+        css = css_for(list(registry.items), [registry.color_of(e) for e in registry.items], False)
+        self.assertIn(".env-badge.env-i1", css)
+        self.assertNotIn("env-i0", css)  # the seeded colour uses the stylesheet's own class
+
+    def test_one_shared_provider(self) -> None:
+        from ophion.environments import EnvironmentRegistry
+        from ophion.gtkui.theme.environment_css import SHARED
+
+        first, second = EnvironmentRegistry(), EnvironmentRegistry()
+        SHARED.attach(first)
+        provider = SHARED.provider
+        SHARED.attach(second)
+        self.assertIs(SHARED.provider, provider)

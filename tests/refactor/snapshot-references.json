@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "active_source": "a57985e9963def1fbcc515562467ad2307c2aa4c",
+  "references": {
+    "a57985e9963def1fbcc515562467ad2307c2aa4c": {
+      "decision": "owner-approved",
+      "provenance": {
+        "owner_decision": "Ophion — AAE Mission 02: Reference Activation, Integration and Push Readiness, section 1 (Owner disposition), received 2026-12-07",
+        "decision_quote": "I approve the exact candidate as a scoped visual regression reference.",
+        "scope": "118-image scoped visual regression reference; not full product, accessibility, Production Safety, release or remote CI acceptance.",
+        "accepted_variance": "Documented scrollbar variation is accepted within the existing comparator policy; its underlying cause remains unverified. No threshold change, new mask, fixture-semantic weakening or automatic future reference promotion.",
+        "approved_source": "a57985e9963def1fbcc515562467ad2307c2aa4c",
+        "approved_artifact_sha256": "b016d28ec6fae3360f663235ba96a5d36c2d9e370e3c85a1878190918873e5d6",
+        "approved_manifest_sha256": "2bb1f0dd29ec5430ef27263b845bea64c943316b4ffe7fbdbb4d8e9685d88f4c",
+        "candidate_image_manifest_sha256": "7733c4d8dacbb2af28fc1fcd3e4f6e94cf4d7fc504d06c7af93382d9cd578441",
+        "technical_source_manifest_sha256": "065decc98f810369a26ef16ae5f9c703c8ea69f6b734591aaee8649d90038e38",
+        "review_archive_sha256": "1fa877df78ce175a80ccb12b9bbdb690ef80fef8c2b7d12471d869dd7aa0f5ca"
+      },
+      "manifest_sha256": "2bb1f0dd29ec5430ef27263b845bea64c943316b4ffe7fbdbb4d8e9685d88f4c"
+    }
+  }
+}

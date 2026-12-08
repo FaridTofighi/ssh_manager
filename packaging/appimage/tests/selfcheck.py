@@ -1,6 +1,6 @@
 """Self-check inside the AppImage environment (bundled Python, run by tests/smoke.sh under Xvfb).
 
-    SSH_MANAGER_APPIMAGE_EXEC=1 ./SSH_Manager.AppImage python3 selfcheck.py
+    OPHION_APPIMAGE_EXEC=1 ./Ophion.AppImage python3 selfcheck.py
 
 Prints one ``PASS`` / ``FAIL`` line per check and exits 1 if any check failed.
 """
@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-APPDIR = os.environ.get("SSH_MANAGER_APPDIR", "")
+APPDIR = os.environ.get("OPHION_APPDIR", "")
 RESULTS = []
 
 
@@ -116,15 +116,17 @@ def terminal_and_icon():
     window = Gtk.OffscreenWindow()
     window.add(terminal)
     window.show_all()
-    icon = os.path.join(APPDIR, "ssh-manager.svg")
-    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(icon, 64, 64)
-    handle = Rsvg.Handle.new_from_file(icon)
-    app_icon = os.path.join(APPDIR, "usr/share/ssh-manager/ssh_manager/gtkui/assets/icons/sshm-server-symbolic.svg")
-    GdkPixbuf.Pixbuf.new_from_file_at_size(app_icon, 16, 16)
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(os.path.join(APPDIR, "ophion.png"))
+    svg = os.path.join(APPDIR, "usr/share/ophion/ophion/gtkui/assets/icons/sshm-server-symbolic.svg")
+    svg_pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(svg, 64, 64)
+    handle = Rsvg.Handle.new_from_file(svg)
     theme = Gtk.IconTheme.get_default().lookup_icon("window-close-symbolic", 16, 0)
     assert theme is not None, "Adwaita's window-close-symbolic not found"
+    app_icon = Gtk.IconTheme.get_default().lookup_icon("ophion", 48, 0)
+    assert app_icon is not None, "the application icon (ophion) is not in the bundled hicolor theme"
     window.destroy()
-    return f"VTE terminal created; SVG {pixbuf.get_width()}x{pixbuf.get_height()} via GdkPixbuf, Rsvg {bool(handle)}"
+    return (f"VTE terminal created; icon {pixbuf.get_width()}x{pixbuf.get_height()}; SVG "
+            f"{svg_pixbuf.get_width()}x{svg_pixbuf.get_height()} via GdkPixbuf, Rsvg {bool(handle)}")
 
 
 def certificates():
@@ -137,9 +139,9 @@ def certificates():
 
 
 def the_app_imports():
-    sys.path.insert(0, os.path.join(APPDIR, "usr/share/ssh-manager"))
-    import ssh_manager.gtk_app  # noqa: F401
-    from ssh_manager.rdp import engines
+    sys.path.insert(0, os.path.join(APPDIR, "usr/share/ophion"))
+    import ophion.gtk_app  # noqa: F401
+    from ophion.rdp import engines
 
     assert engines.frdp_typelib_version() == "", "an Frdp typelib was found (gtk-frdp is not bundled)"
     report = engines.discover(platform=engines.detect_platform())
@@ -187,13 +189,13 @@ def terminal_text_without_warnings():
     probe = ("import sys, time; sys.path.insert(0, %r); "
              "import gi; gi.require_version('Gtk', '3.0'); gi.require_version('Vte', '2.91'); "
              "from gi.repository import Gtk, Vte; Gtk.init_check([]); "
-             "from ssh_manager.gtk_terminal import TerminalTab, terminal_text\n"
+             "from ophion.gtk_terminal import TerminalTab, terminal_text\n"
              "term = Vte.Terminal(); term.feed(b'selfcheck line\\r\\nPassword: ')\n"
              "end = time.monotonic() + 5\n"
              "while 'selfcheck line' not in terminal_text(term) and time.monotonic() < end:\n"
              "    Gtk.main_iteration_do(False)\n"
              "print(repr(terminal_text(term)[:40]), repr(TerminalTab._terminal_tail(object(), term)[-20:]))"
-             % os.path.join(APPDIR, "usr/share/ssh-manager"))
+             % os.path.join(APPDIR, "usr/share/ophion"))
     run = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=60)
     assert run.returncode == 0, run.stderr[-500:]
     assert "selfcheck line" in run.stdout and "Password:" in run.stdout, run.stdout
