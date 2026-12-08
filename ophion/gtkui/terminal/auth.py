@@ -256,6 +256,10 @@ class TabAuth(Component):
         return True
 
     def _observe_terminal_input(self, term: Vte.Terminal, text: str) -> None:
+        connection = getattr(self._tab, "_secondary_connection", None)
+        if connection is not None and term is connection._terminal:
+            connection._observe_terminal_input(term, text)
+            return
         if not text:
             return
         password = self._tab._password_change_tracker.observe_input(
@@ -291,6 +295,9 @@ class TabAuth(Component):
 
     def _poll_password_change_output(self) -> bool:
         term = self._tab._password_change_terminal or self._tab._focused_terminal or self._tab._terminal
+        connection = getattr(self._tab, "_secondary_connection", None)
+        if connection is not None and term is connection._terminal:
+            term = self._tab._terminal  # The secondary owner polls its own authentication output.
         tail = self._tab._terminal_tail(term)
         if not self._tab._authenticated and self._g.auth_failure_output_detected(tail):  # later text is the remote shell's
             if self._tab._handle_auth_failure_retry():

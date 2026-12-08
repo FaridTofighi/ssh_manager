@@ -34,6 +34,7 @@ from ..i18n import _  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from . import details_presenter  # noqa: E402
 from .base import ControllerBase  # noqa: E402
+from .split_connection import bind_split_connection, connection_permitted  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -150,16 +151,8 @@ class SessionController(ControllerBase):
                                                                               problem=_(problems[0])), Level.WARNING)
                 continue
             self.audit_log("connect", host_obj)
-            perms = self.win.creds.permissions_for_host(host_obj)
-            if not perms.get("can_connect", True):
-                if not confirm(
-                    self.win,
-                    _("Connect to “{alias}” anyway?").format(alias=host_obj.alias),
-                    _("Connecting is disabled for this host by its local permissions."),
-                    confirm_label=_("C_onnect Anyway"),
-                    destructive=True,
-                ):
-                    continue
+            if not connection_permitted(self, host_obj, confirm):
+                continue
             alias = opener(self.win, host_obj)
             if alias:
                 opened.append(alias)
@@ -188,9 +181,7 @@ class SessionController(ControllerBase):
             tab = self.win.terminal_tabs.new_terminal(resolved, profile=profile, password_provider=provider,
                                                       password_service=self.win.creds)
             self.bind_tab_status(tab, resolved)
-        keys = getattr(self.win, "ssh_keys", None)
-        if tab is not None and keys is not None:
-            tab.passphrase_provider = keys.saved_passphrase  # ssh's "Enter passphrase for key" prompt
+        bind_split_connection(self, tab, host_obj, provider, confirm)
         self.start_session_tunnels(host_obj, tab)
         return resolved.alias
 

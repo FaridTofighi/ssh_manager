@@ -643,3 +643,33 @@ the sampled pixels against the palette tokens. It writes
 `neutral-dark-report.md` and exits non-zero on a mismatch. The `popovers-dark`
 and `toasts-dark` scenarios render the header popovers and one toast of each
 level.
+
+
+### Split connection authentication ownership (2026-12-08)
+
+`controllers/split_connection.py` binds fresh Host preparation to the normal SSH
+opener, using the existing credential controller and shared local-permission
+confirmation. Store lookup retains UUID identity; Folder endpoint/source-file
+changes fail closed. The callback carries metadata and deferred providers, never
+an existing terminal's password. No inventory or credential data is written.
+
+`split_terminal.SplitConnection` supplies pane-local ownership to the existing
+`TerminalTab` engine through `_SplitTerminalTab` in the composition root. This
+avoids an import cycle and keeps existing patchable authentication/spawn/host-key
+methods authoritative. It adopts the already-created secondary VTE, retaining the
+containing tab's input, mouse, Broadcast, focus and pane-frame ownership. Only
+normal authentication output and security/retry banners belong to the child.
+Auxiliary no-save policy remains intact; primary password-change tracking never
+consumes secondary output/input. Native split transport remains unchanged.
+
+Pending startup/retry and child status feed existing split close-protection state.
+Transitions invalidate the authoritative input revision so earlier asynchronous
+paste/macro contexts cannot survive a replacement connection. Destruction cancels
+pane authentication sources/dialogs; delayed spawn callbacks use the existing
+abandoned-child guard. Local shell splitting remains on its existing path.
+
+For this fix only, all functional/integration/visual tests are explicitly deferred
+to the owner. Source/static results are not evidence of working authentication or
+runtime interaction. Existing CI, tests, reference artifacts and thresholds remain
+unchanged. No vertical/nested split feature is introduced: the current action
+creates one horizontal two-pane split, while session duplication uses normal open.

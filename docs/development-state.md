@@ -1042,3 +1042,53 @@ and product debt remains. Local checkpoint is ready for owner UI review, not a f
 PUSH READY/MERGE READY claim. Exact local commit and final Git status, coverage matrix
 and logs are recorded externally in
 `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/host-configuration/host-configuration-redesign-report.md`.
+
+
+## 2026-12-08 — Split-session credential-resolution fix
+
+Owner authorizes this bounded authentication fix and a focused local commit, with
+all functional, integration, GTK/VTE, SSH and visual test execution explicitly
+excluded. Starting branch `feature/environments`, clean index/worktree, HEAD
+`b6d013b7e05a69189a6f3890b3ea86bab84d3a3f` (the preceding Host redesign was
+separately authorized and pushed). This fix has no remote-push authorization.
+
+Root cause established by source inspection: `TabSpawn._spawn_secondary` built
+bare SSH argv/environment and directly spawned VTE, bypassing the normal password
+provider, authentication flow, sentinel, host-key preflight, key-passphrase and
+retry/output handling. Both toolbar/shortcut invocation reach this same path.
+The checkout implements one horizontal two-pane split; separate vertical or
+arbitrarily nested creation paths were not found. Duplicate Session already uses
+the normal Host opener. No new split-layout capability is introduced.
+
+The secondary pane now reuses the existing TerminalTab engine with independent
+attempt/flow state and its existing VTE. The containing tab retains input/layout
+ownership. Fresh preparation uses the current UUID-backed Store Host, or the
+existing Folder path lookup with an endpoint/source-file continuity guard. Removed
+hosts, changed inventory ownership or incompatible protocols fail closed; Folder
+endpoint edits require reopening. Local-permission override uses the exact normal
+confirmation, then revalidates the Host after the nested dialog loop.
+
+Credential and passphrase providers are called through existing secure services;
+no source-session password is copied and no split credential cache exists. Native
+OpenSSH split transport remains unchanged, including for a Paramiko source tab.
+Auxiliary no-save policy remains: no password save offer or typed-password-change
+persistence. Temporary Host credentials are not silently persisted. The parent
+password tracker cannot consume split input/output. Existing host-key checks,
+sshpass availability/manual fallback, retry budget and guarded child spawn are
+shared. Pending attempts remain visible to close protection; transitions invalidate
+pending clipboard/macro contexts; pane destruction cancels authentication sources.
+
+Static-only checks PASS: syntax compilation of six changed/new Python files;
+Ruff0.14.2 and mypy1.18.2/eight modules through the mandatory `--lint-only` entry;
+API surface zero missing/changed names; architecture zero regressions; whitespace.
+Initial unused-import and runtime-cycle findings were corrected without baseline,
+allowance, policy or dependency changes. No existing test or CI file was changed.
+No tests, connections, application launches, screenshots or full gate were run.
+**Functional, integration and visual testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+
+Runtime authentication, pane interaction and security/lifecycle behavior remain
+UNVERIFIED pending owner testing. Folder paths still do not provide durable UUID
+identity; this does not resolve broader Folder concurrency/recovery debt. All prior
+engineering/product/reference limitations remain. No full push/merge readiness or
+visual-reference acceptance is claimed. Exact commit/status and static evidence:
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/split-credentials/split-credentials-report.md`.

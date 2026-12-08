@@ -100,8 +100,15 @@ credential's (`credential:<id>` in the encrypted password file).
 - **Every connection uses it:** terminal tabs, Reconnect, Duplicate Session,
   remote stats and the Paramiko connector all resolve through
   `resolve_password`.
-  - **Split panes:** they open a plain `ssh` and ask for the password in the
-    pane, as before.
+  - **Split panes:** each pane now uses an independent instance of the normal
+    native SSH authentication flow. The current Host and credential provider are
+    resolved again; the original session's typed password is never copied.
+    Saved credentials, key passphrases, host-key checks and manual fallback follow
+    the existing native connection rules. Auxiliary panes still do not offer to
+    save passwords or infer password changes from typed input. Split transport
+    remains native OpenSSH even when the original tab uses Paramiko.
+    Removed Store IDs and changed Folder endpoints require reopening the Host;
+    a Folder path is not a durable UUID. Temporary hosts are not persisted.
   - **Not affected:** there is no SFTP browser, and broadcast only sends
     keystrokes.
 

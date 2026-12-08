@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Protocol, Tuple
 
 from . import session_close as _session_close
+from .split_terminal import SplitConnection
 
 import gi
 
@@ -783,16 +784,17 @@ class TerminalTab(SessionPage):
         if not terms:
             return
         labels = pane_labels(self._pane_label, len(terms))
-        address = self._pane_address()
+        secondary = getattr(self, "_secondary_connection", None)
         focused = self._focused_terminal if self._focused_terminal in terms else terms[0]
         for term, label in zip(terms, labels):
+            connection = secondary if secondary is not None and term is secondary._terminal else self
             frame = self._pane_frames[term]
-            frame.set_title(label, address)
-            frame.set_status(self._status)
+            frame.set_title(label, connection._pane_address())
+            frame.set_status(connection._status)
             frame.set_focused(term is focused)
             footer = self._pane_footers.get(term)
             if footer is not None:
-                footer.set_status(self._status, int(term.get_column_count() or 0), int(term.get_row_count() or 0))
+                footer.set_status(connection._status, int(term.get_column_count() or 0), int(term.get_row_count() or 0))
 
     def activate_pane(self, term: Optional[Vte.Terminal] = None, *, grab: bool = True) -> bool:
         """The one activation path for this tab's panes.
@@ -1325,6 +1327,10 @@ class TerminalTab(SessionPage):
 
     def _apply_stats_result(self, data: Optional[Dict[str, float]]) -> bool:
         return _stats_of(self)._apply_stats_result(data)
+
+
+class _SplitTerminalTab(SplitConnection, TerminalTab):
+    """Reuse the normal engine with pane-local ownership and existing input routing."""
 
 
 class TerminalNotebook(Gtk.Box):

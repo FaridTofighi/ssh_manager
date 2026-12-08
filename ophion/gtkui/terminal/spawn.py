@@ -202,32 +202,9 @@ class TabSpawn(Component):
         )
 
     def _spawn_secondary(self, term: Vte.Terminal) -> None:
-        argv = self._tab._ssh_arguments()
-        envv = [f"{key}={value}" for key, value in self._g.terminal_env(self._g.os.environ).items()]
-        if self._tab._profile and self._tab._profile.env_vars:
-            for k, v in self._tab._profile.env_vars.items():
-                envv.append(f"{k}={v}")
-        term.reset(True, True)
-        self._tab._secondary_pid = None
-        self._tab._secondary_active = True  # includes the pending spawn, before VTE returns its pid
-        def _on_finish(t: self._g.Vte.Terminal, pid: int, error: self._g.Optional[self._g.GLib.Error], _ud) -> None:
-            self._tab._secondary_pid = pid if pid > 0 and not error else None
-            self._tab._secondary_active = self._tab._secondary_pid is not None
-            if error:
-                self._tab._log(self._g._("Failed to open secondary session for {alias}: {error}").format(alias=self._tab._host.alias, error=error.message), self._g.Level.ERROR)
-        term.spawn_async(
-            self._g.Vte.PtyFlags.DEFAULT,
-            None,
-            argv,
-            envv,
-            self._g._SSH_SPAWN_FLAGS,
-            None,
-            None,
-            -1,
-            None,
-            _guard_spawn(self, term, _on_finish, secondary=True),
-            None,
-        )
+        from ..split_terminal import start_split
+
+        start_split(self._tab, term, self._g._SplitTerminalTab)
 
     def _terminate_current_child(self) -> None:
         if not self._tab._child_pid:
@@ -308,7 +285,9 @@ class TabSpawn(Component):
         self._tab._paned.connect("button-press-event", self._tab._on_paned_press)
         self._tab._pane_holder.remove(self._tab._pane_container)
         first = self._tab._frame_for(self._tab._terminal, self._tab._pane_container, closable=False)
-        second_container = self._g.TerminalPaneContainer(self._tab._secondary_terminal)
+        second_container = getattr(self._tab, "_secondary_connection", None)
+        if second_container is None:  # Local shells keep their existing spawn path.
+            second_container = self._g.TerminalPaneContainer(self._tab._secondary_terminal)
         second = self._tab._frame_for(self._tab._secondary_terminal, second_container, closable=True)
         # shrink=False: the frames' minimum size (Size.PANE_MIN) keeps both panes visible.
         self._tab._paned.pack1(first, resize=True, shrink=False)
@@ -323,6 +302,9 @@ class TabSpawn(Component):
     def _close_duplicate_pane(self) -> None:
         if self._tab._secondary_terminal is None:
             return
+        connection = getattr(self._tab, "_secondary_connection", None)
+        if connection is not None:
+            connection._on_tab_destroyed()  # Cancel callbacks before destroying its VTE.
         self._tab._secondary_pid = None
         self._tab._secondary_active = False
         self._tab._panes.remove(self._tab._secondary_terminal)  # its neighbor becomes active
