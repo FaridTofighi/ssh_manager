@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Callable, Sequence
 
 from ...environments import EnvironmentRegistry, badge_text
 from ..constants import RowKind
+from ..favorites import group_path
 from ..i18n import _, ngettext
 
 if TYPE_CHECKING:
@@ -55,7 +56,7 @@ def _scoped_parent(parent: str) -> tuple[str, str] | None:
 def remap_view_key(key: RowKey, old_parent: str, new_parent: str,
                    old_child: str = "", new_child: str = "") -> RowKey:
     kind, parent, child = inventory_key(key)
-    if kind == RowKind.ENVIRONMENT.value or parent != old_parent:
+    if kind in (RowKind.ENVIRONMENT.value, RowKind.TAG.value) or parent != old_parent:
         return key
     if old_child and child != old_child and not child.startswith(old_child + "/"):
         return key
@@ -63,8 +64,37 @@ def remap_view_key(key: RowKey, old_parent: str, new_parent: str,
     target_parent = new_parent
     if key[1] != parent:
         scope = _scoped_parent(key[1])[0]
+        favorite = _favorite_key(scope)
+        if favorite is not None:
+            favorite_kind, separator, path = favorite.partition(":")
+            old_prefix = group_path(old_parent, old_child)
+            if separator and path.startswith(old_prefix):
+                scope = scope_key("favorite", favorite_kind + ":" + group_path(new_parent, new_child)
+                                  + path[len(old_prefix):])
         target_parent = _PREFIX + str(len(scope)) + ":" + scope + new_parent
     return kind, target_parent, target_child
+
+
+def _favorite_key(scope: str) -> str | None:
+    try:
+        value = json.loads(scope)
+    except (ValueError, TypeError):
+        return None
+    return value[1] if (isinstance(value, list) and len(value) == 2 and value[0] == "favorite"
+                        and isinstance(value[1], str)) else None
+
+
+def remap_favorite_view_key(key: RowKey, old: str, new: str) -> RowKey:
+    """Rename one Folder favorite's scope without changing another occurrence."""
+    parts = _scoped_parent(key[1])
+    if parts is None or _favorite_key(parts[0]) != old:
+        return key
+    scope = scope_key("favorite", new)
+    parent, child = parts[1], key[2]
+    path = new.removeprefix("host:").split("::", 2)
+    if key[0] == RowKind.HOST.value and new.startswith("host:") and len(path) == 3:
+        parent, child = path[:2]
+    return key[0], _PREFIX + str(len(scope)) + ":" + scope + parent, child
 
 
 def _count(count: int) -> str:

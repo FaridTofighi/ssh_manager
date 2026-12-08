@@ -17,6 +17,7 @@ from ...config import HostEntry  # noqa: E402
 from ... import protocols  # noqa: E402
 from ...smart_groups import SmartGroup, load_smart_groups, save_smart_groups  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
+from ..inventory_view_state import InventoryViewState, matches_selection, unique_hosts  # noqa: E402
 from ..i18n import _  # noqa: E402
 from . import context_menus, details_presenter  # noqa: E402
 from ..views.sidebar import TreePage  # noqa: E402
@@ -60,6 +61,8 @@ class TreeController(ControllerBase):
         return inventories
 
     def rebuild(self, *, refresh: bool = False) -> None:
+        if environment_sidebar.view_switching(self):
+            return
         if refresh:
             self.win.manager.refresh()
         query = self.win._sidebar.search_text
@@ -87,17 +90,12 @@ class TreeController(ControllerBase):
                                                     self._environment_key) if filtered else None
             temporary = environment_sidebar.reveal_keys(self, rows, temporary)
             self.host_iters = self.win.tree_view.populate(rows, temporary=temporary)
-            self.win.creds.prune_bindings()  # app store: bindings of deleted hosts go away
-            favorites = getattr(self.win, "favorites", None)
-            if favorites is not None:
-                favorites.inventory_changed()  # a fresh lookup; favorites of deleted items go away
+            environment_sidebar.inventory_changed(self)
             self.restore_selection(*selected)
             environment_sidebar.after_rebuild(self, selected)
-            self.win._sidebar.set_page(TreePage(sidebar_page_for(inventories, rows, filtered)))
-            if hasattr(self.win._sidebar, "set_host_count"):
-                self.win._sidebar.set_host_count(
-                    sum(len(group.hosts) for groups in self.win.manager.tree.values() for group in groups.values())
-                )
+            page = environment_sidebar.projection_page(self, rows, filtered, sidebar_page_for(inventories, rows, filtered))
+            self.win._sidebar.set_page(TreePage(page))
+            environment_sidebar.update_count(self)
             self.update_details()
             self.update_action_state()
 
@@ -124,17 +122,16 @@ class TreeController(ControllerBase):
 
     def restore_selection(self, kind: str, data: Dict[str, str]) -> None:
         """Re-select the previous row after a rebuild, only if it is visible: never expands anything."""
+        self.select_path(_selection_path(self, kind, data), reveal=False)
 
-        row_kind = RowKind.coerce(kind)
-        if "view_parent" in data:
-            self.select_path(self.win.tree_view.row_path(kind, data["view_parent"], data.get("child", "")), reveal=False)
-            return
-        if row_kind is RowKind.HOST:
-            self.select_host(data.get("parent", ""), data.get("child", ""), data.get("alias", ""), reveal=False)
-        elif row_kind is RowKind.CHILD:
-            self.select_child_group(data.get("parent", ""), data.get("child", ""), reveal=False)
-        elif row_kind is RowKind.PARENT:
-            self.select_parent_group(data.get("parent", ""), reveal=False)
+    def capture_view_state(self):
+        return capture_view_state(self)
+
+    def load_view_state(self, state):
+        load_view_state(self, state)
+
+    def restore_view_selection(self, selected):
+        restore_view_selection(self, selected)
 
     # ------------------------------------------------------ expand state
     def expand_all_groups(self) -> None:
@@ -157,6 +154,7 @@ class TreeController(ControllerBase):
         """A group was renamed or moved: it stays open if it was (call before the rebuild)."""
 
         self.win.tree_view.remap_keys(old_parent, new_parent, old_child, new_child)
+        environment_sidebar.remap_history(self, old_parent, new_parent, old_child, new_child)
 
     def search_text_for_host(self, host: HostEntry) -> str:
         return search_text_for_host(host, self.win.creds.display_username_for_host(host))
@@ -235,14 +233,7 @@ class TreeController(ControllerBase):
         tree_iter = self.get_selected_iter()
         if not tree_iter:
             return "", {}
-        model = self.win.tree_store
-        kind = model.get_value(tree_iter, TreeColumn.KIND)
-        data = {
-            "parent": model.get_value(tree_iter, TreeColumn.PARENT),
-            "child": model.get_value(tree_iter, TreeColumn.CHILD),
-            "alias": model.get_value(tree_iter, TreeColumn.ALIAS),
-        }
-        return kind, selection_data(self.win.tree_view, tree_iter, data)
+        return _item_for_iter(self, tree_iter)
 
     def current_item_is_read_only(self) -> bool:
         kind, data = self.current_item()
@@ -262,7 +253,7 @@ class TreeController(ControllerBase):
         if selection is None:
             return []
         model, paths = selection.get_selected_rows()
-        hosts: List[HostEntry] = []
+        hosts = []
         if not model:
             return hosts
         for path in paths:
@@ -270,8 +261,9 @@ class TreeController(ControllerBase):
             host = model.get_value(tree_iter, TreeColumn.HOST)
             coerced = self.coerce_host(host)
             if coerced:
-                hosts.append(coerced)
-        return hosts
+                parent = model.get_value(tree_iter, TreeColumn.PARENT) or ""
+                hosts.append((coerced, parent.startswith("[Shared] ")))
+        return unique_hosts(hosts)
 
     def selected_host(self) -> Optional[HostEntry]:
         tree_iter = self.get_selected_iter()
@@ -287,8 +279,7 @@ class TreeController(ControllerBase):
         host_page = getattr(self.win, "host_page", None)
         if host_page is not None:
             host_page.on_host_status(key, previous, state)
-        tree_iter = self.host_iters.get(key)
-        if tree_iter:
+        for tree_iter in self.win.tree_view.iter_host_rows(key):
             try:
                 self.win.tree_store.set_value(tree_iter, TreeColumn.STATUS, state)
                 host = self.host_lookup.get(key)
@@ -575,7 +566,7 @@ class TreeController(ControllerBase):
                 can_view=perms.get("can_view", True),
                 can_connect=perms.get("can_connect", True),
             )
-        if kind is not None and kind is not RowKind.ENVIRONMENT:
+        if kind is not None and kind not in (RowKind.ENVIRONMENT, RowKind.TAG):
             parent = data.get("parent", "")
             child = data.get("child", "")
             if kind is RowKind.PARENT:
@@ -596,6 +587,77 @@ class TreeController(ControllerBase):
         return details_presenter.empty_detail()
 
 
+def _item_for_iter(owner, tree_iter):
+    model = owner.win.tree_store
+    kind = model.get_value(tree_iter, TreeColumn.KIND)
+    data = {name: model.get_value(tree_iter, column) or "" for name, column in
+            (("parent", TreeColumn.PARENT), ("child", TreeColumn.CHILD), ("alias", TreeColumn.ALIAS))}
+    host = owner.coerce_host(model.get_value(tree_iter, TreeColumn.HOST))
+    if host is not None:
+        data.update(host_id=host.id, shared="1" if data["parent"].startswith("[Shared] ") else "0")
+        row = owner.win.tree_view.environment_row(model.get_path(tree_iter))
+        if row is not None and row.env_scope:
+            data["view_parent"] = view_key(row)[1]
+    return kind, selection_data(owner.win.tree_view, tree_iter, data)
+
+
+def _selection_path(owner, kind, data):
+    view = owner.win.tree_view
+    if kind == RowKind.HOST.value:
+        for key, host in owner.host_lookup.items():
+            shared = key.startswith("[Shared] ")
+            if not matches_selection(data, host, shared=shared):
+                continue
+            parent = ("[Shared] " if shared else "") + host.parent_group
+            path = view.row_path(kind, data.get("view_parent", parent), host.child_group, host.alias)
+            if path is not None and view.is_row_visible(path):
+                return path
+            # A renamed/moved UUID can still be selected, but never expand a
+            # different view's collapsed ancestors merely to reveal it.
+            return next((owner.win.tree_store.get_path(item) for item in view.iter_host_rows(key)
+                         if view.is_row_visible(owner.win.tree_store.get_path(item))), None)
+        return None
+    return view.row_path(kind, data.get("view_parent", data.get("parent", "")), data.get("child", ""))
+
+
+def capture_view_state(owner):
+    state, view = owner._restoration, owner.win.tree_view
+    model, paths = view.get_selection().get_selected_rows()
+    selected = [_item_for_iter(owner, model.get_iter(path)) for path in paths] if model is not None else []
+    anchor = state.pending_scroll
+    if anchor is None:
+        anchor = state.requested_scroll
+    if anchor is None:
+        anchor = view.get_property("vadjustment").get_value()
+    return InventoryViewState(expanded=set(view.expanded_keys), selection=selected, anchor=anchor,
+                              filtered=state.filtered, filter_selection=state.selected,
+                              filter_scroll=state.scroll).snapshot()
+
+
+def load_view_state(owner, saved):
+    _cancel_pending_callbacks(owner)
+    state = owner._restoration
+    owner.win.tree_view.expanded_keys = set(saved.expanded)
+    state.filtered = saved.filtered
+    state.selected = saved.filter_selection
+    state.scroll = saved.filter_scroll
+    state.pending_scroll = state.requested_scroll = saved.anchor
+    state.scroll_extent = None
+    state.view_selection = list(saved.selection)
+
+
+def restore_view_selection(owner, selected):
+    view = owner.win.tree_view
+    selection = view.get_selection()
+    selection.unselect_all()
+    paths = [path for kind, data in selected if (path := _selection_path(owner, kind, data)) is not None
+             and view.is_row_visible(path)]
+    if paths:
+        view.set_cursor(paths[0])
+        for path in paths:
+            selection.select_path(path)
+
+
 def _build_inventory_rows(owner, inventories, query, terms):
     return build_tree_rows(inventories, query, terms, TreeCallbacks(
         display_user=owner.win.creds.display_username_for_host,
@@ -606,6 +668,12 @@ def _build_inventory_rows(owner, inventories, query, terms):
 
 
 def _group_context_menu(owner, kind, data, accels):
+    if kind is RowKind.TAG:
+        view = owner.win.tree_view
+        path, _column = view.get_cursor()
+        return context_menus.virtual_group_menu(
+            lambda: view.expand_row(path, False) if path is not None else None,
+            lambda: view.collapse_row(path) if path is not None else None)
     if kind is RowKind.ENVIRONMENT:
         view = owner.win.tree_view
         path, _column = view.get_cursor()
@@ -674,6 +742,7 @@ class _TreeRestoration:
     paint_handler: Optional[Tuple[GObject.Object, int]] = None
     handlers: List[Tuple[GObject.Object, int]] = field(default_factory=list)
     destroyed: bool = False
+    view_selection: Optional[List[Tuple[str, Dict[str, str]]]] = None
 
 
 def _bind_view_restoration(owner: TreeController) -> None:
@@ -768,6 +837,8 @@ def _begin_view_rebuild(owner: TreeController, filtered: bool) -> Iterator[Tuple
     _bind_view_restoration(owner)
     state, view = owner._restoration, owner.win.tree_view
     selected = owner.current_item()
+    if state.view_selection is not None:
+        selected = state.view_selection[0] if state.view_selection else ("", {})
     _cancel_pending_callbacks(owner)
     scroll = state.pending_scroll
     if scroll is None:
@@ -793,6 +864,7 @@ def _begin_view_rebuild(owner: TreeController, filtered: bool) -> Iterator[Tuple
 
 def _end_view_rebuild(owner: TreeController) -> None:
     owner._restoration.rebuilding = False
+    owner._restoration.view_selection = None
     # GTK validates/repositions the model during allocation, after rebuild returns.
     # Paint applies one pending target; extent changes can rearm its requested
     # anchor until navigation invalidates it. No polling, idle retry or timer.

@@ -492,7 +492,34 @@ paned.main-paned > separator, paned.main-paned > separator.wide {
     min-width: 1px;
     min-height: 1px;
 }
+.sidebar-pane .host-count {
+    background-color: @sm_chip_bg;
+    color: @sm_text_secondary;
+    border-radius: ${r_pill}px;
+    padding: 0 6px;
+    font-size: ${fs_caps}em;
+    font-weight: 500;
+}
 .sidebar-eyebrow { font-size: ${fs_caps}em; font-weight: 500; letter-spacing: $caps_tracking; color: @sm_text_muted; }
+/* Inventory rail uses the existing semantic palette and focus rules. It is
+   independent of the content pane, including when content alone is collapsed. */
+.activity-rail { background-color: @sm_bg_canvas; border-right: 1px solid @sm_border_subtle; }
+.sm-window .activity-rail button.activity-rail-button {
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: ${r_md}px;
+    background-color: transparent;
+    color: @sm_text_secondary;
+}
+.sm-window .activity-rail button.activity-rail-button:hover {
+    background-color: @sm_bg_hover; color: @sm_text_primary;
+}
+.sm-window .activity-rail button.activity-rail-button:checked {
+    background-color: @sm_accent_tint; color: @sm_accent_text;
+    border-color: @sm_accent_soft_border;
+    box-shadow: inset 2px 0 @sm_accent;
+}
+.sm-window .activity-rail button.activity-rail-button:disabled { color: @sm_text_faint; }
 .sidebar-title {
     font-size: ${fs_page_title}em;
     font-weight: ${page_title_weight};
@@ -970,14 +997,6 @@ _COMPACT_RULES = Template("""
 /* ------------------------------------------------- compact density */
 /* Sidebar: one header row ("Hosts" + count, Add host), no eyebrow. */
 .sidebar-header { min-height: ${sidebar_header}px; }
-.host-count {
-    background-color: @sm_chip_bg;
-    color: @sm_text_secondary;
-    border-radius: ${r_pill}px;
-    padding: 0 6px;
-    font-size: ${fs_caps}em;
-    font-weight: 500;
-}
 .sidebar-footer { padding: 0 ${s}px; }
 .sm-window button.footer-link { padding: ${xs}px ${s}px; }
 

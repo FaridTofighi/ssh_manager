@@ -314,11 +314,11 @@ with a token report.
 | `.workspace-switcher`, `.workspace-label`, `.workspace-name` | Top bar | Workspace menu button |
 | `button.health`, `.health-dot`(`.warning`/`.error`), `button.topbar-icon`, `button.avatar`(`.attention`) | Top bar | Health, activity/help, user menu |
 | `.sidebar-pane`, `paned.main-paned > separator` | Sidebar | Pane; the 1 px separator is the sidebar border |
-| `.sidebar-eyebrow`, `.sidebar-title`, `button.add-host` | Sidebar header | Caps label, "Hosts", primary button |
+| `.sidebar-eyebrow`, `.sidebar-title`, `button.add-host` | Sidebar header | Caps label, current Inventory view, contextual unique Host count, primary button |
 | `.sidebar-search-entry`, `.search-icon`, `.keycap`, `button.filter-button`, `.filter-dot` | Search row | Search, Ctrl K keycap, filter |
 | `.relay-tree` | Tree | Custom-painted rows (see `RelayRowRenderer`) |
 | `.bulk-bar` | Sidebar | Multi-selection actions |
-| `.sidebar-footer`, `button.footer-link`, `button.footer-icon` | Sidebar footer | Settings, Keys, collapse |
+| `.sidebar-footer`, `button.footer-link`, `button.footer-icon` | Sidebar footer | Keys and content-only collapse; Settings is at the rail bottom |
 | `.page-bar`, `.breadcrumb-*`, `button.page-more`, `button.page-primary` | Page bar | Breadcrumb, ··· menu, Connect |
 | `.host-header`, `.host-tile`, `.host-title`, `.host-address`, `.env-badge.env-<kind>` | Host header | Tile, title, environment badge, mono address |
 | `.stat-label`, `.stat-value`, `.latency-dot`/`.latency-{good,warn,bad}` | Host header | LAST CONNECTED / LATENCY |
@@ -344,7 +344,7 @@ terminal that gains or loses a row reflows and its content jumps).
 | Component | Module | Purpose |
 |---|---|---|
 | `HeaderView` | `views/header.py` | Top bar: brand (aligned to the sidebar edge), workspace switcher, health, activity, help, avatar menu |
-| `SidebarView` | `views/sidebar.py` | Header + Add host (secondary menu on right-click / Shift+click / long-press), search with keycap, filter popover, tree stack, bulk bar, footer |
+| `SidebarView` | `views/sidebar.py` | Activity Rail, contextual header + Add host, search/filter controls, one tree stack, bulk bar and Keys footer |
 | `SessionTreeView`, `RelayRowRenderer` | `views/session_tree.py` | Tree with inset rounded selection, accent bar, chevrons, counts and status dots |
 | `HostPageView` (`PageBar`, `HostHeader`, `PageTabs`, `DetailsCard`, `ActivityCard`, `InfoBar`) | `views/host_page.py` | The right-hand page |
 | `ReadyState` | `widgets/ready_state.py` | Card, title, body, hero button, caption |
@@ -401,3 +401,47 @@ Host configuration follows the same [native configuration design standard](setti
 Add/Edit Host reuse the Settings navigation shell, fixed header/footer, responsive
 cards and scoped semantic tokens. Protocol-specific controls retain their existing
 validation and services; this does not restyle the Workspace or inventory Sidebar.
+
+
+## Inventory Activity Rail
+
+The owner-authorized rail uses the same native Relay surfaces, accent, semantic
+icons, hover, focus and density tokens as the shared configuration design language.
+Folders (folder), Environments (globe), Favorites (star) and Tags (tag) are icon-only
+view selectors with tooltips/accessibility names, toggle state and visible focus.
+The Settings gear is separated at the bottom and invokes existing application Settings.
+Up/Down/Home/End traverse view controls; Enter/Space activate. Keys remains a labelled
+content-footer action. No new icon/theme dependency or global token changes.
+
+The shell to the right has the current view title, a unique visible Host count
+(including zero, in both densities), Add Host, independent search/filter state and
+scrollable tree. Environment chips appear only in Environments; Tags reuses their
+horizontal nonwrapping scroll and focus clearance. Folders and Environments no longer
+embed a separate Favorites section. Favorites remains reachable when empty. Settings
+does not change the selected view. Full names retain tooltip/accessibility access.
+
+Source-derived sizing: the rail requests `Size.ICON_BUTTON + 2 * Space.S + 1`, or
+37 px Compact / 57 px Comfortable. Native target requests remain the established
+28 / 40 px, with token-based breathing room. Existing default total Sidebar widths
+284 / 408 (paned position 283 / 407) are retained, rather than adding the entire rail.
+The existing content floor is 220 px in either density, so the widget minimum is
+257 / 277 px; the existing Comfortable layout minimum of 300 still applies.
+Compact's former total minimum of 220 cannot also fit a 37 px rail and 220 px content:
+this explicit 257 px floor prioritizes the unchanged usable content contract.
+These are source requests, not measured allocation or accessibility acceptance.
+
+Content-only collapse keeps the rail and saves the expanded width. View activation
+reopens content. The original full-hide shortcut and focus mode remain available;
+terminal widgets and scrollback stay intact. Counts and favorite presence do not
+add/remove rail controls or alter its geometry.
+
+For this mission only, visual and interactive UI testing is **DEFERRED TO OWNER —
+EXPLICITLY AUTHORIZED**. No UI tests, captures, geometry campaigns, full gate or
+replacement artifact are generated. Existing CI, comparator/masks/thresholds and
+approved source `a57985e9963def1fbcc515562467ad2307c2aa4c` remain unchanged.
+Pending consolidated maintenance covers the rail, removed selector/embedded list,
+contextual header/count/footer, Tags/Favorites and rail-only state. Existing exact
+Favorites-list and old header allocation tests conflict intentionally with the new
+information architecture; propose replacement assertions for stable rail geometry,
+independent view state and content reachability after owner inspection. Do not weaken
+unrelated row-pitch, terminal-space, focus-clearance or density requirements.

@@ -19,9 +19,18 @@ from ..i18n import _, ngettext
 from ..theme.tokens import ConnectionStatus, Level
 from .tree_controller import SHARED_PREFIX, TreeRow, host_tooltip
 from .base import ControllerBase  # noqa: E402
+from .environment_sidebar import remap_host_history
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
+
+
+def _rename_host(owner, old_path, new_path):
+    if not owner._paths_are_keys:
+        return
+    remap_host_history(owner.win.tree, old_path, new_path)
+    if owner.lists.rename(owner.scope, host_key(old_path), host_key(new_path)):
+        owner.save_ui_state()
 
 
 @dataclass(frozen=True)
@@ -58,7 +67,7 @@ class FavoritesController(ControllerBase):
     def key_for(self, kind: RowKind, parent: str, child: str = "", host: Optional[HostEntry] = None) -> Optional[str]:
         """The favorite key of a tree item; None for items that cannot be favorites (a shared inventory's)."""
 
-        if parent.startswith(SHARED_PREFIX) or kind is RowKind.ENVIRONMENT:
+        if parent.startswith(SHARED_PREFIX) or kind in (RowKind.ENVIRONMENT, RowKind.TAG):
             return None
         if kind is RowKind.HOST:
             return host_key(self.win.creds.credential_key(host)) if host is not None else None
@@ -138,8 +147,7 @@ class FavoritesController(ControllerBase):
     def rename_host(self, old_path: str, new_path: str) -> None:
         """A folder-inventory host got a new path (renamed or moved); app-store ids need nothing."""
 
-        if self._paths_are_keys and self.lists.rename(self.scope, host_key(old_path), host_key(new_path)):
-            self.save_ui_state()
+        _rename_host(self, old_path, new_path)
 
     def remap_prefix(self, old_prefix: str, new_prefix: str) -> None:
         """A folder-inventory group was renamed or moved: its favorites and those below it follow."""

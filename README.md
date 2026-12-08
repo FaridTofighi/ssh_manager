@@ -214,19 +214,28 @@ that direct file mode follows `Include` directives.
 
 ## Using the GTK App
 
-- **Sidebar**: search hosts by alias, host name, user, tags or jump host. The
-  filter button next to the search field takes `key:value` terms joined with
-  `AND` (for example `tag:prod AND owner:alice`) and saves filters as smart
-  groups. Right-click a row, or press Shift+F10, for its actions.
-- **Favorites**: star a host or group with *Add to Favorites* in its menu, the
-  star next to its name in the host bar, or Ctrl+D while the tree has focus
-  (in a terminal Ctrl+D stays end-of-input). Favorites are listed in a
-  section at the top of the sidebar (hidden while you have none, and while a
-  search or filter is active); `is:favorite` in the filter shows them in the
-  tree, also with other terms (`is:favorite AND tag:prod`). Each inventory
-  keeps its own favorites; they are not part of exports.
+- **Inventory rail**: switch between Folders, Environments, Favorites and Tags.
+  Each view remembers its own search, selection, expanded groups and scroll position
+  during the session. Search hosts by alias, address, user, tags or jump host. The
+  filter button accepts `key:value` terms joined with `AND` (for example
+  `tag:prod AND owner:alice`) and saves filters as smart groups. Right-click a row,
+  or press Shift+F10, for its actions. The bottom gear opens Settings; Keys remains
+  in the content footer. Collapse content to keep only the rail; select a view to
+  reopen it. Ctrl+B still hides the entire Sidebar.
+- **Environments**: registry-based groups and horizontal filter chips live in this
+  view. Ctrl/Shift selects multiple chips; All/reset clears them. These filters do
+  not affect Folders, Favorites or Tags. Host Environment badges remain available.
+- **Favorites**: star a host or folder through its menu, the host-bar star, or Ctrl+D
+  while the tree has focus (terminal Ctrl+D stays end-of-input). The permanent
+  Favorites view shows starred folders and hosts in their saved order, with nested
+  folder contents. Its empty state remains available. Each inventory keeps its own
+  favorites; they are not exported. `is:favorite` still works in advanced filters.
+- **Tags**: existing Host tags form virtual groups. Chip selections match any selected
+  tag (OR); All tags clears the chips. Advanced `AND` filters retain their existing
+  meaning. A Host may appear under multiple tags, but totals and selected connection
+  actions count it once. Tag headings cannot be renamed/deleted as real folders.
 - **Host bar**: shows the host of the session in front (or the tree selection
-  when no session is open), with Connect/Reconnect and a `···` menu. The ⓘ
+  when no session is open), with Connect/Reconnect. The ⓘ
   button (Ctrl+I, F9) opens a panel on the right edge of the workspace with
   the host's details (Edit, Duplicate, Copy SSH command) and its activity;
   Esc or a click elsewhere closes it, and it never resizes the terminal.
@@ -322,8 +331,7 @@ that direct file mode follows `Include` directives.
   Connect. Every shortcut can be changed in Settings → Keyboard Shortcuts.
   The sidebar starts with every group collapsed;
   Ctrl+Shift+O expands all groups and Ctrl+Shift+L collapses them again (also
-  in the filter popover and the tree's empty-space menu). Ctrl+D in the tree
-  or the Favorites list adds or removes favorites.
+  in the filter popover and the tree's empty-space menu). Ctrl+D in any Inventory tree view adds or removes favorites.
 
 ## Broadcast Input
 

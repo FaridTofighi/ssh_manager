@@ -134,7 +134,7 @@ class DragDropController:
                 )
         if not items or not payload_kind:
             return None
-        return {"kind": payload_kind, "items": items}
+        return {"kind": payload_kind, "items": _unique_items(items)}
 
     def resolve_drop_target(
         self, path: Gtk.TreePath, position: Gtk.TreeViewDropPosition
@@ -254,6 +254,12 @@ class DragDropController:
             win.tree.rebuild(refresh=True)
             win.tree.select_child_group(target_parent, source_child)
         return success
+
+
+def _unique_items(items):
+    """Multiple tag projections never turn one inventory move into two writes."""
+    return list({(item["kind"], item["parent"], item["child"], item.get("alias")): item
+                 for item in items}.values())
 
 
 def _inventory_drop_target(win, path):

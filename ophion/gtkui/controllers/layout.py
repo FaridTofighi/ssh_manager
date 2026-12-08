@@ -15,6 +15,7 @@ from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Layout, Size  # noqa: E402
 from .ui_state import DEFAULT_SIDEBAR_WIDTH  # noqa: E402
 from .base import ControllerBase  # noqa: E402
+from .inventory_layout import constrain_rail, content_visible, saved_width, show_content  # noqa: E402
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -67,7 +68,7 @@ class LayoutController(ControllerBase):
             header.set_brand_width(None)
 
     def on_paned_position(self, *_args) -> None:
-        if not self.sidebar_visible:
+        if not self.sidebar_visible or constrain_rail(self):
             return
         position = self.win._paned.get_position()
         if position > Size.SIDEBAR_MAX:
@@ -82,11 +83,11 @@ class LayoutController(ControllerBase):
             self.update_sidebar_toggle_ui()
             return
         if visible:
-            self.win._sidebar_container.show()
+            show_content(self)
             width = max(density_tokens.MIN_SIDEBAR_PX, self.sidebar_width_saved)
             GLib.idle_add(self.win._paned.set_position, width)
         else:
-            if self.sidebar_visible:
+            if self.sidebar_visible and content_visible(self):
                 self.sidebar_width_saved = max(density_tokens.MIN_SIDEBAR_PX, self.win._paned.get_position())
             self.win._sidebar_container.hide()
         self.sidebar_visible = visible
@@ -144,11 +145,11 @@ class LayoutController(ControllerBase):
     def on_density_changed(self, previous_default: int) -> None:
         """Runtime density switch: a default-width sidebar follows the new default."""
 
-        position = self.win._paned.get_position() if self.sidebar_visible else self.sidebar_width_saved
+        position = saved_width(self)
         if abs(position - previous_default) <= 2:
             position = default_sidebar_width()
         position = max(Size.SIDEBAR_MIN, min(Size.SIDEBAR_MAX, position))
         self.sidebar_width_saved = position
         if self.sidebar_visible and not self.maximized:
-            self.win._paned.set_position(position)
+            self.win._paned.set_position(position if content_visible(self) else self.sidebar.rail_width)
         self.update_sidebar_toggle_ui()

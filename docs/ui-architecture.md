@@ -116,7 +116,7 @@ ophion/
 
 ```
 HeaderView (top bar: 44 px Compact, 76 px Comfortable)
-Paned ─┬─ SidebarView ─ header · search · FavoritesSection · SessionTreeView · bulk bar · footer
+Paned ─┬─ SidebarView ─ ActivityRail · contextual header/search/chips · SessionTreeView · bulk bar · Keys footer
        └─ HostPageView ─ page bar · host header ·
                          Overlay[ TerminalPage(ReadyState | TerminalNotebook) + HostPanel ] ·
                          info bar (docks the current session's status bar)
@@ -358,47 +358,69 @@ history popover in the header bar.
   "<Name> accent"), and the tests check its contrast and that its lightness
   alone changes.
 
-### Sidebar: Favorites
+### Inventory Activity Rail and contextual projections
 
-`views/favorites.FavoritesSection` sits between the search row and the tree;
-`controllers/favorites.FavoritesController` (`win.favorites`) feeds it. Rules:
-- **Hidden when empty.** No favorites, or a search or filter active: the
-  section is not shown (`no_show_all`, never allocated), so the sidebar's
-  layout is exactly the one without it (`tests/test_favorites_ui.py` compares
-  it with a golden).
-- **The tree stays authoritative.** The list has no selection of its own: a
-  click selects and reveals the item in the tree (its groups open), and the
-  tree's selection is mirrored back (`sync_selection`). Enter / double-click
-  connects a host or opens a group; the context menu is the tree row's
-  (`TreeController.context_menu_spec`). Status badges change with the tree's
-  own status event (`set_host_status_for_key` → `on_status`); nothing polls.
-- **Id-keyed.** `host:<id>` / `group:<id>` in the app store; folder
-  inventories have no ids, so their keys are paths (`host:parent::child::alias`,
-  `group:parent::child::`) and are moved next to the credential bindings:
-  `FavoritesController.rename_host` / `remap_prefix` are called beside every
-  `rebind_credential` / `remap_credential_prefix` (Edit, Move, bulk move, drag
-  and drop, group rename and move). Keys of deleted items are skipped when
-  shown and pruned after each rebuild (`inventory_changed`, beside
-  `prune_bindings`); a duplicate gets a new id or path, so it is not a favorite.
-- **Per inventory, never exported.** `UiState.favorites` is
-  `{resolved inventory path: [keys]}` (as `recent_inventories` names
-  inventories), at most 100 in starring order; `favorites_expanded` keeps the
-  section open or closed. It lives only in `.ui_state.json`: not in exports,
-  credentials or the keybox.
-- **Size.** One row per favorite at the tree's row pitch (the tree's
-  `RelayRowRenderer` with `flat=True`); at most 5 rows (7 in Compact) before the
-  list scrolls inside, and the tree keeps at least `MIN_TREE_ROWS` (3) rows, so
-  on a short window the list closes to its header.
-- **Cost.** The key → item lookup is built from the parsed inventory once per
-  rebuild and only while the inventory has favorites; starring saves the UI
-  state and refreshes the section (O(favorites)), never the tree.
-- **Keys and menus.** *Add to / Remove from Favorites* is first in the
-  Organize section of host and group menus (disabled for a shared inventory's
-  rows). Ctrl+D is handled by the tree's and the list's own key handlers, never
-  as an application accelerator, so a terminal still gets end-of-input
-  (`toggle-favorite` has `display_accels` only). The header star is
-  `HostHeader.favorite_button`. `is:favorite` (`is:fav`, `is:favourite`) is a
-  filter term (`tree_controller.filter_host`).
+`widgets/activity_rail.ActivityRail` selects four `InventoryView` values, in order:
+Folders, Environments, Favorites and Tags. Its bottom Settings gear dispatches the
+existing `win.settings` action; it is not a fifth view. `SidebarNavigation` composes
+the rail alongside one `SidebarView` content shell. Keys remains in the content
+footer. The old horizontal mode row and embedded Favorites are detached, nonfocusable
+compatibility objects, destroyed with their owners; they are not parallel UI surfaces.
+
+`controllers/environment_sidebar.EnvironmentSidebarController` coordinates the
+views, registry subscriptions and pure projections. `TreeController` constructs
+searched inventory rows once per rebuild and populates one `SessionTreeView` model.
+Switching views rebuilds this display projection without refreshing inventories,
+pruning credentials or saving favorite associations. There are no four inventory
+stores, duplicate Environment/tag registries or persistent cached tree models.
+
+- **Folders:** the actual hierarchy and ordering, with Environment badges and all
+  existing actions. The dedicated Environment filter does not affect this view.
+- **Environments:** the existing `env_grouping` projection, registry aliases,
+  unlisted/No environment rules and horizontal chips. Empty registries do not force
+  a switch to Folders. Protected metadata does not imply Production Safety enforcement.
+- **Favorites:** `inventory_projection.favorites_rows` resolves existing favorite
+  keys in persisted order. Favorite folders retain their actual subtree; separately
+  starred descendants remain independent roots with distinct display scopes. The rail
+  item is always present, including the dedicated empty state. Existing Store UUID
+  and Folder path keys, limits, rename/remap hooks, read-only restrictions and
+  per-inventory `.ui_state.json` storage remain. Removing a favorite removes only its
+  association. Legacy `favorites_expanded` remains readable but is not repurposed as
+  persisted expansion state for the new tree. Starring updates the active Favorites
+  projection through the existing listener; every repeated Host occurrence gets status
+  updates. Ctrl+D remains tree-local; terminal end-of-input is unchanged.
+- **Tags:** existing comma-separated Host tag options are trimmed and lowercased
+  exactly as existing tag search; first spelling is retained for group labels.
+  Chip multiselection uses OR. Explicit advanced filter expressions retain their
+  existing AND semantics. A Host can appear in multiple groups, but contextual totals,
+  selected-host actions and drag payloads deduplicate the same underlying object.
+  `RowKind.TAG` is a virtual group, outside `GROUP_KINDS`: only expand/collapse actions,
+  no folder mutation or tag-assignment drag semantics. Hosts and real nested folders
+  retain existing context menus and inventory paths. Empty tags create no fictional group.
+
+Display scopes distinguish `tag`, `favorite` and existing Environment projections.
+They never replace real Host IDs or inventory keys. Environment badges remain on
+Folders/Favorites/Tags Host rows. Shared inventory identity is separate from personal
+identity; missing/deleted objects cannot retarget a stored UUID selection by name.
+
+`inventory_view_state` stores each view's search, advanced filter, expanded keys,
+selection and scroll anchor in memory. Environment and tag chip selections remain
+separate coordinator state. The one existing tree restoration lifecycle is reused;
+search-reveal expansion is temporary, and selecting a view never activates a Host.
+Folder remapping updates inactive histories. Inventory-source changes clear stale
+selection/expansion histories. Only existing `folders`/`environment` startup mode
+and prior UI-state fields are persisted; Favorites/Tags do not widen the schema.
+
+`controllers/inventory_layout` receives explicit sidebar/paned ports at composition.
+The content-footer collapse action keeps only the rail; selecting a view or focusing
+search restores content and its saved width. The existing Sidebar toggle and focus
+mode still fully hide the Sidebar for maximum terminal space. Rail-only width is
+never saved as the expanded width. No terminal/session widget is reconstructed.
+
+This replaces the embedded-list geometry contract: old Favorites UI goldens and
+exact header allocations require consolidated reference maintenance, not weaker
+assertions. See [Relay design system](ui-design-system.md#inventory-activity-rail)
+for geometry and acceptance status.
 
 ### Tree colours
 

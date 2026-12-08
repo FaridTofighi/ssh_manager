@@ -1,14 +1,7 @@
-"""Sidebar: "Hosts" header with *Add host*, search, filter popover, tree and footer.
+"""Inventory rail beside one contextual header, search, filter chips and tree.
 
-Relay layout (top → bottom); Compact puts "Hosts", a host count chip and
-*Add host* on one 40px row and hides the eyebrow::
-
-    CONNECTION MANAGER
-    Hosts                                   [+ Add host]
-    [🔍 Search hosts…            Ctrl K] [⚙ filter]
-    <tree>
-    ───────────────────────────────────────────────
-    ⚙ Settings   ⚷ Keys                          ‹
+The content footer keeps Keys and a content-only collapse action. Settings stays
+at the bottom of the rail, including when the content pane is collapsed.
 
 The sidebar owns no inventory logic. It exposes widgets and emits callbacks:
 
@@ -32,10 +25,13 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # type: ignore  # noqa: E4
 
 from ..constants import Icons  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
+from ..inventory_views import InventoryView  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Layout, Size, Space  # noqa: E402
 from ..widgets.dot import Dot  # noqa: E402
 from ..widgets.environment_filters import EnvironmentFilters  # noqa: E402
+from ..widgets.activity_rail import ActivityRail  # noqa: E402
+from ..widgets.tag_filters import TagFilters  # noqa: E402
 from ..widgets.empty_state import EmptyState  # noqa: E402
 from .favorites import FavoritesSection  # noqa: E402
 from ..widgets.icon_button import IconButton, set_accessible_name  # noqa: E402
@@ -99,13 +95,133 @@ class TreePage(str, Enum):
     EMPTY = "empty"
 
 
-class SidebarView(Gtk.Box):
+class SidebarNavigation:
+    """Rail/content composition; inventory selection remains controller-owned."""
+
+    def _build_navigation(self) -> None:
+        self.on_view_changed: Callable[[InventoryView], None] = lambda _mode: None
+        self.on_reopen_content: Callable[[], None] = lambda: None
+        self.on_collapse_content: Callable[[], None] = lambda: None
+        self._inventory_view = InventoryView.FOLDERS
+        self.rail = ActivityRail()
+        self.rail.on_select = self._select_inventory_view
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.content.set_no_show_all(True)
+        self.content.show()
+        self.pack_start(self.rail, False, False, 0)
+        self.pack_start(self.content, True, True, 0)
+
+    @property
+    def rail_width(self) -> int:
+        return self.rail.width
+
+    @property
+    def content_visible(self) -> bool:
+        return self.content.get_visible()
+
+    def set_content_visible(self, visible: bool) -> None:
+        if not visible:
+            self.rail.buttons[self._inventory_view].grab_focus()
+        self.content.set_visible(bool(visible))
+        self.set_size_request(self.rail_width + self._content_minimum if visible else self.rail_width, -1)
+
+    def _select_inventory_view(self, mode: InventoryView) -> None:
+        self.on_reopen_content()
+        self.on_view_changed(mode)
+
+    def set_inventory_view(self, mode: InventoryView) -> None:
+        self._inventory_view = InventoryView(mode)
+        self.rail.set_view(self._inventory_view)
+        labels = {InventoryView.FOLDERS: _("Folders"), InventoryView.ENVIRONMENTS: _("Environments"),
+                  InventoryView.FAVORITES: _("Favorites"), InventoryView.TAGS: _("Tags")}
+        self.title_label.set_text(labels[self._inventory_view])
+        self.title_label.set_tooltip_text(labels[self._inventory_view])
+        placeholders = {InventoryView.FAVORITES: _("Search favorites…"),
+                        InventoryView.TAGS: _("Search tags or hosts…")}
+        self.search_entry.set_placeholder_text(placeholders.get(self._inventory_view, _("Search hosts…")))
+        self._sync_keycap()
+        self.environment_controls.set_view_active(self._inventory_view is InventoryView.ENVIRONMENTS)
+        self.tag_controls.set_view_active(self._inventory_view is InventoryView.TAGS)
+        self._scroller.set_margin_top(Space.L if self._inventory_view in
+                                     (InventoryView.ENVIRONMENTS, InventoryView.TAGS) else Layout.Sidebar.TREE_TOP_GAP)
+        if self.stack.get_visible_child_name() in (TreePage.EMPTY.value, "view-empty"):
+            self.set_page(TreePage.EMPTY)
+
+    def _build_view_empty_states(self) -> None:
+        self._view_empty = {
+            InventoryView.ENVIRONMENTS: EmptyState(Icons.SHARED, _("No hosts in Environments"),
+                _("Assign environments to hosts, or add hosts to this inventory."), compact=True),
+            InventoryView.FAVORITES: EmptyState(Icons.STAR, _("No favorites yet"),
+                _("Mark hosts or folders as favorites to access them quickly from here."), compact=True),
+            InventoryView.TAGS: EmptyState(Icons.TAG, _("No tagged hosts"),
+                _("Add tags to hosts to organize them here."), compact=True),
+        }
+        self._empty_views = Gtk.Stack()
+        self._empty_views.set_hhomogeneous(False)
+        self._empty_views.set_vhomogeneous(False)
+        for mode, state in self._view_empty.items():
+            self._empty_views.add_named(state, mode.value)
+        self.stack.add_named(self._empty_views, "view-empty")
+
+    def _apply_shell_density(self) -> None:
+        """Lay the sidebar out with the active density preset (also on a runtime switch)."""
+
+        tokens = density_tokens.active()
+        side, size = Layout.Sidebar, Size
+        single_row = tokens.variant.SINGLE_ROW_SIDEBAR_HEADER
+        self._content_minimum = max(density_tokens.MIN_SIDEBAR_PX, size.SIDEBAR_MIN - 80)
+        self.content.set_size_request(self._content_minimum, -1)
+        self.rail.apply_density()
+        self.set_size_request(self.rail_width + self._content_minimum if self.content_visible else self.rail_width, -1)
+
+        header = self._header
+        header.set_spacing(Space.M)
+        header.set_margin_start(side.SIDE)
+        header.set_margin_end(side.SIDE)
+        header.set_margin_top(side.HEADER_TOP)
+        header.set_size_request(-1, size.SIDEBAR_HEADER if single_row else -1)
+        self._eyebrow.set_visible(not single_row)
+        self.title_label.set_margin_top(side.TITLE_GAP)
+        self._title_row.set_spacing(Space.S)
+        self._titles.set_valign(Gtk.Align.CENTER if single_row else Gtk.Align.START)
+        self._sync_count_chip()
+        self.add_host_button.set_valign(Gtk.Align.CENTER if single_row else Gtk.Align.START)
+        self.add_host_button.set_margin_top(side.ADD_HOST_TOP)
+        self._add_host_content.set_spacing(Space.M if not single_row else Space.S)
+        self._add_host_icon.set_pixel_size(size.ICON_BUTTON_GLYPH)
+
+        row = self._search_row
+        row.set_spacing(side.SEARCH_GAP)
+        row.set_margin_start(side.SIDE)
+        row.set_margin_end(side.SEARCH_END)
+        row.set_margin_top(max(side.SEARCH_TOP, Space.L))
+        self._search_icon.set_margin_start(side.SEARCH_ICON_INSET)
+        self.keycap.set_margin_end(Space.M)
+        self._filter_icon.set_pixel_size(size.ICON_FOOTER)
+        self._filter_badge.set_margin_top(Space.S)
+        self._filter_badge.set_margin_end(Space.XS + 2)
+        # Chips own their focus clearance; the shell owns spacing before the tree.
+
+        self.favorites.apply_density()
+        self.environment_controls.apply_density()
+        self.tag_controls.apply_density()
+        self.set_inventory_view(self._inventory_view)
+        for state in (self.no_results, self.first_run, *self._view_empty.values()):
+            state.apply_density()
+        self._footer.set_spacing(side.FOOTER_GAP)
+        self._footer.set_size_request(-1, size.SIDEBAR_FOOTER)
+        self.keys_link.icon.set_pixel_size(size.ICON_FOOTER)
+        self.keys_link.get_child().set_spacing(Space.M - 2 if not tokens.compact else Space.S)
+
+
+class SidebarView(SidebarNavigation, Gtk.Box):
     """Left pane of the main window."""
 
     def __init__(self, tree_view: Gtk.TreeView, *, template_items: Sequence = ()) -> None:
-        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self.get_style_context().add_class("sidebar-pane")
         self._host_count = 0
+        self._build_navigation()
 
         self.on_search_changed: Callable[[str], None] = lambda _t: None
         self.on_filter_changed: Callable[[str], None] = lambda _t: None
@@ -123,13 +239,19 @@ class SidebarView(Gtk.Box):
         self.on_bulk_tag: Callable[[], None] = lambda: None
         self.on_bulk_clear: Callable[[], None] = lambda: None
 
-        self.pack_start(self._build_header(list(template_items)), False, False, 0)
-        self.pack_start(self._build_search_row(), False, False, 0)
+        self.content.pack_start(self._build_header(list(template_items)), False, False, 0)
+        self.content.pack_start(self._build_search_row(), False, False, 0)
         self.environment_controls = EnvironmentFilters()
-        self.pack_start(self.environment_controls, False, False, 0)
-        self.pack_start(self._build_filter_chip(), False, False, 0)
-        self.favorites = FavoritesSection()  # hidden while there are no favorites
-        self.pack_start(self.favorites, False, False, 0)
+        self.content.pack_start(self.environment_controls, False, False, 0)
+        self.tag_controls = TagFilters()
+        self.content.pack_start(self.tag_controls, False, False, 0)
+        self.content.pack_start(self._build_filter_chip(), False, False, 0)
+        self.favorites = FavoritesSection()  # Detached compatibility; Favorites uses the one inventory tree.
+        self.favorites.set_no_show_all(True)
+        self.favorites.set_sensitive(False)
+        self.favorites.header.set_can_focus(False)
+        self.favorites.list.set_can_focus(False)
+        self.connect("destroy", lambda *_: self.favorites.destroy())
 
         self.tree_view = tree_view
         scroller = Gtk.ScrolledWindow()
@@ -169,80 +291,33 @@ class SidebarView(Gtk.Box):
         self.native_import_link = self.first_run.add_link(_("Import an Ophion e_xport…"),
                                                           lambda: self.on_import_native())
         self.stack.add_named(self.first_run, TreePage.EMPTY.value)
-        self.pack_start(self.stack, True, True, 0)
-        self.pack_end(self._build_footer(), False, False, 0)
-        self.pack_end(self._build_bulk_bar(), False, False, 0)
-        self.stack.connect("size-allocate", lambda *_: GLib.idle_add(self._fit_favorites))
+        self._build_view_empty_states()
+        self.content.pack_start(self.stack, True, True, 0)
+        self.content.pack_end(self._build_footer(), False, False, 0)
+        self.content.pack_end(self._build_bulk_bar(), False, False, 0)
+        self.content.set_no_show_all(False)
+        self.content.show_all()
+        self.content.set_no_show_all(True)
         self.apply_density()
 
     # ------------------------------------------------------------- density
     def apply_density(self) -> None:
-        """Lay the sidebar out with the active density preset (also on a runtime switch)."""
-
-        tokens = density_tokens.active()
-        side, size = Layout.Sidebar, Size
-        single_row = tokens.variant.SINGLE_ROW_SIDEBAR_HEADER
-        self.set_size_request(max(density_tokens.MIN_SIDEBAR_PX, size.SIDEBAR_MIN - 80), -1)
-
-        header = self._header
-        header.set_spacing(Space.M)
-        header.set_margin_start(side.SIDE)
-        header.set_margin_end(side.SIDE)
-        header.set_margin_top(side.HEADER_TOP)
-        header.set_size_request(-1, size.SIDEBAR_HEADER if single_row else -1)
-        self._eyebrow.set_visible(not single_row)
-        self.title_label.set_margin_top(side.TITLE_GAP)
-        self._title_row.set_spacing(Space.S)
-        self._titles.set_valign(Gtk.Align.CENTER if single_row else Gtk.Align.START)
-        self._sync_count_chip()
-        self.add_host_button.set_valign(Gtk.Align.CENTER if single_row else Gtk.Align.START)
-        self.add_host_button.set_margin_top(side.ADD_HOST_TOP)
-        self._add_host_content.set_spacing(Space.M if not single_row else Space.S)
-        self._add_host_icon.set_pixel_size(size.ICON_BUTTON_GLYPH)
-
-        row = self._search_row
-        row.set_spacing(side.SEARCH_GAP)
-        row.set_margin_start(side.SIDE)
-        row.set_margin_end(side.SEARCH_END)
-        row.set_margin_top(max(side.SEARCH_TOP, Space.L))
-        self._search_icon.set_margin_start(side.SEARCH_ICON_INSET)
-        self.keycap.set_margin_end(Space.M)
-        self._filter_icon.set_pixel_size(size.ICON_FOOTER)
-        self._filter_badge.set_margin_top(Space.S)
-        self._filter_badge.set_margin_end(Space.XS + 2)
-        # Environment controls own the inserted band, including its tree spacing.
-
-        self.favorites.apply_density()
-        self.environment_controls.apply_density(self._scroller)
-        for state in (self.no_results, self.first_run):
-            state.apply_density()
-        self._footer.set_spacing(side.FOOTER_GAP)
-        self._footer.set_size_request(-1, size.SIDEBAR_FOOTER)
-        for link in (self.settings_link, self.keys_link):
-            link.icon.set_pixel_size(size.ICON_FOOTER)
-            link.get_child().set_spacing(Space.M - 2 if not tokens.compact else Space.S)
+        self._apply_shell_density()
 
     def _fit_favorites(self) -> bool:
-        """The Favorites list and the tree share the height between the search row and the footer."""
-
-        if self.favorites.get_visible():
-            shared = self.stack.get_allocated_height()
-            if self.favorites.scroller.get_visible():
-                shared += self.favorites.scroller.get_allocated_height()
-            self.favorites.fit(shared)
+        """Compatibility callback: the detached Favorites widget has no allocation."""
         return GLib.SOURCE_REMOVE
 
     def set_host_count(self, count: int) -> None:
-        """Number shown in the Compact header's count chip."""
+        """Distinct contextual host count supplied by the active projection."""
 
         self._host_count = max(0, int(count))
         self._sync_count_chip()
 
     def _sync_count_chip(self) -> None:
-        single_row = density_tokens.active().variant.SINGLE_ROW_SIDEBAR_HEADER
         self.count_chip.set_text(str(self._host_count))
         self.count_chip.set_tooltip_text(ngettext("{n} host", "{n} hosts", self._host_count).format(n=self._host_count))
-        self.count_chip.set_visible(single_row and self._host_count > 0)
+        self.count_chip.show()
 
     # ------------------------------------------------------------ building
     def _build_header(self, template_items) -> Gtk.Widget:
@@ -260,12 +335,13 @@ class SidebarView(Gtk.Box):
         self._title_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self.title_label = Gtk.Label(label=_("Hosts"))
         self.title_label.set_xalign(0.0)
+        self.title_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.title_label.get_style_context().add_class("sidebar-title")
         self._title_row.pack_start(self.title_label, False, False, 0)
         self.count_chip = Gtk.Label()
         self.count_chip.get_style_context().add_class("host-count")
         self.count_chip.set_valign(Gtk.Align.CENTER)
-        self.count_chip.set_no_show_all(True)  # Compact only, see _sync_count_chip()
+        self.count_chip.set_no_show_all(True)  # The coordinator supplies the contextual count, including zero.
         self._title_row.pack_start(self.count_chip, False, False, 0)
         titles.pack_start(self._title_row, False, False, 0)
         # The title's line box is taller than its glyphs; the stylesheet pulls
@@ -380,12 +456,14 @@ class SidebarView(Gtk.Box):
         footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         footer.get_style_context().add_class("sidebar-footer")
         self._footer = footer
-        self.settings_link = _footer_link(Icons.SETTINGS, _("Settings"), "win.settings", _("Settings (Ctrl+,)"))
+        self.settings_link = self.rail.settings_button
         set_accel_tooltip(self.settings_link, _("Settings"), "settings")
-        footer.pack_start(self.settings_link, False, False, 0)
         self.keys_link = _footer_link(Icons.KEY, _("Keys"), "win.credentials", _("Credentials and keys"))
         footer.pack_start(self.keys_link, False, False, 0)
-        return footer  # the sidebar toggle is in the top bar (HeaderView.sidebar_toggle_button)
+        self.collapse_button = IconButton(Icons.CHEVRON_LEFT, _("Collapse inventory content"),
+                                          lambda: self.on_collapse_content())
+        footer.pack_end(self.collapse_button, False, False, 0)
+        return footer
 
     def _build_filter_popover(self) -> Gtk.Popover:
         popover = Gtk.Popover()
@@ -529,7 +607,11 @@ class SidebarView(Gtk.Box):
         self._filter_chip_revealer.set_reveal_child(active)
 
     def set_page(self, page: TreePage) -> None:
-        self.stack.set_visible_child_name(TreePage(page).value)
+        if TreePage(page) is TreePage.EMPTY and self._inventory_view is not InventoryView.FOLDERS:
+            self._empty_views.set_visible_child_name(self._inventory_view.value)
+            self.stack.set_visible_child_name("view-empty")
+        else:
+            self.stack.set_visible_child_name(TreePage(page).value)
 
     def set_smart_groups(self, names: Sequence[str]) -> None:
         for row in list(self.smart_group_list.get_children()):
@@ -589,11 +671,15 @@ class SidebarView(Gtk.Box):
         return width >= needed
 
     def focus_search(self) -> None:
+        self.on_reopen_content()
         self.search_entry.grab_focus()
         self.search_entry.select_region(0, -1)
 
     def clear_all(self) -> None:
-        self.environment_controls.on_filter(None, False)
+        if self._inventory_view is InventoryView.ENVIRONMENTS:
+            self.environment_controls.on_filter(None, False)
+        elif self._inventory_view is InventoryView.TAGS:
+            self.tag_controls.on_filter(None, False)
         self.search_entry.set_text("")
         self.filter_entry.set_text("")
 

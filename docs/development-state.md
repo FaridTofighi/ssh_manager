@@ -1092,3 +1092,67 @@ identity; this does not resolve broader Folder concurrency/recovery debt. All pr
 engineering/product/reference limitations remain. No full push/merge readiness or
 visual-reference acceptance is claimed. Exact commit/status and static evidence:
 `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/split-credentials/split-credentials-report.md`.
+
+
+## 2026-12-08 — Inventory Activity Rail implementation checkpoint
+
+Owner authorizes the complete four-view Sidebar refactor, focused nonvisual
+engineering validation, documentation and local commits. Starting branch
+`feature/environments`, clean HEAD `231f4ea95f867e61090d40042ed0a2b76eeefdd5`.
+The preceding split-authentication commit remains preserved and functionally
+owner-deferred. No remote push is authorized for this Activity Rail mission.
+
+The native rail contains Folders, Environments, Favorites and Tags, with Settings
+at its bottom through the existing action. One Sidebar shell and TreeStore reuse
+the authoritative inventory, Host/Folder handlers, search, favorites service and
+Environment grouping. Keys, Add Host, read-only/backend restrictions, Host status,
+Environment badges, direct Settings navigation and full-hide shortcuts remain.
+The horizontal selector and embedded Favorites list are detached compatibility
+objects, with no active duplicate presentation or focus stops.
+
+Favorites now uses persisted ordering and real folder hierarchy, including its
+permanent empty view. Tags uses actual comma-separated options, existing trim/lower
+matching and OR chip selection; explicit advanced filter AND is unchanged. Virtual
+Tag headings cannot mutate folders or receive folder drops. Duplicate visual Host
+occurrences retain original identities, unique totals/actions and indexed status
+updates. Separate session-local view histories restore query, filters, expansion,
+selection and scroll without connecting Hosts or rebuilding terminal sessions.
+Folder path/scope remapping and inventory ownership changes guard stale histories.
+No inventory schema, credential/security policy, dependency or terminal/Broadcast
+behavior changes. This changes Environment v3 Sidebar presentation only; registry
+semantics and previous Step9 checkpoint remain, with no broader Step10–11 work.
+
+The content-only collapse action retains the rail; existing full-hide/focus mode
+still maximizes terminal space. Existing default total widths remain. Token-derived
+rail requests are37/57 px; the unchanged220 px content floor requires257 px Compact
+minimum versus the previous220 px total floor. Comfortable's existing300 px layout
+minimum still applies. These are source-derived requests, not measured UI results.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No GUI-driven tests, walkthroughs, screenshots, mapped validation, geometry campaign,
+full gate or snapshot/reference candidate are executed/generated. Existing CI and
+all prior visual tests remain. Old embedded-Favorites and selector/header geometry
+expectations intentionally conflict with the owner-authorized information architecture;
+precise proposed replacements are recorded in Relay/test-edit documentation for
+future consolidated maintenance. No comparator, threshold, mask, artifact, approval
+or CI policy changes. Active approved source remains
+`a57985e9963def1fbcc515562467ad2307c2aa4c`.
+
+Final integrated nonvisual checks PASS: **170 passed in6.94s, zero failures/skips**,
+including48 additive projection/state/action cases and existing Store/Folder,
+Environment metadata, favorites, architecture/API, patch-target and alias contracts.
+DISPLAY/WAYLAND_DISPLAY were unset; no widgets or application UI were instantiated.
+All25 changed/new Python files parse as Python3.10 and compile. Mandatory Ruff0.14.2
+and mypy1.18.2/eight modules PASS through `--lint-only`; API zero missing/changed,
+architecture zero regressions, whitespace PASS. Source hashes match before/after.
+Intermediate import/size/private-access issues were resolved with focused helpers,
+not expanded allowances. Two now-obsolete RowKind/Sidebar class allowances were
+removed. Source review corrected cross-view clearing and Folder favorite scope
+remapping; three initially malformed new pure-test fixtures were corrected, with
+assertions preserved. Existing functional/UI tests remain unchanged.
+
+All prior Folder concurrency/recovery, production-safety, accessibility/locale,
+performance, Settings/Host visual-reference and other engineering debt remains.
+Actual UI behavior and large-inventory runtime responsiveness await owner testing.
+Exact final checks, commit and clean-tree status are recorded in the integrated report:
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/activity-rail/activity-rail-redesign-report.md`.

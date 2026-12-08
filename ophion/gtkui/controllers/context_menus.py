@@ -78,6 +78,14 @@ def environment_menu(expand, collapse, edit) -> MenuSpec:
     ])]
 
 
+def virtual_group_menu(expand, collapse) -> MenuSpec:
+    """A projection heading is navigation, never an inventory mutation target."""
+    return [MenuSection("view", [
+        MenuItemSpec(_("_Expand"), expand, Icons.CHEVRON_DOWN),
+        MenuItemSpec(_("_Collapse"), collapse, Icons.CHEVRON_RIGHT),
+    ])]
+
+
 def host_menu(
     cb: TreeMenuCallbacks,
     *,
@@ -140,7 +148,7 @@ def group_menu(
     favorite: Optional[bool] = False,
     accels: Dict[str, str] = None,  # type: ignore[assignment]
 ) -> MenuSpec:
-    if kind is RowKind.ENVIRONMENT:
+    if kind in {RowKind.ENVIRONMENT, RowKind.TAG}:
         return []  # virtual headings use environment_menu, never inventory actions
     accels = accels or {}
     editable = not read_only

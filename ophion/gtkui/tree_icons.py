@@ -75,6 +75,8 @@ def tree_icon_for(
     del selected  # the icon color is the same in every row state
     row_kind = RowKind.coerce(kind)
     if row_kind is RowKind.ENVIRONMENT:
+        return TreeIcon(Icons.TILE)
+    if row_kind is RowKind.TAG:
         return TreeIcon(Icons.TAG)
     if row_kind is RowKind.HOST:
         kind = protocols.get(protocol) if protocol else None

@@ -192,3 +192,22 @@ remote CI remain unverified. Existing UI/UX/accessibility, Folder concurrency an
 broader engineering debt are not waived. Protected Environment settings remain
 configuration; Step10 Production Safety and Step11 final integration have not
 been implemented or accepted by this checkpoint.
+
+
+## Activity Rail integration — 2026-12-08
+
+The owner's new navigation direction replaces the horizontal mode selector with
+Folders, Environments, Favorites and Tags views. Existing Environment grouping,
+registry order/aliases, No environment, unlisted values, protected metadata and
+assignment guards remain authoritative. Environment chips now appear only in
+Environments and never invisibly filter Folders/Favorites/Tags. Empty registries
+still support the Environments view. Each view retains session-local history;
+only the existing Folders/Environment startup mode is persisted. No registry or
+inventory format changes, new Production Safety enforcement or broader Step10–11
+acceptance follows. The previous scoped Step9 checkpoint remains historical evidence.
+
+The redesigned navigation is implemented with focused nonvisual checks; visual and
+interactive UI testing is deferred to the owner by explicit mission exemption.
+Existing reference governance and CI remain unchanged. Affected Sidebar scenes and
+old embedded-Favorites geometry await consolidated reference maintenance after owner
+inspection; prior product, backend and engineering debt remains recorded.

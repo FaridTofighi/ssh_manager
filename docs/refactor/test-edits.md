@@ -355,3 +355,20 @@ executed under this mission's explicit exemption; it remains part of normal CI.
 New non-GUI tests cover detached metadata/identity, backend writes and failures,
 notes format validation, form orchestration and truthful credential partial outcomes.
 No comparator, baseline, allowlist, threshold or CI test selection is changed.
+
+
+## 2026-12-08 — Inventory Activity Rail
+
+No existing functional/visual assertions, test skips, fixtures, snapshots or CI
+selection are changed. Additive nonvisual tests cover pure Favorites/Tags projection,
+identity/count deduplication, virtual-group action safety, session-local view history
+and scoped Folder rename keys. The obsolete class-growth allowances for
+`RowKind` (20) and `SidebarView` (518) are removed because focused extraction brings
+both within their original baselines; no size baseline or permission is increased.
+
+Old embedded-Favorites presence/height goldens and old horizontal selector/header
+geometry intentionally describe the superseded UI. They remain intact, unexecuted
+under this mission's exemption. A future owner-accepted replacement should assert
+permanent rail navigation, one contextual tree, independent history, unchanged
+content readability/focus clearance and contextual chips. Do not weaken unrelated
+density, terminal-space, renderer or reference-integrity contracts.

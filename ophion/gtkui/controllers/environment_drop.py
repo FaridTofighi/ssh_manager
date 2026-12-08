@@ -34,6 +34,10 @@ def allowed(controller, destination):
         return True
     target = target_for(controller.win.tree_view, destination[0])
     if target is None:
+        lookup = getattr(controller.win.tree_view, "environment_row", None)
+        row = lookup(destination[0]) if lookup is not None else None
+        if row is not None and row.kind is RowKind.TAG:
+            return False
         return True
     payload = getattr(controller, "_environment_payload", None)
     return target["assignable"] == "yes" and isinstance(payload, dict) and payload.get("kind") == RowKind.HOST.value

@@ -38,6 +38,8 @@ from ophion.gtkui.controllers.group_actions import GroupActions  # noqa: E402
 from ophion.gtkui.controllers.host_actions import HostActions  # noqa: E402
 from ophion.gtkui.controllers.inventory import InventoryController  # noqa: E402
 from ophion.gtkui.controllers.layout import LayoutController  # noqa: E402
+from ophion.gtkui.controllers.inventory_layout import bind_sidebar, saved_width  # noqa: E402
+from ophion.gtkui.controllers.environment_sidebar import persisted_filter_query  # noqa: E402
 from ophion.gtkui.controllers.mobaxterm_import import MobaXtermImportController  # noqa: E402
 from ophion.gtkui.controllers.store_actions import StoreActions  # noqa: E402
 from ophion.inventory.manager import StoreConfigManager  # noqa: E402
@@ -435,6 +437,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         self._paned.set_wide_handle(False)
         self._paned.pack1(self._sidebar, resize=False, shrink=False)
         self._paned.pack2(right_box, resize=True, shrink=False)
+        bind_sidebar(self.layout, self._sidebar, self._paned)
         self._paned.connect("notify::position", self.layout.on_paned_position)
         self._toast_overlay = ToastOverlay(self._toasts)
         self.security_banner = self._build_security_banner()
@@ -581,7 +584,6 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         sidebar.set_filter_text(self.tree.filter_query)
         sidebar.set_filter_active(self.tree.filter_query)
         sidebar.set_smart_groups([group.name for group in self.tree.smart_groups])
-        self.favorites.attach(sidebar.favorites)
         return self.environments.attach_sidebar(sidebar)
 
     def _build_tree_view(self) -> SessionTreeView:
@@ -927,7 +929,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         ui = self._ui
         ui.window_size = (int(width), int(height))
         ui.is_maximized = bool(self.is_maximized())
-        ui.sidebar_width = int(self._paned.get_position()) if layout.sidebar_visible else layout.sidebar_width_saved
+        ui.sidebar_width = saved_width(layout)
         ui.sidebar_visible = layout.sidebar_visible
         ui.sidebar_prev_visible = layout.sidebar_visible_before_max
         ui.terminal_maximized = layout.maximized
@@ -936,7 +938,7 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
         ui.font_scale = self.terminal_tabs.default_font_scale
         ui.ui_font_size = self._ui_font_size
         ui.density = self._density.value
-        ui.filter_query = self.tree.filter_query
+        ui.filter_query = persisted_filter_query(self.tree)
         ui.group_colors = dict(self.colors.group_colors)
         ui.host_colors = dict(self.colors.host_colors)
         return ui

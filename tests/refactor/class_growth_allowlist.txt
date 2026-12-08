@@ -12,5 +12,3 @@ ophion.gtkui.controllers.actions.WindowActions 148  # environments feature: set_
 ophion.gtkui.dialogs.bulk_tag.BulkTagDialog 44  # environments feature: "Set environment" check and drop-down
 ophion.gtkui.controllers.tree_controller.TreeCallbacks 10  # environments feature: environment lookup field
 ophion.importers.native.Code 30  # Environment v3 step7: three additive import issue codes (invalid definition, unlisted values, merge conflict); existing codes unchanged
-ophion.gtkui.constants.RowKind 20  # Environment v3 step8: one additive virtual heading kind; existing folder/host kinds unchanged
-ophion.gtkui.views.sidebar.SidebarView 518  # Environment v3 step9: instantiate/pack controls, density and clear-all hooks; widget logic stays in its own module

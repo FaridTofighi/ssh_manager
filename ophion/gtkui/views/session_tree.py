@@ -47,7 +47,7 @@ from ... import protocols  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..controllers.tree_controller import TreeRow  # noqa: E402
 from ..controllers.env_grouping import remap_view_key, view_key  # noqa: E402
-from .environment_rows import matches_key, model_key, renderer_environment  # noqa: E402
+from .environment_rows import matches_key, model_key, renderer_environment, row_values  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.loader import current_palette  # noqa: E402
 from ..constants import Icons  # noqa: E402
@@ -220,7 +220,7 @@ class RelayRowRenderer(Gtk.CellRendererText):
         mid = top + height / 2.0
         scale = widget.get_scale_factor()
         text_color = palette.accent_text if selected else palette.text_primary
-        if kind is RowKind.ENVIRONMENT and not self.props.count and not selected:
+        if kind in {RowKind.ENVIRONMENT, RowKind.TAG} and not self.props.count and not selected:
             text_color = palette.text_faint
 
         if geometry["chevron"] >= 0 and self.props.expandable:
@@ -399,6 +399,7 @@ class SessionTreeView(Gtk.TreeView):
 
         store = self.store
         self._environment_rows = {}
+        self._host_occurrences = {}
         self._environment_styles = {}
         host_iters: Dict[str, Gtk.TreeIter] = {}
         present: Set[RowKey] = set()
@@ -411,26 +412,12 @@ class SessionTreeView(Gtk.TreeView):
                 parent_iter,
                 -1,
                 columns,
-                [
-                    row.icon,
-                    row.text,
-                    row.kind.value,
-                    row.parent,
-                    row.child,
-                    row.alias,
-                    GObject.Value(GObject.TYPE_PYOBJECT, row.host),
-                    row.search,
-                    row.color,
-                    row.status,
-                    int(row.count or 0),
-                    row.tooltip,
-                    bool(row.read_only),
-                    bool(row.file_backed),
-                ],
+                row_values(row, GObject.Value(GObject.TYPE_PYOBJECT, row.host)),
             )
             self._environment_rows[path] = row
             if row.kind is RowKind.HOST:
                 host_iters[row.key] = tree_iter
+                self._host_occurrences.setdefault(row.key, []).append(tree_iter)
             else:
                 present.add(view_key(row))
             for index, child in enumerate(row.children):
@@ -506,6 +493,10 @@ class SessionTreeView(Gtk.TreeView):
     def environment_row(self, path: Gtk.TreePath) -> Optional[TreeRow]:
         """Precomputed row data for Environment controls; never a persistence target."""
         return getattr(self, "_environment_rows", {}).get(path.to_string())
+
+    def iter_host_rows(self, key: str):
+        """All projections of one real Host, indexed during model population."""
+        return iter(getattr(self, "_host_occurrences", {}).get(key, ()))
 
     def set_row_expanded(self, kind: str, parent: str, child: str = "", expanded: bool = True) -> None:
         self.set_row_collapsed(kind, parent, child, collapsed=not expanded)

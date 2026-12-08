@@ -13,18 +13,23 @@ class RowKind(str, Enum):
     CHILD_FOLDER = "child-folder"
     HOST = "host"
     ENVIRONMENT = "environment"
+    TAG = "tag"
 
     @classmethod
     def coerce(cls, value: object) -> "RowKind | None":
-        raw = value.value if isinstance(value, Enum) else value
-        try:
-            return cls(str(raw))
-        except ValueError:
-            return None
+        return _coerce_row_kind(cls, value)
 
     @property
     def is_group(self) -> bool:
         return self is not RowKind.HOST
+
+
+def _coerce_row_kind(kind: type[RowKind], value: object) -> RowKind | None:
+    raw = value.value if isinstance(value, Enum) else value
+    try:
+        return kind(str(raw))
+    except ValueError:
+        return None
 
 
 GROUP_KINDS = {RowKind.PARENT.value, RowKind.CHILD.value, RowKind.CHILD_FOLDER.value}
