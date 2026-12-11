@@ -1,5 +1,53 @@
 # Ophion development checkpoint
 
+## Latest checkpoint — Universal Session Launcher and Quick Connect, 2026-12-11
+
+This mission supersedes previous scope below only as authorized by the owner.
+Starting state: clean `feature/environments` at
+`5fb20d92554403fc8cfee4aa79741763c7ec2382`. Authorized: persistent New Session,
+credential-aware temporary Quick Connect, shared initialization, Split/Reconnect
+compatibility, focused nonvisual regressions, documentation and local commits.
+No remote push is authorized; prior accepted redesigns remain preserved.
+
+Workspace New Session and the tab strip share a native menu and existing actions.
+Header availability is independent of selection, Inventory contents and session
+count; explicit focus-mode chrome hiding remains. Quick Connect reuses Relay
+sections, choice cards, masked inputs and searchable credential metadata. Existing
+aliases, protocols, URL paths, IPv6 and ports remain; aliases with overrides become
+detached connections. Temporary identity/reference fields stay outside persisted
+metadata. Saved references resolve the exact shared credential ID through the
+secure store, with no address/binding fallback. Reconnect/split re-read passwords
+and reject changed accounts/stores, removed or unavailable credentials. Manual
+input seeds only the new session's existing transient auth state; splits do not
+copy it. Temporary entries cannot match Inventory rows, save credentials implicitly
+or join Broadcast on publication. Explicit Save to Inventory retains Add Host and
+prefills the shared credential reference. Existing key/agent/passphrase policy remains.
+
+Integrated nonvisual checks: **131 passed in6.59s, zero failures/skips**, including
+85 new pure form, request/lifecycle, identity and authentication/credential cases.
+Existing credential, protocol, resolution, Macro-target, API, architecture, alias
+and patch-target checks remain. DISPLAY/WAYLAND_DISPLAY unset; no GUI-driven tests,
+remote connections or application initialization. Mandatory Ruff0.14.2/mypy1.18.2
+eight-module scope PASS; architecture zero regressions; API zero missing/changed.
+Syntax/compilation, whitespace and exact commit scope checked before delivery.
+An initial test collection error (reserved pytest parameter name) and intermediate
+RDP class-growth failure were corrected without assertion or allowance changes.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+Live authentication, keyboard/focus, geometry and accessibility remain unverified.
+No full gate, screenshots, snapshots or reference candidates. Approved reference
+source `a57985e9963def1fbcc515562467ad2307c2aa4c` is unchanged; header/menu and Quick
+Connect scenes await consolidated reference maintenance. Existing tests and CI are
+unchanged; no complete push/merge readiness or remote CI success is claimed.
+
+Native split transport retains OpenSSH even for a Paramiko primary. Changed saved
+credential accounts require reopening Quick Connect rather than silent retargeting.
+Manual Paramiko input is consumed once; later authentication retains interactive
+lifetime behavior. Backend/cancellation policies are preserved, not replaced.
+
+Final commit, files, commands, checks and Git state:
+`/home/farid/Documents/ophion-evidence/session-launcher-20261211/session-launcher-report.md`.
+
 ## Latest checkpoint — Macro Management Activity Rail, 2026-12-08
 
 This checkpoint supersedes historical scope statements below for this mission only.

@@ -66,6 +66,43 @@ the registry.
 
 ## Quick Connect URLs
 
+The Workspace header **New session** menu is available before any connection or
+Inventory selection. **Local terminal** opens the configured local shell;
+**Quick connect** opens a compact configuration form. The session strip and
+existing shortcuts continue to use the same actions. Focus mode still intentionally
+hides Workspace chrome; existing shortcuts and the session strip remain available.
+
+Quick Connect accepts the formats below and saved aliases. Automatic protocol keeps
+the existing URL and port3389 interpretation; explicit protocol selection must agree
+with a URL. An optional port override is never silently rewritten. A saved alias
+without overrides opens that Inventory host; supplying authentication or connection
+overrides creates a detached connection instead, without editing the saved host.
+
+Choose **Enter manually** for a username, masked password and optional SSH/SFTP
+identity file, or **Use saved credentials** to search existing shared credential
+names/usernames. Credentials are currently username/password pairs, not SSH-key
+records. Keys, agents, passphrase prompts and interactive factors retain their
+existing backend behavior. The form never displays saved secrets. **Manage
+credentials** opens the existing manager; refresh retains only a still-valid ID
+and never selects a replacement automatically.
+
+Temporary connections do not create Inventory records. Their saved credential ID
+is held only by the session and re-read through the secure store on connection
+attempts. Removed/locked credentials fail explicitly rather than falling back to an
+address-matched password. A changed username/store identity requires reopening Quick
+Connect. Manual input goes only into the new session's existing transient auth state;
+it is not saved automatically. Manual splits request authentication again under the
+existing lifetime policy; saved-credential splits resolve the same ID afresh.
+
+The existing **Save to Inventory…** notification opens Add Host and its normal folder,
+validation, read-only and persistence workflow. A selected shared credential is
+prefilled as a reference; manually entered secrets are never copied into that flow.
+New temporary sessions start excluded from Broadcast, as local terminals already do.
+
+Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+Header/menu/form reference maintenance awaits consolidated owner review. No snapshot,
+reference, threshold or CI policy is changed by this mission.
+
 `parse_connection_url()` accepts `scheme://[user@]host[:port][/folder]` for
 `ssh`, `sftp`, `ftp`, `ftps` and `rdp`. An `rdp://` user may be
 `DOMAIN%5Cuser`; its path is ignored. The user and the folder may be

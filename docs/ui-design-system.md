@@ -1,5 +1,26 @@
 # Ophion UI design system ("Relay")
 
+## Session creation surfaces
+
+The Workspace header retains a selection-independent plus/chevron New Session
+action immediately before its primary Connect action. Compact density reparents
+the same widget with the existing header actions. A shared native menu provides
+Local terminal and Quick connect with semantic icons, descriptions, accessible
+names and native keyboard/Escape behavior; the tab strip reuses that menu.
+This is session creation, not an Add Host or Inventory overflow replacement.
+
+Quick Connect uses existing configuration cards, choice cards, field validation,
+SecretEntry and SearchableList in a bounded native dialog with the normal Cancel/
+Connect footer. Authentication source is distinct from protocol/method. Saved
+credential rows contain names/usernames only; source switching excludes inactive
+values and clears the manual secret when selecting saved credentials. No separate
+theme, global token change or runtime UI dependency is introduced.
+
+For the 2026-12-11 mission, visual and interactive UI testing is deferred explicitly
+to the owner. Actual geometry/accessibility is not claimed verified. Header, menu
+and Quick Connect reference changes await consolidated owner-approved maintenance;
+existing comparison/reference/CI governance is unchanged.
+
 Everything visual in the GTK 3 front-end comes from one place:
 `ophion/gtkui/theme/`. The light theme reproduces the reference design
 `docs/ui-target/relay-reference.png`; the dark theme is derived from it. Two

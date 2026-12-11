@@ -48,6 +48,7 @@ from ..theme.tokens import Layout, Level, Motion, Size, Space, environment_kind 
 from ..widgets.dot import Dot  # noqa: E402
 from ..widgets.icon_button import IconButton, IconToggleButton, set_accessible_name  # noqa: E402
 from ..widgets.icons import make_icon  # noqa: E402
+from ..widgets.session_launcher import NewSessionButton  # noqa: E402
 from ..widgets.toast import level_icon  # noqa: E402
 from ..controllers.shortcuts import accel_tooltip, set_accel_tooltip  # noqa: E402
 
@@ -126,6 +127,8 @@ class PageBar(Gtk.Box):
         self.primary.set_valign(Gtk.Align.CENTER)
         self.primary.connect("clicked", lambda *_: self.on_primary())
         self.pack_end(self.primary, False, False, 0)
+        self.new_session = NewSessionButton()
+        self.pack_end(self.new_session, False, False, 0)
 
         self.on_info: Callable[[], None] = lambda: None
         self.info = IconButton(Icons.INFO, _("Host details (Ctrl+I)"), css_classes=("page-more",))
@@ -246,7 +249,7 @@ class HostHeader(Gtk.Box):
         titles.pack_start(self.address, False, False, 0)
         self.pack_start(titles, True, True, 0)
 
-        # Compact only: the page bar's [···] and primary button move in here.
+        # Compact only: the page bar's information, launcher and primary actions.
         self.actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self.actions.set_valign(Gtk.Align.CENTER)
         self.actions.set_no_show_all(True)  # Compact only (an empty box would still take a spacing slot)
@@ -792,10 +795,12 @@ class HostPageView(Gtk.Box):
         if compact:
             _move(bar.crumbs, bar)  # stays in the (hidden) page bar; groups use header.prefix
             _move(bar.info, header.actions)
+            _move(bar.new_session, header.actions)
             _move(bar.primary, header.actions)
         else:
             _move(bar.crumbs, bar, expand=True)
             _move(bar.primary, bar, end=True)
+            _move(bar.new_session, bar, end=True)
             _move(bar.info, bar, end=True)
         for band in (bar, header, self.panel, self.info_bar):
             band.apply_density()

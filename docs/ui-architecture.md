@@ -1,5 +1,37 @@
 # Ophion GTK UI architecture
 
+## Universal session creation and temporary authentication (2026-12-11)
+
+`widgets/session_launcher.py` shares the native New Session menu between the
+selection-independent Workspace header and SessionStrip. Window actions remain
+`new-local-tab` and `quick-connect`; no connection code lives in the widget.
+`dialogs/quick_connect.py` reuses SettingsSection, ChoiceCards, SecretEntry and
+SearchableList. A pure request value excludes inactive authentication fields and
+secret-bearing repr output. `controllers/quick_connect.py` owns parsing, modal
+reentrancy, owner/context revalidation and the synchronous request handoff.
+
+`temporary_connection.py` holds runtime-only Host identity and a shared credential
+reference outside persisted metadata. CredentialController guards temporary entries
+against Inventory lookup, legacy password fallback and saving. Native SSH, Paramiko,
+file-browser and RDP sessions retain their existing connection engines and receive
+the same deferred credential provider. `session_initialization.py` seeds only a newly
+created session's existing transient manual-password field; Paramiko consumes its
+initial value once. Split preparation creates a fresh provider without copying a
+primary terminal password. `session_auth.py` reuses nonterminal resolution/retry
+guards, and `session_identity.py` prevents temporary/persistent lookup collisions.
+
+Quick Connect does not acquire Inventory identity by matching an address. Saved
+references pin username/store identity; account changes fail closed, password changes
+are re-read, and normal private-key/agent/passphrase policy is retained. No new
+credential cache, auth engine, registry, format, encryption or runtime dependency.
+Explicit Save to Inventory retains the existing Add Host transaction and credential
+binding workflow. Temporary pages are excluded from Broadcast before publication.
+
+The owner waived GUI/visual testing for this mission; focused pure/static checks do
+not establish interactive authentication, geometry or accessibility acceptance.
+Header and Quick Connect visual-reference maintenance remains pending; approved
+artifacts, CI and comparison governance are unchanged.
+
 Layers, the rules the tests enforce and the seams (`InventoryBackend`, `TaskRunner`, `ControllerBase`, the
 terminal components) are in `architecture.md`.
 

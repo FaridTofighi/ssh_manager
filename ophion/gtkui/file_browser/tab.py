@@ -363,12 +363,14 @@ class FileBrowserTab(SessionPage):
         return self._host.option("user") or ""
 
     def _connect(self, typed: Optional[str], origin: str) -> None:
+        from ..session_auth import resolve, validate_reference
+
+        fail = lambda text: self._set_status(ConnectionStatus.FAILED, text)
+        if not validate_reference(self, fail):
+            return
         if typed is None:
-            try:
-                self._resolution = self._password_provider() if self._password_provider else NO_PASSWORD
-            except Exception as exc:  # storage problems never block a connect
-                LOGGER.warning("password resolution failed: %s", type(exc).__name__)
-                self._resolution = NO_PASSWORD
+            if not resolve(self, fail):
+                return
             self._flow.stored = self._resolution.password
             password = self._typed_password or self._resolution.password or ""
             source = "session" if self._typed_password else self._resolution.source

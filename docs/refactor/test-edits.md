@@ -1,5 +1,18 @@
 # Test edits (R4)
 
+## 2026-12-11 — Universal Session Launcher and credential-aware Quick Connect
+
+No existing test/assertion/skip, fixture, CI selector, API baseline, architecture
+allowance or visual artifact changes. Three additive pure modules cover form-source
+isolation (20), request/lifecycle/protocol/identity/Broadcast publication (32), and
+authoritative credential/Split/Reconnect resolution (33). Fake ports and temporary
+synthetic stores only; no GTK initialization/widgets, GUI execution or network.
+Integrated selection:131 passed, zero failures/skips. A reserved pytest parameter
+name caused initial collection failure and was renamed; no assertion changed.
+RDP auth preparation was extracted to satisfy the unchanged class-growth ratchet.
+Existing UI assertions remain for CI; header and Quick Connect reference changes
+await consolidated owner review under the mission-specific testing exemption.
+
 ## 2026-12-08 — Macro Management Activity Rail
 
 No existing test, assertion, skip, fixture, gate, API baseline, architecture allowance

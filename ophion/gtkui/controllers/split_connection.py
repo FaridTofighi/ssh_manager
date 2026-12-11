@@ -15,6 +15,7 @@ from ...inventory.manager import entry_options
 from ...inventory.store import InventoryError
 from ...profiles import SessionProfile
 from ..i18n import _
+from . import temporary_connection
 
 if TYPE_CHECKING:
     from ..gtk_terminal import TerminalTab
@@ -70,11 +71,16 @@ def bind_split_connection(controller: SessionController, tab: Optional[TerminalT
     store = getattr(manager, "store", None)
     connection = getattr(store, "conn", None)
     inventory_path = manager.base_dir
-    persistent = bool(original.id or credentials.find_current_host(original) is not None)
+    temporary = temporary_connection.is_temporary(original)
+    persistent = not temporary and bool(original.id or credentials.find_current_host(original) is not None)
     source = deepcopy(original)
     original_endpoint = host_connection_params(source)
 
     def current_host() -> HostEntry:
+        if temporary:
+            if owner.creds is not credentials:
+                raise SplitConnectionUnavailable()
+            return temporary_connection.prepare_identity(credentials, deepcopy(source))
         if (owner.creds is not credentials or owner.manager is not manager
                 or manager.base_dir != inventory_path
                 or getattr(manager, "store", None) is not store
@@ -114,10 +120,11 @@ def bind_split_connection(controller: SessionController, tab: Optional[TerminalT
             # Identity-only resolution must not unlock/read a password before
             # the independent authentication engine actually requests one.
             resolved = deepcopy(credentials.host_with_resolved_identity(current))
-            password_provider = partial(credentials.resolve_password, current) if persistent else provider
+            password_provider = (temporary_connection.connection_provider(credentials, current) if temporary
+                                 else partial(credentials.resolve_password, current) if persistent else provider)
             profile = deepcopy(credentials.profile_for_host(resolved))
             return resolved, password_provider, profile
-        except (DatabaseError, InventoryError, OSError) as exc:
+        except (DatabaseError, InventoryError, OSError, temporary_connection.TemporaryConnectionUnavailable) as exc:
             raise SplitConnectionUnavailable() from exc
 
     tab._prepare_split_connection = prepare

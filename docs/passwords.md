@@ -19,6 +19,15 @@ recovery key, the migration and what this does and does not protect against:
 
 ## Where the password comes from
 
+The order below describes persistent Inventory hosts. Quick Connect's explicit
+saved-credential source resolves only the selected shared credential ID, with no
+binding/address fallback. A temporary session pins the credential username and store
+identity and checks them on reconnect/split; changed password contents are re-read.
+Removal, locking or account changes produce a safe error. Manual Quick Connect uses
+only submitted details and existing interactive authentication, never unrelated saved
+credentials. No temporary host binding or password is persisted. See
+[Quick Connect](protocols.md#quick-connect-urls).
+
 Each connection resolves its password once per attempt, **read-only**, in this
 order (`PasswordResolution.source`):
 

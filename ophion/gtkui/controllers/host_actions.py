@@ -113,7 +113,7 @@ class HostActions(ControllerBase):
         if private is not None:
             selected = private.based_on if store.get(private.based_on or "") else None
         elif host:
-            selected = store.shared_for_copy(key)
+            selected = getattr(host, "credential_reference", None) or store.shared_for_copy(key)
         else:
             selected = None
         private_has_password: Optional[bool] = None
