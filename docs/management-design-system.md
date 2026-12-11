@@ -67,6 +67,44 @@ exports and recovery actions. Loading a command or selecting a result never exec
 it. The existing confirmation, job, queue, output limits and cancellation policies
 remain in force; target checks reject material changes rather than broadening a run.
 
+### Run Command split operations layout
+
+The original eight-tool Run Command composition was rejected by the owner. Its
+Settings cards packed the editor without expansion inside a scrolling setup pane;
+a fixed 260px vertical split hid later tools, a fixed 560px table split crowded the
+output, and the execution controls lived below results. The corrective standard is
+two native Paned regions: configuration above results, then Host results beside
+output. Initial proportions are applied once (48% configuration, 37% table); user
+splitter positions remain authoritative afterward. The native window title provides
+identity without another large content title. Close remains in a compact footer.
+
+Configuration packs targets, wrapping command tools, a directly expanding editor,
+bounded expandable options and Run/Cancel in that order. Options use existing
+Settings fields and unchanged defaults. Each text/table viewport scrolls itself;
+this operational dialog clamps to the normal work-area limit without the general
+BaseDialog outer-body scroller. Density changes update viewport minima without
+replacing models or restarting work. A normal native window hint permits window
+manager maximize behavior while retaining modal/lifecycle ownership.
+
+Results use a compact heading/count/progress row, separate filters/comparison
+controls, a table/output split and contextual recovery actions. The empty state
+replaces both empty panes until actual result records exist. All native table
+columns remain. Selected identity/status occupy compact plain-text lines with full
+values accessible. stdout/stderr selectors stay visible above a dedicated full-width
+search row and a flexible output viewport. Expand Output hides the existing table;
+Restore Split View restores its prior position without copying buffers or changing
+the selected Host, stream, query or result model. Search matching and output contents
+remain unchanged; cancellation is counted only from actual engine results.
+
+`multirun_layout` owns configuration composition; `multirun_output` owns output-only
+presentation state. `ResultsView` retains authoritative result models and callbacks.
+Scoped `.multirun-window` CSS changes spacing only for this tool; the shared shell,
+Settings, deployment and other six tools retain their APIs and behavior. This is
+an implementation standard, not a claim of owner visual acceptance. Corrected
+Run Command scenes await consolidated approved-reference maintenance.
+
+### SSH key deployment
+
 Install SSH Key separates searchable public-key identity, targets, deployment
 options and results. Full fingerprints and public-key availability remain visible.
 The existing IdentityFile option keeps its original default and explicit Apply action. Remote

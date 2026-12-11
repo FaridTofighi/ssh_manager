@@ -45,3 +45,16 @@ def result_fields(result: Optional[R.HostResult]) -> tuple[tuple[str, str], ...]
     exit_code = "" if result.exit_code is None else str(result.exit_code)
     return ((_("Host"), result.alias), (_("Group"), result.group),
             (_("Status"), R.status_label(result)), (_("Exit"), exit_code), (_("Time"), duration))
+
+
+def result_summary(results: Iterable[R.HostResult]) -> str:
+    """Count actual engine states without conflating cancellation with failure."""
+    counts: dict[str, int] = {}
+    for result in results:
+        counts[result.status] = counts.get(result.status, 0) + 1
+    failed = sum(counts.get(status, 0) for status in R.FAILURES)
+    states = ((_("Queued"), counts.get(R.QUEUED, 0)),
+              (_("Running"), counts.get(R.RUNNING, 0)),
+              (_("Succeeded"), counts.get(R.SUCCESS, 0)), (_("Failed"), failed),
+              (_("Cancelled"), counts.get(R.CANCELLED, 0)), (_("Skipped"), counts.get(R.SKIPPED, 0)))
+    return " · ".join(f"{label}: {count}" for label, count in states if count)

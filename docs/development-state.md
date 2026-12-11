@@ -1,5 +1,54 @@
 # Ophion development checkpoint
 
+## Corrective checkpoint — Run Command split workspace, 2026-12-11
+
+Previous UI implementation: REJECTED BY OWNER.
+
+The owner authorized a focused structural correction, essential nonvisual checks
+and one local commit. Start: clean `feature/environments`, HEAD `3fcfe3d`.
+Source investigation found nested, non-expanding Settings cards inside the setup
+scroller, fixed initial pixel splits, execution controls below results, a second
+large title, oversized result metadata and competing viewport minima. Shell,
+variables, saved commands and History were wired, but placed after the editor
+inside that constrained card; they were not intentionally removed.
+
+Implemented native vertical configuration/results Paned and horizontal table/output
+Paned, with one-time proportional initialization and user-controlled later resizing.
+Configuration now directly owns compact targets, all command tools, flexible editor,
+bounded expandable options and Run/Cancel. Results own actual counts/progress,
+filters, retained six-column table, compact identity, visible stdout/stderr selectors,
+full-width search, expanding output and recovery actions. Expand/Restore Output
+retains the same buffers/model, stream, query, selection and prior split position.
+A compact empty state precedes actual results. Only this operational dialog opts out
+of the generic outer-body scroll wrapper; work-area clamping remains. Scoped CSS
+leaves the other seven tools and shared Settings/management APIs unchanged.
+
+Validation: **108 passed, zero final failures/skips**, including 35 additive
+nonvisual state/source/GTK-typelib cases and 73 existing presentation/target guards,
+report, encrypted command-store and safety-matcher cases. No GTK widgets/init,
+application launch, owner data or remote execution. Mandatory Ruff0.14.2 and
+mypy1.18.2/eight-module scope PASS; API0 and architecture0 regressions; seven Python
+files pass 3.10 syntax and in-memory compilation; whitespace PASS. Source comparison
+finds 56 existing dialog/result methods unchanged, including operation handlers.
+An intermediate one-line class-growth failure was resolved by cohesive toolbar
+extraction. One new test initially expected native methods on a receiver whose only
+call was the PyGObject signal override; its receiver fixture was corrected. No
+existing tests/assertions/allowlists/CI/reference rules were weakened.
+
+Evidence: sibling `ophion-evidence/run-command-correction-20261211/` contains logs
+and the source audit. Existing API imports, test hooks and aliases remain available.
+Full GUI/network engine tests and the complete gate were intentionally not executed.
+No screenshots, visual geometry campaign or reference bundle. Approved active
+reference `a57985e9963def1fbcc515562467ad2307c2aa4c` remains unchanged; intentional
+Run Command shell/editor/results scenes await consolidated owner-approved maintenance.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Implementation is ready for direct owner inspection, not visually accepted or
+claimed fully push/merge ready. Maximize behavior, fit on actual work areas, focus,
+accessibility and theme/density rendering remain unverified. Local commit authorized;
+no remote push. Next action: owner review of the corrected running workspace.
+
 ## Follow-up — SSH config viewer binary-file failure, 2026-12-11
 
 Starting from clean `250e92a` on `feature/environments`, the owner reported a

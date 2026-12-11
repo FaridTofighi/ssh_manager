@@ -1,5 +1,18 @@
 # Test edits (R4)
 
+## 2026-12-11 — Run Command structural layout correction
+
+Additive `test_multirun_layout_state.py` supplies 35 nonvisual cases: actual engine
+state counts, empty/results transitions, expansion/restore preserving buffers and
+selection, stream empty hints, density sizing, one-time splitter initialization,
+plain full metadata and source packing invariants. GTK API checks read GIRepository
+metadata without importing/initializing GTK or constructing widgets. Existing test
+modules remain unchanged. Combined focused selection:108 pass, zero failures/skips.
+An initial new receiver fixture covered only PyGObject `connect` and therefore had
+no native methods to check; it was replaced with the actual expand-button receiver.
+No assertion or existing coverage was weakened. UI/snapshot/full-gate testing stays
+deferred under the owner's explicit corrective-mission exemption.
+
 ## 2026-12-11 — SSH config viewer binary-file safety follow-up
 
 Additive `test_config_viewer_safety.py` supplies 19 nonvisual cases for strict UTF-8

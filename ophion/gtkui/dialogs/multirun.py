@@ -18,17 +18,19 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk, Pango  # type: ignore  # noqa: E402
 
 from ...multirun import engine as R  # noqa: E402
-from ..constants import Icons  # noqa: E402
+from ..constants import Icons as Icons  # noqa: E402
 from ..multirun_context import (TargetsChanged, close_run_dialog, confirmed_targets,
                                 guarded_connection)  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level, Space  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from .base import BaseDialog, DialogSize  # noqa: E402
-from ..widgets.management import ActionBar, configure_dialog  # noqa: E402
-from ..widgets.settings_forms import SettingsSection  # noqa: E402
-from .multirun_layout import ask_command_name, build_options, compose_workspace  # noqa: E402
+from ..widgets.management import ActionBar, configure_dialog as configure_dialog  # noqa: E402
+from ..widgets.settings_forms import SettingsSection as SettingsSection  # noqa: E402
+from .multirun_layout import (ask_command_name, build_options, compose_workspace,
+                              configure_command_shell, fit_command_window, build_command_tools)  # noqa: E402
 from .multirun_results import ResultsView  # noqa: E402
+from .multirun_output import size_viewport  # noqa: E402
 
 VARIABLES = ("{host}", "{alias}", "{user}", "{port}")
 SHELLS = ("sh", "bash")
@@ -50,22 +52,21 @@ class MultiRunDialog(BaseDialog):
         if controller.dialog_size:
             self.set_default_size(*controller.dialog_size)
 
-        configure_dialog(self, _("Run Command on Hosts"),
-                         _("Prepare one command, run it on selected hosts, and inspect each result."), Icons.TERMINAL)
-        setup = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.M)
-        target_section = SettingsSection(_("Targets"), _("Only SSH hosts can run commands."))
-        command_section = SettingsSection(_("Command"), _("Run a non-interactive command or a multiline script."))
+        configure_command_shell(self)
+        setup = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
 
         # ------------------------------------------------------- targets
         targets = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
         self.targets_label = Gtk.Label()
         self.targets_label.set_xalign(0.0)
+        self.targets_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.targets_label.set_width_chars(1)
         targets.pack_start(self.targets_label, True, True, 0)
-        self.change_button = Gtk.Button.new_with_mnemonic(_("_Change…"))
+        self.change_button = Gtk.Button.new_with_mnemonic(_("_Change Hosts…"))
         self.change_button.connect("clicked", lambda *_a: self.change_targets())
         targets.pack_end(self.change_button, False, False, 0)
-        target_section.add_widget(targets)
-        setup.pack_start(target_section, False, False, 0)
+        self.change_button.set_tooltip_text(_("Review the complete target selection; only SSH hosts can run commands."))
+        setup.pack_start(targets, False, False, 0)
 
         # ------------------------------------------------------- command
         self.command = Gtk.TextView()
@@ -75,43 +76,16 @@ class MultiRunDialog(BaseDialog):
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_shadow_type(Gtk.ShadowType.IN)
-        scroller.set_min_content_height(6 * 18)
+        size_viewport(scroller)
+        scroller.set_vexpand(True)
         scroller.add(self.command)
-        command_section.add_widget(scroller)
-        tools = ActionBar()
-        variables = Gtk.MenuButton(label=_("Insert Variable"))
-        menu = Gtk.Menu()
-        for name in VARIABLES:
-            item = Gtk.MenuItem(label=name)
-            item.connect("activate", lambda _i, text=name: self.command.get_buffer().insert_at_cursor(text))
-            menu.append(item)
-        menu.show_all()
-        variables.set_popup(menu)
-        tools.append(variables)
-        shell_field = Gtk.Box(spacing=Space.XS)
-        shell_field.pack_start(Gtk.Label(label=_("Shell")), False, False, 0)
-        self.shell = Gtk.ComboBoxText.new_with_entry()
-        for shell in SHELLS:
-            self.shell.append_text(shell)
-        self.shell.set_active(0)
-        self.shell.get_child().set_width_chars(10)  # short names; the default 150 px minimum widened the dialog
-        set_accessible_name(self.shell, _("Shell that runs the script"))
-        shell_field.pack_start(self.shell, False, False, 0)
-        tools.append(shell_field)
-        self.history = Gtk.ComboBoxText()
-        set_accessible_name(self.history, _("Recent commands"))
-        for cell in self.history.get_cells():  # a long command made the dialog as wide as its text
-            cell.set_property("ellipsize", Pango.EllipsizeMode.END)
-        self.history.connect("changed", self._on_history_chosen)
-        tools.append(self.history)
-        self.saved_button = Gtk.MenuButton(label=_("Saved Commands"))
-        self.saved_button.connect("toggled", lambda button: button.get_active() and self._fill_saved_menu())
-        self.saved_menu = Gtk.Menu()
-        self.saved_button.set_popup(self.saved_menu)
-        tools.append(self.saved_button)
-        self.tools = tools
-        command_section.add_widget(tools)
-        setup.pack_start(command_section, False, False, 0)
+        self.shell: Gtk.ComboBoxText
+        self.history: Gtk.ComboBoxText
+        self.saved_button: Gtk.MenuButton
+        self.saved_menu: Gtk.Menu
+        self.tools = build_command_tools(self, VARIABLES, SHELLS)
+        setup.pack_start(self.tools, False, False, 0)
+        setup.pack_start(scroller, True, True, 0)
         self.ask_name: Callable[[], Optional[str]] = self._ask_name  # test hook
 
         # ------------------------------------------------------- options
@@ -128,7 +102,7 @@ class MultiRunDialog(BaseDialog):
 
         # ------------------------------------------------------- run
         run_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        self.run_button = Gtk.Button.new_with_mnemonic(_("_Run"))
+        self.run_button = Gtk.Button.new_with_mnemonic(_("_Run command"))
         self.run_button.get_style_context().add_class("suggested-action")
         self.run_button.connect("clicked", lambda *_a: self.start())
         self.cancel_button = Gtk.Button.new_with_mnemonic(_("C_ancel Run"))
@@ -139,7 +113,6 @@ class MultiRunDialog(BaseDialog):
         self.progress.set_text("")
         run_row.pack_start(self.run_button, False, False, 0)
         run_row.pack_start(self.cancel_button, False, False, 0)
-        run_row.pack_start(self.progress, True, True, 0)
 
         self.results = ResultsView()
         self.results.on_host_key_details = self.host_key_details
@@ -168,6 +141,14 @@ class MultiRunDialog(BaseDialog):
         self._update_targets()
         self._fill_history()
         self._sync()
+
+    def _fit_to_screen(self) -> None:
+        fit_command_window(self)
+
+    def _check_height_after_map(self) -> bool:
+        if self.get_mapped() and not self.is_maximized():
+            fit_command_window(self)
+        return False
 
     # ------------------------------------------------- history and saved
     def _fill_history(self) -> None:
@@ -261,7 +242,11 @@ class MultiRunDialog(BaseDialog):
         if runnable != len(chosen):
             text += " · " + ngettext("{n} is not an SSH host and is skipped", "{n} are not SSH hosts and are skipped",
                                      len(chosen) - runnable).format(n=len(chosen) - runnable)
+        groups = {"/".join(part for part in (h.parent_group, h.child_group) if part) for h in chosen}
+        if len(groups) == 1 and next(iter(groups)):
+            text += " · " + next(iter(groups))
         self.targets_label.set_text(text)
+        self.targets_label.set_tooltip_text(text)
         self.runnable_count = runnable
 
     def _choose_targets(self) -> Optional[set]:

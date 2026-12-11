@@ -22,14 +22,19 @@ per host with the status, exit code, time and output.
 
 ## The dialog
 
+The resizable workspace has command configuration above results. Drag the horizontal
+divider to give the editor or results more height. Targets, command tools, editor,
+Execution Options and **Run command / Cancel Run** stay together above that divider.
+The title bar supplies the window identity; Close stays in a compact footer.
+
 - **Targets:** a count ("37 hosts selected"; non-SSH hosts are skipped and counted).
-  **Change…** opens a chooser with:
+  **Change Hosts…** opens a chooser with:
   - groups and hosts with check boxes, a search, and **Select All Matches**;
   - a tag filter and *SSH hosts only*.
 - **Command:** a script editor (monospace), **Insert Variable**, the **Shell**
   (`sh` by default, `bash`, or any you type), **History** (the last 50) and
   **Saved Commands**.
-- **Options:**
+- **Execution Options** (expand to review; the fields scroll within this section):
   - hosts at a time (10; 1–50);
   - connect timeout (10 s) and command timeout (60 s; 0 = none);
   - output kept per host (1 MiB per stream; beyond it the output is cut and
@@ -39,7 +44,8 @@ per host with the status, exit code, time and output.
   - `LANG=C.UTF-8`.
 
   Jump hosts, keys and passwords are used as configured for each host.
-- **Run / Cancel Run** with a progress bar ("12 / 37 done"). Cancel skips the
+- **Run command / Cancel Run** below configuration; progress ("12 / 37 done") appears
+  in the results header alongside actual state counts. Cancel skips the
   hosts that have not started and stops the running ones. While it runs, the
   command, targets and options are locked; closing asks "Cancel the running
   command?".
@@ -65,6 +71,14 @@ accept environment variables over SSH.
 - **Other names:** any other `{name}` is left as it is.
 
 ## Results
+
+Before the first run, a short empty state replaces the empty table and output panes.
+Once result records exist, drag the vertical divider to resize the Host list and
+output inspector; output initially receives about two thirds of the width.
+**stdout** and **stderr** remain visible selectors, with output search on its own
+full-width row. **Expand Output** uses the whole split area; **Restore Split View**
+restores the previous allocation while retaining the Host, stream, query and output.
+The result filters, comparisons and recovery actions remain separate from Run/Cancel.
 
 - **The table:** one row per host.
   - **Status, an icon and a word:** Success, Failed (exit n), Timeout, Auth
@@ -130,3 +144,13 @@ history lasts until the app closes.
   of opening a dialog per host. Use **Open Sessions to Failed Hosts**.
 - **Host keys:** the app's host-key policy applies exactly; a changed or unknown
   key stops that host before anything runs.
+
+## Layout correction acceptance (2026-12-11)
+
+Previous UI implementation: REJECTED BY OWNER.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Focused nonvisual checks do not establish rendered fit, focus behavior or UI acceptance.
+Run Command reference maintenance remains pending consolidated owner review; no
+approved reference, comparison rule or CI requirement is replaced by this correction.

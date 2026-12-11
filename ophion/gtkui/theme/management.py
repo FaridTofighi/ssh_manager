@@ -30,4 +30,9 @@ def stylesheet(tokens: DensityTokens) -> str:
 .management-window .management-details { background-color: @sm_bg_surface_raised; }
 .management-window .operations-status { color: @sm_text_secondary; }
 .management-window paned > separator { background-color: @sm_border_subtle; }
+/* The command workspace owns scrollable panes, not Settings cards. */
+.multirun-window .management-actions,
+.multirun-window .management-actions flowboxchild { padding: 0; }
+.multirun-window .settings-footer { padding: SMALLpx; }
+.multirun-window .multirun-workspace > separator { margin: SMALLpx 0; }
 """.replace("SPACE", str(tokens.space.M)).replace("SMALL", str(tokens.space.XS))
