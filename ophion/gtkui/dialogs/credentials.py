@@ -15,10 +15,13 @@ from ..constants import Icons  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..validation import validate_required  # noqa: E402
-from ..widgets.forms import FormSection, entry  # noqa: E402
+from ..widgets.forms import FormSection as FormSection, entry  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
 from .confirm import confirm, show_message  # noqa: E402
+from ..widgets.management import configure_dialog  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .credential_presentation import CredentialPresentation  # noqa: E402
 from .list_manager import ListManagerDialog  # noqa: E402
 
 
@@ -30,7 +33,7 @@ class CredentialEditDialog(BaseDialog):
         BaseDialog.__init__(self, parent, title, size=DialogSize.SMALL, resizable=False)
         self._editing = credential is not None
 
-        section = FormSection()
+        section = _account_section(self, title)
         self.name_entry = entry(credential.name if credential else "", _("e.g. Production"))
         self._name_row = section.add(
             _("_Name"), self.name_entry, validator=lambda v: validate_required(v, _("Name"))
@@ -84,22 +87,21 @@ class CredentialManagerDialog(ListManagerDialog):
             empty_title=_("No saved credentials"),
             empty_description=_("Save a username and password once and reuse it for many hosts."),
             add_label=_("_Add Credential…"),
+            size=DialogSize.LARGE, height=680,
         )
         self._store = store
-        self.set_hint(_("Passwords are kept in the system keyring or the encrypted password file."))
-        self.export_button = Gtk.Button.new_with_mnemonic(_("E_xport…"))
-        self.export_button.set_tooltip_text(_("Save the credentials and their passwords in a file encrypted with a "
-                                              "passphrase"))
-        self.export_button.connect("clicked", lambda *_a: self.on_export())
-        self.import_button = Gtk.Button.new_with_mnemonic(_("_Import…"))
-        self.import_button.set_tooltip_text(_("Add credentials from an exported file"))
-        self.import_button.connect("clicked", lambda *_a: self.on_import())
-        for button in (self.export_button, self.import_button):
-            self.toolbar.pack_start(button, False, False, 0)
+        self.export_button: Gtk.Button
+        self.import_button: Gtk.Button
+        _transfer_actions(self)
+        self._presentation = CredentialPresentation(self)
         self.refresh()
 
     def load_rows(self):
-        return [(cred.id, cred.name, cred.username) for cred in self._store.list()]
+        return self._presentation.rows()
+
+    def refresh(self) -> None:
+        super().refresh()
+        self._presentation.refreshed()
 
     def _show_store_error(self, message: str, exc: SecureStoreError) -> None:
         show_message(self, message, str(exc), level=Level.ERROR)
@@ -171,3 +173,20 @@ class CredentialManagerDialog(ListManagerDialog):
             self._show_store_error(_("Could not delete the credential."), exc)
             return
         self.refresh()
+
+
+def _account_section(dialog: CredentialEditDialog, title: str) -> SettingsSection:
+    configure_dialog(dialog, title, _("Save a reusable username and password for your hosts."), Icons.CREDENTIALS)
+    return SettingsSection(_("Account details"))
+
+
+def _transfer_actions(dialog: CredentialManagerDialog) -> None:
+    dialog.export_button = Gtk.Button.new_with_mnemonic(_("E_xport…"))
+    dialog.export_button.set_tooltip_text(_("Save the credentials and their passwords in a file encrypted with a "
+                                          "passphrase"))
+    dialog.export_button.connect("clicked", lambda *_a: dialog.on_export())
+    dialog.import_button = Gtk.Button.new_with_mnemonic(_("_Import…"))
+    dialog.import_button.set_tooltip_text(_("Add credentials from an exported file"))
+    dialog.import_button.connect("clicked", lambda *_a: dialog.on_import())
+    for button in (dialog.export_button, dialog.import_button):
+        dialog.toolbar.pack_start(button, False, False, 0)

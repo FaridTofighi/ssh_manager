@@ -22,11 +22,14 @@ from gi.repository import Gdk, Gtk, Pango  # type: ignore  # noqa: E402
 from ...tunnels import engine as E  # noqa: E402
 from ...tunnels.model import DYNAMIC, KINDS, LOCAL, LOOPBACK, REMOTE, Forward, kind_label, validate  # noqa: E402
 from ..i18n import _  # noqa: E402
-from ..theme.tokens import Space  # noqa: E402
-from ..widgets.forms import FormSection  # noqa: E402
+from ..theme.tokens import Size, Space as Space  # noqa: E402
+from ..widgets.forms import FormRow, FormSection as FormSection, wrapped_label  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..key_tunnel_presentation import tunnel_matches  # noqa: E402
+from ..widgets.management import configure_table, configure_plain_tooltip  # noqa: E402
+from .tunnels_layout import TunnelPresentation, forward_form, manager_actions, host_picker_content  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
-from .confirm import confirm  # noqa: E402
+from .ssh_keys_secondary import confirm  # noqa: E402
 
 (COL_NAME, COL_TYPE, COL_LISTEN, COL_DEST, COL_STATUS_ICON, COL_STATUS, COL_CONNECTIONS, COL_TRAFFIC, COL_TOOLTIP,
  COL_HOST_KEY, COL_FORWARD_ID) = range(11)
@@ -74,64 +77,24 @@ class ForwardDialog(BaseDialog):
         self.host_id = host_id
         self.others = list(others)
         forward = forward or Forward()
-        if host_label:
-            label = Gtk.Label(label=_("Host: {host}").format(host=host_label))
-            label.set_xalign(0.0)
-            label.get_style_context().add_class("section-title")
-            self.add_body(label)
-        kinds = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.M)
-        self.kind_buttons = {}
-        group = None
-        for kind in KINDS:
-            button = Gtk.RadioButton.new_with_label_from_widget(group, kind_label(kind))
-            button.connect("toggled", lambda *_a: self._update())
-            kinds.pack_start(button, False, False, 0)
-            self.kind_buttons[kind] = button
-            group = group or button
-        self.add_body(kinds)
-        self.explain = Gtk.Label()
-        self.explain.set_xalign(0.0)
-        self.explain.set_line_wrap(True)
-        self.add_body(self.explain)
-        self.picture = Gtk.Label()
-        self.picture.set_xalign(0.0)
-        self.picture.get_style_context().add_class("mono")
-        self.add_body(self.picture)
-
-        section = FormSection()
-        self.name = Gtk.Entry(text=forward.name)
-        section.add(_("_Name"), self.name)
-        self.bind_host = Gtk.Entry(text=forward.bind_host or LOOPBACK)
-        self.bind_port = Gtk.SpinButton.new_with_range(1, 65535, 1)
-        self.bind_port.set_value(forward.bind_port or 8080)
-        self.bind_host_row = section.add(_("_Listen on"), self.bind_host)
-        section.add(_("Listening _port"), self.bind_port)
-        self.dest_host = Gtk.Entry(text=forward.dest_host)
-        self.dest_host.set_placeholder_text(_("resolved by the server (local) or this computer (remote)"))
-        self.dest_port = Gtk.SpinButton.new_with_range(1, 65535, 1)
-        self.dest_port.set_value(forward.dest_port or 80)
-        self.dest_host_row = section.add(_("_Destination"), self.dest_host)
-        self.dest_port_row = section.add(_("Destination p_ort"), self.dest_port)
-        self.add_body(section)
-        self.allow_remote = Gtk.CheckButton.new_with_mnemonic(_("_Bind to all interfaces (other computers can use it)"))
-        self.allow_remote.set_active(forward.allow_remote_bind)
-        self.add_body(self.allow_remote)
-        self.with_session = Gtk.CheckButton.new_with_mnemonic(_("Start with a _session of this host"))
-        self.with_session.set_active(forward.auto_start_with_session)
-        self.with_app = Gtk.CheckButton.new_with_mnemonic(_("Start with the _app"))
-        self.with_app.set_active(forward.auto_start_with_app)
-        self.stop_last = Gtk.CheckButton.new_with_mnemonic(_("Stop when the _last session of this host closes"))
-        self.stop_last.set_active(bool(forward.stop_with_last_session))
-        for widget in (self.with_session, self.with_app, self.stop_last):
-            self.add_body(widget)
-        self.note = Gtk.Entry(text=forward.note)
-        self.note.set_placeholder_text(_("Note"))
-        set_accessible_name(self.note, _("Note"))
-        self.add_body(self.note)
-        self.messages = Gtk.Label()
-        self.messages.set_xalign(0.0)
-        self.messages.set_line_wrap(True)
-        self.add_body(self.messages)
+        self.kind_buttons: dict[str, Gtk.RadioButton]
+        self.explain: Gtk.Label
+        self.picture: Gtk.Label
+        self.name: Gtk.Entry
+        self.bind_host: Gtk.Entry
+        self.bind_port: Gtk.SpinButton
+        self.bind_host_row: FormRow
+        self.dest_host: Gtk.Entry
+        self.dest_port: Gtk.SpinButton
+        self.dest_host_row: FormRow
+        self.dest_port_row: FormRow
+        self.allow_remote: Gtk.CheckButton
+        self.with_session: Gtk.CheckButton
+        self.with_app: Gtk.CheckButton
+        self.stop_last: Gtk.CheckButton
+        self.note: Gtk.Entry
+        self.messages: Gtk.Label
+        forward_form(self, forward, host_label, title)
         self.add_cancel()
         self.add_primary(_("_Save"))
         self.kind_buttons[forward.kind if forward.kind in KINDS else LOCAL].set_active(True)
@@ -206,13 +169,8 @@ class HostPickerDialog(BaseDialog):
     """Choose the SSH host of a new forward (searchable; never a giant combo box)."""
 
     def __init__(self, parent: Optional[Gtk.Window], hosts: Sequence[Tuple[str, str]]) -> None:
-        from ..widgets.searchable_list import SearchableList
-
         BaseDialog.__init__(self, parent, _("Add Forward"), size=DialogSize.SMALL)
-        # ``hosts`` are (alias, key) pairs; the list takes (value, label): the key is returned, the alias shown.
-        self.list = SearchableList([(key, alias) for alias, key in hosts], search_label=_("Search hosts"), list_label=_("Hosts"),
-                                   placeholder=_("Search hosts"), on_activate=lambda: self.response(Gtk.ResponseType.OK))
-        self.add_body(self.list, expand=True)
+        self.list = host_picker_content(self, hosts)
         self.add_cancel()
         self.add_primary(_("_Next"))
 
@@ -228,7 +186,7 @@ class HostPickerDialog(BaseDialog):
 # ------------------------------------------------------------ the manager
 class TunnelsDialog(BaseDialog):
     def __init__(self, parent: Optional[Gtk.Window], controller) -> None:
-        BaseDialog.__init__(self, parent, _("Tunnels"), size=DialogSize.LARGE, height=520)
+        BaseDialog.__init__(self, parent, _("Tunnels"), size=DialogSize.LARGE, height=640)
         self.controller = controller
         # Test hooks.
         self.edit_forward: Callable[..., Optional[Forward]] = \
@@ -239,36 +197,14 @@ class TunnelsDialog(BaseDialog):
         self.confirm: Callable[[str, str], bool] = \
             lambda title, text: confirm(self, title, text, confirm_label=_("_Delete"), destructive=True)
 
-        # Two lines (the forward, then the address and all): on one line the toolbar was 1017 px wide.
-        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        second = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        self.buttons = {}
-
-        def button(name: str, label: str, callback: Callable[[], object]) -> Gtk.Button:
-            widget = Gtk.Button.new_with_mnemonic(label)
-            widget.connect("clicked", lambda *_a: callback())
-            (second if name in ("copy", "browser", "stop_all") else toolbar).pack_start(widget, False, False, 0)
-            self.buttons[name] = widget
-            return widget
-
-        button("add", _("_Add Forward…"), self.add)
-        button("toggle", _("_Start"), self.toggle)
-        button("edit", _("_Edit…"), self.edit)
-        button("delete", _("_Delete…"), self.delete)
-        button("copy", _("_Copy Address"), self.copy_address)
-        button("browser", _("Open in _Browser"), self.open_browser)
-        button("stop_all", _("Stop A_ll"), self.stop_all)
-        self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text(_("Filter"))
-        set_accessible_name(self.search, _("Filter tunnels"))
-        self.search.connect("search-changed", lambda *_a: self.refresh())
-        toolbar.pack_end(self.search, False, False, 0)
-        self.add_body(toolbar)
-        self.add_body(second)
+        self.buttons: dict[str, Gtk.Button]
+        self.search: Gtk.SearchEntry
+        manager_actions(self)
+        self.presentation = TunnelPresentation(self)
 
         self.store = Gtk.TreeStore(str, str, str, str, str, str, str, str, str, str, str)
         self.tree = Gtk.TreeView(model=self.store)
-        self.tree.set_tooltip_column(COL_TOOLTIP)
+        configure_plain_tooltip(self.tree, COL_TOOLTIP)
         set_accessible_name(self.tree, _("Port forwards"))
         name_column = Gtk.TreeViewColumn(_("Name"))
         cell = Gtk.CellRendererText()
@@ -290,16 +226,19 @@ class TunnelsDialog(BaseDialog):
         self.tree.append_column(status)
         for title, column in ((_("Connections"), COL_CONNECTIONS), (_("Traffic"), COL_TRAFFIC)):
             self.tree.append_column(Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=column))
+        configure_table(self.tree)
         self.tree.get_selection().connect("changed", lambda *_a: self._sync_buttons())
         self.tree.connect("row-activated", lambda *_a: self.toggle())
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(Size.TREE_ROW * 5)
         scroller.add(self.tree)
         self.add_body(scroller, expand=True)
-        self.empty = Gtk.Label(label=_("No forwards yet. Add one, or open a host's Port Forwarding page."))
-        self.empty.get_style_context().add_class("dim-label")
+        self.empty = wrapped_label(_("No forwards yet. Add one, or open a host's Port Forwarding page."),
+                                   css_class="form-help")
         self.empty.set_no_show_all(True)
         self.add_body(self.empty)
+        self.presentation.mount_details()
         self.add_primary(_("_Close"), Gtk.ResponseType.CLOSE)
         controller.listeners.append(self._on_changed)
         self.connect("destroy", lambda *_a: controller.listeners.remove(self._on_changed)
@@ -318,10 +257,16 @@ class TunnelsDialog(BaseDialog):
         needle = self.search.get_text().strip().lower()
         self.store.clear()
         count = 0
+        self.presentation.states = []
         for host, forwards in self.controller.hosts_with_forwards():
             key = self.controller.host_key(host)
-            rows = [f for f in forwards if not needle or needle in " ".join(
-                (host.alias, f.title, f.listen_address, f.destination, kind_label(f.kind))).lower()]
+            rows = []
+            for f in forwards:
+                state = self.controller.manager.status(key, f.id).state
+                self.presentation.states.append(state)
+                if tunnel_matches((host.alias, f.title, f.listen_address, f.destination, kind_label(f.kind)),
+                                  needle, state, self.presentation.state_filter.get_active_id() or ""):
+                    rows.append(f)
             if not rows:
                 continue
             parent = self.store.append(None, [host.alias, "", "", "", "", "", "", "", "", key, ""])
@@ -344,6 +289,11 @@ class TunnelsDialog(BaseDialog):
                 tooltip, key, forward.id]
 
     def update_status(self) -> None:
+        if self.presentation.state_filter.get_active_id():
+            self.refresh()
+            return
+        self.presentation.states = [self.controller.manager.status(self.controller.host_key(host), f.id).state
+                                    for host, forwards in self.controller.hosts_with_forwards() for f in forwards]
         for parent in self.store:
             for row in parent.iterchildren():
                 host = self.controller.host(row[COL_HOST_KEY])
@@ -389,6 +339,7 @@ class TunnelsDialog(BaseDialog):
         self.buttons["browser"].set_sensitive(bool(forward and forward.kind == LOCAL and running
                                                    and forward.bind_port in WEB_PORTS))
         self.buttons["stop_all"].set_sensitive(self.controller.running_count() > 0)
+        self.presentation.sync()
 
     # ---------------------------------------------------------- actions
     def toggle(self) -> None:
