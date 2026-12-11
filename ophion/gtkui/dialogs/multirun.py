@@ -18,10 +18,16 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk, Pango  # type: ignore  # noqa: E402
 
 from ...multirun import engine as R  # noqa: E402
+from ..constants import Icons  # noqa: E402
+from ..multirun_context import (TargetsChanged, close_run_dialog, confirmed_targets,
+                                guarded_connection)  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level, Space  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from .base import BaseDialog, DialogSize  # noqa: E402
+from ..widgets.management import ActionBar, configure_dialog  # noqa: E402
+from ..widgets.settings_forms import SettingsSection  # noqa: E402
+from .multirun_layout import ask_command_name, build_options, compose_workspace  # noqa: E402
 from .multirun_results import ResultsView  # noqa: E402
 
 VARIABLES = ("{host}", "{alias}", "{user}", "{port}")
@@ -32,16 +38,23 @@ BATCH = 400  # results applied per drain
 
 class MultiRunDialog(BaseDialog):
     def __init__(self, parent: Optional[Gtk.Window], controller, keys: Sequence[str] = ()) -> None:
-        BaseDialog.__init__(self, parent, _("Run Command on Hosts"), size=DialogSize.LARGE, height=640)
+        BaseDialog.__init__(self, parent, _("Run Command on Hosts"), size=DialogSize.SETTINGS, height=760)
         self.controller = controller
         self.keys: List[str] = list(dict.fromkeys(keys))
         self.job: Optional[R.MultiRun] = None
         self._drain_id = 0
+        self._closed = False
         self.confirm_cancel: Callable[[], bool] = self._confirm_cancel  # test hook
         self.confirm_run: Callable[[List[R.Target], str], bool] = self._confirm_run  # test hook
         self.choose_targets: Callable[[], Optional[set]] = self._choose_targets  # test hook
         if controller.dialog_size:
             self.set_default_size(*controller.dialog_size)
+
+        configure_dialog(self, _("Run Command on Hosts"),
+                         _("Prepare one command, run it on selected hosts, and inspect each result."), Icons.TERMINAL)
+        setup = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.M)
+        target_section = SettingsSection(_("Targets"), _("Only SSH hosts can run commands."))
+        command_section = SettingsSection(_("Command"), _("Run a non-interactive command or a multiline script."))
 
         # ------------------------------------------------------- targets
         targets = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
@@ -51,7 +64,8 @@ class MultiRunDialog(BaseDialog):
         self.change_button = Gtk.Button.new_with_mnemonic(_("_Change…"))
         self.change_button.connect("clicked", lambda *_a: self.change_targets())
         targets.pack_end(self.change_button, False, False, 0)
-        self.add_body(targets)
+        target_section.add_widget(targets)
+        setup.pack_start(target_section, False, False, 0)
 
         # ------------------------------------------------------- command
         self.command = Gtk.TextView()
@@ -63,8 +77,8 @@ class MultiRunDialog(BaseDialog):
         scroller.set_shadow_type(Gtk.ShadowType.IN)
         scroller.set_min_content_height(6 * 18)
         scroller.add(self.command)
-        self.add_body(scroller)
-        tools = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
+        command_section.add_widget(scroller)
+        tools = ActionBar()
         variables = Gtk.MenuButton(label=_("Insert Variable"))
         menu = Gtk.Menu()
         for name in VARIABLES:
@@ -73,64 +87,44 @@ class MultiRunDialog(BaseDialog):
             menu.append(item)
         menu.show_all()
         variables.set_popup(menu)
-        tools.pack_start(variables, False, False, 0)
-        tools.pack_start(Gtk.Label(label=_("Shell")), False, False, 0)
+        tools.append(variables)
+        shell_field = Gtk.Box(spacing=Space.XS)
+        shell_field.pack_start(Gtk.Label(label=_("Shell")), False, False, 0)
         self.shell = Gtk.ComboBoxText.new_with_entry()
         for shell in SHELLS:
             self.shell.append_text(shell)
         self.shell.set_active(0)
         self.shell.get_child().set_width_chars(10)  # short names; the default 150 px minimum widened the dialog
         set_accessible_name(self.shell, _("Shell that runs the script"))
-        tools.pack_start(self.shell, False, False, 0)
+        shell_field.pack_start(self.shell, False, False, 0)
+        tools.append(shell_field)
         self.history = Gtk.ComboBoxText()
         set_accessible_name(self.history, _("Recent commands"))
         for cell in self.history.get_cells():  # a long command made the dialog as wide as its text
             cell.set_property("ellipsize", Pango.EllipsizeMode.END)
         self.history.connect("changed", self._on_history_chosen)
-        tools.pack_end(self.history, False, False, 0)
+        tools.append(self.history)
         self.saved_button = Gtk.MenuButton(label=_("Saved Commands"))
         self.saved_button.connect("toggled", lambda button: button.get_active() and self._fill_saved_menu())
         self.saved_menu = Gtk.Menu()
         self.saved_button.set_popup(self.saved_menu)
-        tools.pack_end(self.saved_button, False, False, 0)
+        tools.append(self.saved_button)
         self.tools = tools
-        self.add_body(tools)
+        command_section.add_widget(tools)
+        setup.pack_start(command_section, False, False, 0)
         self.ask_name: Callable[[], Optional[str]] = self._ask_name  # test hook
 
         # ------------------------------------------------------- options
-        self.options_box = Gtk.Expander(label=_("Options"))
-        grid = Gtk.Grid(column_spacing=Space.M, row_spacing=Space.XS)
-        defaults = controller.last_options or R.RunOptions()
-        self.concurrency = Gtk.SpinButton.new_with_range(1, 50, 1)
-        self.concurrency.set_value(defaults.concurrency)
-        self.connect_timeout = Gtk.SpinButton.new_with_range(1, 300, 1)
-        self.connect_timeout.set_value(defaults.connect_timeout)
-        self.command_timeout = Gtk.SpinButton.new_with_range(0, 86400, 5)
-        self.command_timeout.set_value(defaults.command_timeout)
-        self.max_output = Gtk.SpinButton.new_with_range(1, 64 * 1024, 64)
-        self.max_output.set_value(defaults.max_output // 1024)
-        for row, (label, widget) in enumerate(((_("Hosts at a time"), self.concurrency),
-                                               (_("Connect timeout (s)"), self.connect_timeout),
-                                               (_("Command timeout (s, 0 = none)"), self.command_timeout),
-                                               (_("Output kept per host (KiB)"), self.max_output))):
-            text = Gtk.Label(label=label)
-            text.set_xalign(0.0)
-            grid.attach(text, 0, row, 1, 1)
-            grid.attach(widget, 1, row, 1, 1)
-            set_accessible_name(widget, label)
-        self.stop_first = Gtk.CheckButton.new_with_mnemonic(_("Stop at the first _failure"))
-        self.stop_first.set_active(defaults.stop_at_first_failure)
-        self.pty = Gtk.CheckButton.new_with_mnemonic(_("Allocate a _terminal (PTY): the text runs as one -c string"))
-        self.pty.set_active(defaults.pty)
-        self.lang = Gtk.CheckButton.new_with_mnemonic(_("Run with _LANG=C.UTF-8"))
-        self.lang.set_active(defaults.lang_c_utf8)
-        jump = Gtk.Label(label=_("Jump hosts and keys are used as configured for each host."))
-        jump.set_xalign(0.0)
-        jump.get_style_context().add_class("dim-label")
-        for row, widget in enumerate((self.stop_first, self.pty, self.lang, jump), start=4):
-            grid.attach(widget, 0, row, 2, 1)
-        self.options_box.add(grid)
-        self.add_body(self.options_box)
+        self.options_box: Gtk.Expander
+        self.concurrency: Gtk.SpinButton
+        self.connect_timeout: Gtk.SpinButton
+        self.command_timeout: Gtk.SpinButton
+        self.max_output: Gtk.SpinButton
+        self.stop_first: Gtk.CheckButton
+        self.pty: Gtk.CheckButton
+        self.lang: Gtk.CheckButton
+        build_options(self, controller.last_options or R.RunOptions())
+        setup.pack_start(self.options_box, False, False, 0)
 
         # ------------------------------------------------------- run
         run_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
@@ -146,7 +140,6 @@ class MultiRunDialog(BaseDialog):
         run_row.pack_start(self.run_button, False, False, 0)
         run_row.pack_start(self.cancel_button, False, False, 0)
         run_row.pack_start(self.progress, True, True, 0)
-        self.add_body(run_row)
 
         self.results = ResultsView()
         self.results.on_host_key_details = self.host_key_details
@@ -154,12 +147,8 @@ class MultiRunDialog(BaseDialog):
         self.show_changed_key: Callable[..., str] = self._show_changed_key
         self.trust_new_key: Callable[[str, object], bool] = self._trust_new_key
         self.confirm_rerun: Callable[[str], bool] = self._confirm_rerun
-        self.add_body(self.results, expand=True)
-        # Two lines (results, then re-runs): five buttons on one line made the dialog wider than its standard width.
-        actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        lines = [Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S) for _line in range(2)]
-        for line in lines:
-            actions.pack_start(line, False, False, 0)
+
+        actions = ActionBar()
         self.result_buttons = {}
         for name, label, callback in (("copy", _("_Copy Results"), self.copy_results),
                                       ("export", _("_Export…"), self.export),
@@ -168,13 +157,13 @@ class MultiRunDialog(BaseDialog):
                                       ("sessions", _("Open _Sessions to Failed Hosts"), self.open_failed_sessions)):
             button = Gtk.Button.new_with_mnemonic(label)
             button.connect("clicked", lambda _b, cb=callback: cb())
-            lines[name not in ("copy", "export")].pack_start(button, False, False, 0)
+            actions.append(button)
             self.result_buttons[name] = button
-        self.add_body(actions)
+        compose_workspace(self, setup, run_row, actions)
         self.choose_export: Callable[[], Optional[str]] = self._choose_export  # test hook
         self.add_primary(_("_Close"), Gtk.ResponseType.CLOSE)
         self.connect("response", self._on_close_response)  # Close and the window's × (BaseDialog lets them pass)
-        self.connect("destroy", lambda *_a: self._stop_drain())
+        self.connect("destroy", lambda *_a: close_run_dialog(self))
         self.command.get_buffer().connect("changed", lambda *_a: self._sync())
         self._update_targets()
         self._fill_history()
@@ -225,8 +214,7 @@ class MultiRunDialog(BaseDialog):
         menu.show_all()
 
     def _ask_name(self) -> Optional[str]:
-        return self.controller.win._prompt_text(_("Save Command"), _("Name for this command:"),
-                                                accept_label=_("_Save"))
+        return ask_command_name(self)
 
     def save_current(self):
         from ...multirun.store import CommandFileError
@@ -340,14 +328,23 @@ class MultiRunDialog(BaseDialog):
 
     def start(self, keys: Optional[Sequence[str]] = None) -> Optional[R.MultiRun]:
         command = self.command_text
-        if not command.strip() or self.running:
+        if not command.strip() or self.running or self._closed:
             return None
-        targets = self.controller.targets(keys if keys is not None else self.keys)
-        if not targets or not self.approve(targets, command):
+        requested = tuple(keys if keys is not None else self.keys)
+        connect = guarded_connection(self.controller)
+        try:
+            targets = confirmed_targets(requested, command, self.controller.targets, self.approve,
+                                        lambda: connect.current() and not self._closed and not self.running and
+                                        (keys is not None or tuple(self.keys) == requested))
+        except TargetsChanged as exc:
+            if not self._closed and not getattr(self.controller.win, "closing", False):
+                self.controller.win._notify(str(exc), Level.WARNING)
+            return None
+        if not targets:
             return None
         options = self.options()
         self.controller.last_options = options
-        self.job = R.MultiRun(targets, command, options, connect=self.controller.connect)
+        self.job = R.MultiRun(targets, command, options, connect=connect)
         self.results.reset(targets)
         self.job.start()
         self._started = time.monotonic()

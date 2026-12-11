@@ -16,14 +16,17 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, Pango as Pango  # type: ignore  # noqa: E402
 
 from ... import ssh_keys as K  # noqa: E402
+from ..deploy_presentation import host_identity, inventory_source, same_inventory, same_run_key, update_identity  # noqa: E402
+from ..multirun_context import ensure_target_unchanged, guarded_connection  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
-from ..theme.tokens import Level, Space  # noqa: E402
-from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..theme.tokens import Level, Space as Space  # noqa: E402
+from ..widgets.icon_button import set_accessible_name as set_accessible_name  # noqa: E402
 from .base import BaseDialog, DialogSize  # noqa: E402
 from .confirm import confirm  # noqa: E402
+from .ssh_deploy_content import DeployKeySelection, DeployPresentation  # noqa: E402
 
 COL_KEY, COL_ALIAS, COL_STATUS, COL_MESSAGE, COL_ICON = range(5)
 ICONS = {K.INSTALLED: "emblem-ok-symbolic", K.ALREADY_PRESENT: "emblem-ok-symbolic",
@@ -49,67 +52,18 @@ class DeployKeyDialog(BaseDialog):
                            "not there yet."), confirm_label=_("_Install"), default_confirm=True)
         self.choose_hosts: Callable[[], Optional[set]] = self._choose_hosts
 
-        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        top.pack_start(Gtk.Label(label=_("Key")), False, False, 0)
-        self.key_combo = Gtk.ComboBoxText()
-        for info in self.keys:
-            self.key_combo.append(str(info.path), f"{info.name} — {info.type_label} — {info.fingerprint}")
-        if key is not None and key.public_line:
-            self.key_combo.set_active_id(str(key.path))
-        elif self.keys:
-            self.key_combo.set_active(0)
-        set_accessible_name(self.key_combo, _("The key to install"))
-        self.key_combo.connect("changed", lambda *_a: self._sync())
-        top.pack_start(self.key_combo, True, True, 0)
-        self.add_body(top)
-        hosts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        self.hosts_label = Gtk.Label()
-        self.hosts_label.set_xalign(0.0)
-        hosts.pack_start(self.hosts_label, True, True, 0)
-        self.change = Gtk.Button.new_with_mnemonic(_("_Choose Hosts…"))
-        self.change.connect("clicked", lambda *_a: self.change_hosts())
-        hosts.pack_end(self.change, False, False, 0)
-        self.add_body(hosts)
-
-        self.store = Gtk.ListStore(str, str, str, str, str)
-        self.view = Gtk.TreeView(model=self.store)
-        set_accessible_name(self.view, _("Results per host"))
-        status = Gtk.TreeViewColumn(_("Status"))
-        icon = Gtk.CellRendererPixbuf()
-        status.pack_start(icon, False)
-        status.add_attribute(icon, "icon-name", COL_ICON)
-        word = Gtk.CellRendererText()
-        status.pack_start(word, True)
-        status.add_attribute(word, "text", COL_STATUS)
-        self.view.append_column(Gtk.TreeViewColumn(_("Host"), Gtk.CellRendererText(), text=COL_ALIAS))
-        self.view.append_column(status)
-        message = Gtk.CellRendererText()
-        message.set_property("ellipsize", Pango.EllipsizeMode.END)
-        column = Gtk.TreeViewColumn(_("Message"), message, text=COL_MESSAGE)
-        column.set_expand(True)
-        self.view.append_column(column)
-        self.view.set_tooltip_column(COL_MESSAGE)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_shadow_type(Gtk.ShadowType.IN)
-        scroller.add(self.view)
-        self.add_body(scroller, expand=True)
-        self.set_identity = Gtk.CheckButton.new_with_mnemonic(
-            _("_Set as the key for the hosts where it works (IdentityFile)"))
-        self.add_body(self.set_identity)
-        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        self.install_button = Gtk.Button.new_with_mnemonic(_("_Install"))
-        self.install_button.get_style_context().add_class("suggested-action")
-        self.install_button.connect("clicked", lambda *_a: self.start())
-        self.retry_button = Gtk.Button.new_with_mnemonic(_("_Retry Failed"))
-        self.retry_button.connect("clicked", lambda *_a: self.retry_failed())
-        self.copy_button = Gtk.Button.new_with_mnemonic(_("_Copy Report"))
-        self.copy_button.connect("clicked", lambda *_a: self.copy_report())
-        self.apply_button = Gtk.Button.new_with_mnemonic(_("_Apply Key Setting"))
-        self.apply_button.connect("clicked", lambda *_a: self.apply_identity())
-        for button in (self.install_button, self.retry_button, self.copy_button, self.apply_button):
-            actions.pack_start(button, False, False, 0)
-        self.add_body(actions)
+        # Retained public control identities, built by the native presentation helper.
+        self.key_combo: DeployKeySelection
+        self.hosts_label: Gtk.Label
+        self.change: Gtk.Button
+        self.store: Gtk.ListStore
+        self.view: Gtk.TreeView
+        self.set_identity: Gtk.CheckButton
+        self.install_button: Gtk.Button
+        self.retry_button: Gtk.Button
+        self.copy_button: Gtk.Button
+        self.apply_button: Gtk.Button
+        self.presentation = DeployPresentation(self, key)
         self.add_primary(_("_Close"), Gtk.ResponseType.CLOSE)
         self.connect("destroy", lambda *_a: self._stop_poll())
         self.set_identity.connect("toggled", lambda *_a: self._sync())
@@ -122,6 +76,7 @@ class DeployKeyDialog(BaseDialog):
     def _update_hosts(self) -> None:
         count = len([key for key in self.host_keys if key in self._hosts()])
         self.hosts_label.set_text(ngettext("{n} host", "{n} hosts", count).format(n=count))
+        self.presentation.hosts()
         self._sync()
 
     def _choose_hosts(self) -> Optional[set]:
@@ -156,7 +111,9 @@ class DeployKeyDialog(BaseDialog):
         self.retry_button.set_sensitive(any(r.status in K.DEPLOY_FAILURES for r in results))
         self.copy_button.set_sensitive(finished)
         works = [r for r in results if r.verified]
-        self.apply_button.set_sensitive(bool(works) and self.set_identity.get_active())
+        self.apply_button.set_sensitive(bool(works) and self.set_identity.get_active()
+                                        and self.presentation.can_apply())
+        self.presentation.sync()
 
     # -------------------------------------------------------------- run
     def _verify(self, key: K.KeyInfo):
@@ -166,8 +123,12 @@ class DeployKeyDialog(BaseDialog):
             from ...transfer.settings import TransferSettings
             from ...transfer.sftp import backend_for
 
+            if not same_inventory(self.win.manager, self.presentation.source):
+                raise LookupError(_("Inventory changed during key verification."))
             host = self._hosts()[target.key]
-            resolved = self.win.creds.host_with_resolved_identity(host)
+            if host_identity(host) != self.presentation.identities.get(target.key):
+                raise LookupError(_("The host changed during key verification."))
+            resolved = ensure_target_unchanged(target, self.win.creds.host_with_resolved_identity(host))
             settings = TransferSettings.for_host(resolved)[0]
             settings.timeout_connect = timeout
             backend = backend_for(resolved, resolved.option("user") or "", "", settings=settings,
@@ -184,17 +145,32 @@ class DeployKeyDialog(BaseDialog):
         chosen = list(keys if keys is not None else self.host_keys)
         if key is None or not chosen or self.running:
             return None
+        source = inventory_source(self.win.manager)
+        before = self._hosts()
+        identities = {k: host_identity(before[k]) for k in chosen if k in before}
         title = ngettext("Install key {key} on {n} host using its saved credentials?",
                          "Install key {key} on {n} hosts using their saved credentials?",
                          len(chosen)).format(key=key.name, n=len(chosen))
         if not self.confirm_run(title, len(chosen)):
             return None
+        if self.presentation.closed or getattr(self.win, "closing", False):
+            return None
+        current_key = next((info for info in self.win.ssh_keys.keys() if info.path == key.path), None)
+        if not same_run_key(key, current_key) or not same_run_key(key, self.selected_key()):
+            self.win._notify(_("The selected SSH key changed or is unavailable. Choose the key again."), Level.WARNING)
+            return None
+        current = self._hosts()
+        if not same_inventory(self.win.manager, source) or any(
+                k not in current or host_identity(current[k]) != identities.get(k) for k in chosen):
+            self.win._notify(_("Selected hosts or Inventory changed. Choose hosts again before installing."), Level.WARNING)
+            return None
         targets = self.win.multirun.targets(chosen)
         self.store.clear()
         self._iters = {t.key: self.store.append([t.key, t.alias, K.deploy_status_label(K.QUEUED), "",
                                                  ICONS[K.QUEUED]]) for t in targets}
-        self.job = K.DeployRun(targets, key.public_line, connect=self.win.multirun.connect,
+        self.job = K.DeployRun(targets, key.public_line, connect=guarded_connection(self.win.multirun),
                                verify=self._verify(key))
+        self.presentation.started(key)
         self.job.start()
         self._stop_poll()
         self._poll_id = GLib.timeout_add(150, self._poll)
@@ -214,6 +190,7 @@ class DeployKeyDialog(BaseDialog):
             for column, value in zip((COL_STATUS, COL_MESSAGE, COL_ICON), values):
                 if self.store[tree_iter][column] != value:
                     self.store[tree_iter][column] = value
+        self.presentation.results()
         if run.done:
             self._poll_id = 0
             hosts, ok = len(run.results()), sum(r.status in (K.INSTALLED, K.ALREADY_PRESENT) for r in run.results())
@@ -249,44 +226,44 @@ class DeployKeyDialog(BaseDialog):
         """IdentityFile = this key for the hosts where the key login works (one transaction, with Undo)."""
 
         key = self.selected_key()
-        if key is None or self.job is None or not self.set_identity.get_active():
+        if key is None or self.job is None or self.running or not self.set_identity.get_active() or not self.presentation.can_apply():
             return 0
         hosts = self._hosts()
         works = [r.key for r in self.job.results() if r.verified]
         manager = self.win.manager
-        previous = {}
+        source, identities = self.presentation.source, dict(self.presentation.identities)
         transaction = getattr(manager, "transaction", None)
         from contextlib import nullcontext
 
+        self.presentation.local_status.set_text(_("Local IdentityFile update requested; completion is not confirmed yet."))
         with (transaction() if callable(transaction) else nullcontext()):
-            for host_key in works:
-                host = hosts.get(host_key)
-                if host is None:
-                    continue
-                previous[host_key] = host.option("identityfile") or ""
-                for name in [k for k in host.options if k.lower() == "identityfile"]:
-                    del host.options[name]
-                host.options["IdentityFile"] = str(key.path)
-                manager.update_host(host.parent_group, host.child_group, host.alias, host)
+            previous, failed = update_identity(manager, hosts, dict.fromkeys(works, str(key.path)),
+                                               self.presentation.identities,
+                                               read_only=self.win.creds.host_is_read_only)
         self.win.tree.rebuild(refresh=False)
         count = len(previous)
+        self.presentation.applied_identity(tuple(previous), failed)
 
         def undo() -> None:
+            if not same_inventory(self.win.manager, source):
+                self.win._notify(_("Inventory changed. The local key setting was not undone."), Level.WARNING)
+                return
             current = self.win.multirun.host_by_key()
-            for host_key, old in previous.items():
-                host = current.get(host_key)
-                if host is None:
-                    continue
-                for name in [k for k in host.options if k.lower() == "identityfile"]:
-                    del host.options[name]
-                if old:
-                    host.options["IdentityFile"] = old
-                manager.update_host(host.parent_group, host.child_group, host.alias, host)
+            restored, failures = update_identity(manager, current, previous, identities,
+                                                 read_only=self.win.creds.host_is_read_only)
             self.win.tree.rebuild(refresh=False)
+            if self.presentation.source == source and self.presentation.run_key == key:
+                self.presentation.undone(tuple(restored), failures)
+            if failures:
+                self.win._notify(_("Some local key settings could not be restored. Review host configuration."),
+                                 Level.WARNING)
 
         self.undo = undo
-        self.win._notify(ngettext("{n} host uses the key now.", "{n} hosts use the key now.", count).format(n=count),
-                         Level.SUCCESS, action_label=_("Undo"), action=undo)
+        message = (ngettext("{n} host uses the key now.", "{n} hosts use the key now.", count).format(n=count)
+                   if not failed else _("Local IdentityFile: {ok} updated; {failed} not updated. Review host results.").format(
+                       ok=count, failed=len(failed)))
+        self.win._notify(message, Level.WARNING if failed else Level.SUCCESS,
+                         action_label=_("Undo") if previous else None, action=undo if previous else None)
         return count
 
     def ask(self) -> None:

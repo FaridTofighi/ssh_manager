@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Dict, Iterable, List, Optional, Sequence
 
 from ...multirun.engine import Target
 from ..i18n import _, ngettext
+from ..multirun_context import ensure_target_unchanged
 from ..theme.tokens import Level
 from .base import ControllerBase  # noqa: E402
 
@@ -88,7 +89,7 @@ class MultiRunController(ControllerBase):
         if host is None:
             raise LookupError("the host no longer exists")
         creds = self.win.creds
-        resolved = creds.host_with_resolved_identity(host)
+        resolved = ensure_target_unchanged(target, creds.host_with_resolved_identity(host))
         password = creds.resolve_password(host).password or ""
         settings = TransferSettings.for_host(resolved)[0]
         settings.timeout_connect = timeout
