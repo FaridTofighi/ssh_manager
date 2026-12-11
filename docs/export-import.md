@@ -26,6 +26,17 @@ The passphrase is typed twice, gets a strength hint and is never stored.
 Without one, the dialog says: *This file lists your servers, users and
 settings. It contains no passwords.*
 
+The structured dialog separates scope, included metadata, protection and privacy.
+Passphrase controls appear only while protection is enabled. Environment inclusion
+retains its existing option and definition-only settings exception. Smart-group
+availability still follows existing stored definitions; no new support is added.
+An unavailable or changed selected scope is rejected; it never
+silently expands to the whole Inventory. The same UUIDs and source are checked again
+after the file chooser. Server addresses, usernames, notes and classifications may
+still be sensitive even though secret contents are excluded. The format, encryption
+and import compatibility remain unchanged; see the
+[management standard](management-design-system.md#destination-and-export-configuration).
+
 The file (default name `ophion-YYYYMMDD-HHMM.ophion`) is written atomically
 with mode 0600; the file chooser asks before replacing a file; an unwritable
 folder shows the system's error. Read-only inventories can be exported. A

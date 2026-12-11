@@ -3012,3 +3012,25 @@ and reference governance are not weakened. No replacement reference is activated
 See [development state](../development-state.md) and the
 [shared configuration standard](../settings-design-system.md#inventory-destination-selection).
 This amendment does not reopen unrelated redesigns or broader Environment steps.
+
+## Owner mission amendment — Eight management and operations tools, 2026-12-11
+
+The owner authorizes one integrated modernization of Credentials, Known Hosts,
+SSH Keys, Tunnels, Run Command on Hosts, Install SSH Key on Hosts, Move Host and
+Export as Ophion File, including directly associated dialogs and shared native
+presentation. Reuse the implemented Settings, Relay and destination-picker
+contracts. Preserve domain engines, security, data formats, stable identities,
+checked persistence and lifecycle ownership. Bounded directly related corrections,
+focused nonvisual regressions, documentation and coherent local commits are
+authorized. This replaces the unsubmitted five-tool proposal. No remote push.
+
+For this mission only, visual and interactive UI testing is deferred to the owner:
+no GUI/manual/mapped tests, application walkthroughs, screenshots, geometry
+campaigns, visual comparisons/candidates/reference recovery or complete local gate.
+Mandatory Ruff/mypy, syntax, focused synthetic nonvisual tests, API/architecture,
+compatibility and Git checks remain required. Existing tests, CI, security and
+immutable-reference rules remain unchanged. All eight tools and their associated
+dialogs need consolidated owner inspection and subsequent reference maintenance;
+local implementation completion is not visual acceptance or full merge readiness.
+See the [management standard](../management-design-system.md) and current
+[development state](../development-state.md).

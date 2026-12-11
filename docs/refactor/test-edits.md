@@ -433,3 +433,24 @@ Intentional UI changes require future consolidated reference maintenance for fil
 panes, tools, table/header surfaces, security wording and transfer/properties/conflict
 presentation. Existing screenshot and interaction assertions remain for normal CI;
 no current visual/full-gate acceptance is implied by the nonvisual checkpoint.
+
+
+## 2026-12-11 — Eight management and operations tools
+
+Seven additive nonvisual modules provide 275 cases: management metadata (22),
+key/tunnel metadata (22), deployment (40), Host moves (56), export scope (47),
+export submission (28), and command/target presentation and lifecycle (60).
+Fixtures use synthetic metadata and temporary inventories or plain service doubles.
+AST harnesses execute exact orchestration methods without constructing GTK objects.
+The disjoint integrated existing selection adds 126 credential/trust/key/tunnel,
+command report/history, export/destination, stylesheet-source and compatibility cases.
+All 401 pass with zero failures/skips. No existing test/assertion, fixture, skip,
+ratchet, baseline, patch target, CI selector or reference artifact is changed.
+
+GUI-bearing modules and network-backed engine/deployment tests were deliberately
+not collected under the explicit owner exemption. This is not a skipped-test pass:
+interactive, rendered, visual and real-operation behavior remains owner-deferred.
+Intentional scene changes cover all eight managers/workspaces and related editors,
+confirmation/configuration/report surfaces. Existing UI/reference assertions remain
+for normal CI and future consolidated owner-approved maintenance. No complete-gate,
+snapshot, visual or remote-CI acceptance is implied.

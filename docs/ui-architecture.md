@@ -1,5 +1,17 @@
 # Ophion GTK UI architecture
 
+## Management and operations tools
+
+The [Management and Operations Workspace standard](management-design-system.md)
+defines shared native presentation for Credentials, Known Hosts, SSH Keys, Tunnels,
+multi-host commands, public-key deployment, Host moves and Ophion export.
+`widgets.management` and `widgets.action_groups` reuse Settings components and
+Relay tokens; domain presenters keep models/actions explicit. Existing controllers,
+registries, engines and persistence remain authoritative. Target selection remains
+distinct from writable destination selection. No generic executor or serializer is
+introduced. The current owner exemption defers GUI/visual acceptance and consolidated
+reference maintenance while retaining focused nonvisual and static checks.
+
 ## Universal session creation and temporary authentication (2026-12-11)
 
 `widgets/session_launcher.py` shares the native New Session menu between the

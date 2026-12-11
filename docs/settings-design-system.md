@@ -1,5 +1,10 @@
 # Native configuration design standard: Settings and Hosts
 
+The [Management and Operations Workspace standard](management-design-system.md)
+extends these components to existing resource managers and operations tools.
+Settings action-group compatibility functions delegate to shared native helpers;
+the accepted Settings composition and behavior remain unchanged.
+
 ## Inventory destination selection
 
 `GroupPickerDialog` is the reusable Choose destination surface. Its public

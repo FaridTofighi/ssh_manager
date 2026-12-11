@@ -1,5 +1,13 @@
 # Ophion UI design system ("Relay")
 
+## Management and operations tools
+
+Use the [Management and Operations Workspace standard](management-design-system.md)
+for resource tables, metadata inspectors, contextual action groups, operational
+target/results layouts and structured export configuration. Shared management
+styles remain scoped to those windows and use the existing Relay palette/density.
+Do not create tool-specific themes or replace domain engines to share presentation.
+
 ## Inventory destination picker
 
 Choose destination uses shared native configuration components: header, search,

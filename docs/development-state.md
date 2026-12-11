@@ -1,5 +1,63 @@
 # Ophion development checkpoint
 
+## Latest checkpoint — Eight-tool Management and Operations modernization, 2026-12-11
+
+Starting state: clean `feature/environments`, HEAD
+`f04b07bbfcaada46a54784cc9490af8d5aaccc8a`. The owner authorized all eight tools,
+associated dialogs, shared presentation, bounded integration fixes, focused
+nonvisual validation, documentation and coherent local commits. No remote push.
+This mission replaces the unsubmitted five-tool proposal and preserves completed
+Settings, Host, Inventory, Macro, File Transfer, Launcher and Destination work.
+
+Implemented: searchable Credentials and Known Hosts management; SSH key metadata
+and contextual actions; actual-state Tunnel management; a command workspace with
+shared hierarchical target selection and output inspection; a public-key deployment
+workspace with independent local IdentityFile outcomes; Move Host through the shared
+destination picker; structured Ophion export scope/metadata/protection/privacy.
+Associated editors, confirmations, reports and native choosers retain their original
+owners and behavior. The [management standard](management-design-system.md) defines
+shared Settings-based headers, action groups, tables, plain-text inspectors and
+scoped Relay surfaces. Existing native models, columns, defaults, menus, shortcuts,
+registries and execution services remain authoritative.
+
+Bounded correctness changes revalidate command/deployment targets and source ownership
+after nested confirmation and before connection; reject closed owners; preserve the
+run's key identity for verified IdentityFile changes; check detached Inventory writes
+and read-only restrictions; validate Move source/destination identities and preserve
+bindings/favorites/colors; reject stale or unavailable export scope rather than
+broadening it. No backend, schema, crypto, authentication, trust or export-format
+replacement. Selecting a row never launches an operation.
+
+Final focused nonvisual validation: **401 passed, zero failures/skips**, across three
+disjoint selections (126 existing in 10.27s; 215 new in 0.67s; 60 new command/target
+cases in 0.28s). Seven additive modules supply 275 cases. Synthetic temporary
+inventories/key/trust fixtures, metadata values, controller doubles and exact-method
+AST harnesses were used; no real infrastructure or owner data. Mandatory Ruff 0.14.2
+and mypy 1.18.2/eight modules PASS; API zero missing/changed and architecture zero
+regressions; 42 changed/new Python files pass Python 3.10 syntax and in-memory
+compilation under Python 3.13.5. Whitespace, aliases and patch targets pass.
+Intermediate unused/missing imports and class-growth findings were corrected by
+bounded extraction; no tests, assertions, strict scope, allowlists or CI were weakened.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No application launch, GTK widget/UI tests, mapped validation, screenshots, geometry
+campaigns, visual comparisons/candidates, full gate or real operations. Actual visual
+hierarchy, geometry, keyboard/focus, accessibility, live theme/density and runtime UX
+remain unverified. All eight primary surfaces and affected associated dialogs require
+one consolidated owner inspection and later approved reference maintenance. Approved
+reference source `a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, thresholds,
+masks and CI policy are unchanged; no replacement activated.
+
+Limits: Folder identities remain path/stat based, and existing multi-file moves can
+partially persist on failure. Submission guards do not add cross-process locking or
+host-plus-credential atomicity. Existing synchronous metadata/export-document assembly
+and operation lifetimes remain; this is not a backend performance rewrite. Closing
+deployment retains its existing non-cancelling behavior. Implementation and local
+validation readiness do not imply visual acceptance, remote CI or full push/merge
+readiness. Next action: direct owner inspection of all eight tools, then consolidated
+reference review. Final commit hashes, exact modified paths, scope matrix and Git state:
+`/home/farid/Documents/ophion-evidence/eight-tools-20261211/integrated-report.md`.
+
 ## Latest checkpoint — Inventory Destination Picker, 2026-12-11
 
 This owner-authorized mission supersedes earlier scope statements only for the
