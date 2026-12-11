@@ -1137,9 +1137,10 @@ def build_css(
     from .settings import stylesheet as settings_stylesheet
     from .file_transfer import stylesheet as transfer_stylesheet
     from .macro_management import stylesheet as macro_stylesheet
+    from .management import stylesheet as management_stylesheet
 
     return (_TEMPLATE.substitute(values) + settings_stylesheet(tokens) + transfer_stylesheet(tokens)
-            + macro_stylesheet(tokens))
+            + macro_stylesheet(tokens) + management_stylesheet(tokens))
 
 
 _COLOR_REF = re.compile(r"@([A-Za-z_][A-Za-z0-9_]*)")

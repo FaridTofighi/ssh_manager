@@ -9,35 +9,21 @@ from gi.repository import Gtk, Pango
 from ..i18n import _
 from ..theme.tokens import Space
 from ..widgets.forms import wrapped_label
+from ..widgets import action_groups
 
 
 def wrap_action(button: Gtk.Button) -> Gtk.Button:
     """Keep a long native action label readable without widening its page."""
-    label = button.get_child()
-    if isinstance(label, Gtk.Label):
-        label.set_line_wrap(True)
-        label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        label.set_max_width_chars(32)
-    return button
+    return action_groups.wrap_action(button)
 
 
 def action_row() -> Gtk.FlowBox:
     """Native focusable buttons wrap instead of squeezing neighboring controls."""
-    row = Gtk.FlowBox()
-    row.set_selection_mode(Gtk.SelectionMode.NONE)
-    row.set_min_children_per_line(1)
-    row.set_max_children_per_line(5)
-    row.set_column_spacing(Space.XS)
-    row.set_row_spacing(Space.XS)
-    row.set_halign(Gtk.Align.FILL)
-    row.set_hexpand(True)
-    row.get_style_context().add_class("settings-actions")
-    return row
+    return action_groups.action_row()
 
 
 def add_action(row: Gtk.FlowBox, button: Gtk.Button) -> None:
-    row.add(wrap_action(button))
-    button.get_parent().set_can_focus(False)
+    action_groups.add_action(row, button)
 
 
 def shortcut_row(title: str, accel: Gtk.Label) -> tuple[Gtk.Box, Gtk.FlowBox]:
