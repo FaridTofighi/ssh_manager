@@ -1,37 +1,39 @@
-"""Choose (or create) a parent/child group destination.
-
-Up to :data:`LARGE` entries the parent and child groups are combo boxes; with more
-(a top-level group with hundreds of child groups) a combo's menu would be taller
-than the screen, so a :class:`SearchableList` takes its place. ``selected()``
-answers the same either way.
-"""
+"""Choose an inventory destination in a native, searchable folder hierarchy."""
 
 from __future__ import annotations
 
+import warnings
+from pathlib import Path
 from typing import Callable, Optional, Tuple
 
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk  # type: ignore  # noqa: E402
+from gi.repository import Gdk, Gtk  # type: ignore  # noqa: E402
 
 from ...config import ConfigManager  # noqa: E402
 from ..i18n import _  # noqa: E402
-from ..constants import Icons  # noqa: E402
-from ..theme.tokens import Size  # noqa: E402
-from ..validation import validators_for  # noqa: E402
-from ..widgets.icons import add_combo_icon  # noqa: E402
-from ..widgets.forms import FormSection  # noqa: E402
-from ..widgets.searchable_list import SearchableList  # noqa: E402
+from ..constants import Icons as Icons  # noqa: E402
+from ..theme.tokens import Size as Size  # noqa: E402
+from ..validation import validators_for as validators_for  # noqa: E402
+from ..widgets.icons import add_combo_icon as add_combo_icon  # noqa: E402
+from ..widgets.forms import FormSection as FormSection  # noqa: E402
+from ..widgets.searchable_list import SearchableList as SearchableList  # noqa: E402
+from ..destinations import (  # noqa: E402
+    Destination, DestinationError, DestinationSnapshot, DestinationSource, capture_destination, snapshot,
+)
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
+from .group_picker_content import GroupPickerContent, picker_header  # noqa: E402
 
 
-LARGE = 30  # more entries than this: a searchable list instead of a combo box
-LIST_HEIGHT = 4 * 26  # two lists may be shown: about four rows each (the dialog can be resized)
+# Compatibility constants/imports remain available to existing patch targets.
+# The native hierarchy no longer has a flat-control cutoff.
+LARGE = 30
+LIST_HEIGHT = 4 * 26
 
 
 class GroupPickerDialog(BaseDialog):
-    """Pick an existing child group, or type the name of a new one."""
+    """Return the captured destination and the existing legacy selection tuple."""
 
     def __init__(
         self,
@@ -45,137 +47,92 @@ class GroupPickerDialog(BaseDialog):
         accept_label: str = "",
         color_for: Optional[Callable[[str, str], str]] = None,
     ) -> None:
-        parents = sorted(manager.tree.keys(), key=str.lower)
-        large_parents = len(parents) > LARGE
-        large_children = any(len(children) > LARGE for children in manager.tree.values())
-        BaseDialog.__init__(self, parent, title, size=DialogSize.MEDIUM if large_parents or large_children
-                            else DialogSize.SMALL, resizable=large_parents or large_children)
+        load_error = ""
+        try:
+            model = snapshot(manager)
+        except DestinationError as exc:
+            load_error = _(str(exc))
+            model = DestinationSnapshot((), DestinationSource(manager, Path(manager.base_dir)))
+        BaseDialog.__init__(self, parent, title, size=DialogSize.LARGE, height=600, resizable=True)
+        self.get_style_context().add_class("settings-window")
         self._manager = manager
         self._allow_new_child = allow_new_child
-
-        section = FormSection()
-        self._parent_combo = Gtk.ComboBoxText()
-        self._parent_list: Optional[SearchableList] = None
-        # The folder icons in each group's tree colour (ColorController.item_color_for), as in the tree.
-        add_combo_icon(self._parent_combo, Icons.FOLDER, "icon_default", Size.ICON,
-                       color_for=(lambda model, it: color_for(model.get_value(it, 0) or "", "")) if color_for else None)
-        for name in parents:
-            self._parent_combo.append_text(name)
-        if initial_parent and initial_parent in parents:
-            self._parent_combo.set_active(parents.index(initial_parent))
-        elif parents:
-            self._parent_combo.set_active(0)
-        if large_parents:
-            self._parent_list = SearchableList(
-                [(name, name) for name in parents], initial=self._parent_combo.get_active_text(),
-                search_label=_("Search the parent groups"), list_label=_("Parent groups"), min_height=LIST_HEIGHT)
-            self._parent_list.view.get_selection().connect("changed", lambda *_: self._refresh_child_combo(None))
-            section.add(_("_Parent group"), self._parent_list)
-        else:
-            section.add(_("_Parent group"), self._parent_combo)
-
-        self._child_combo = Gtk.ComboBoxText()
-        self._child_list: Optional[SearchableList] = None
-        add_combo_icon(self._child_combo, Icons.FILE_CONF, "icon_default", Size.ICON,
-                       color_for=(lambda model, it: color_for(self._active_parent() or "", model.get_value(it, 1) or ""))
-                       if color_for else None)
-        if large_children:
-            self._child_list = SearchableList(search_label=_("Search the child groups"), list_label=_("Child groups"),
-                                              min_height=LIST_HEIGHT)
-            section.add(_("_Child group"), self._child_list)
-        else:
-            section.add(_("_Child group"), self._child_combo)
-
-        self._new_child_entry = Gtk.Entry()
-        self._new_child_entry.set_placeholder_text(_("new-group.conf"))
-        self._new_child_entry.set_activates_default(True)
-        self._new_row = None
-        if allow_new_child:
-            self._new_row = section.add(
-                _("_New child group"),
-                self._new_child_entry,
-                help_text=_("Leave empty to use the selected child group."),
-                validator=lambda value: validators_for(manager)["child_path"](value) if value.strip() else None,
-            )
-        self.add_body(section)
-
-        self._error = Gtk.Label()
-        self._error.set_xalign(0.0)
-        self._error.get_style_context().add_class("form-error")
-        self._error.set_no_show_all(True)
+        self._captured: Optional[Destination] = None
+        # Retain names required by the API baseline, without hidden GTK controls.
+        self._parent_combo = None
+        self._parent_list = None
+        self._child_combo = None
+        self._child_list = None
+        self._content = GroupPickerContent(
+            model, allow_new=allow_new_child, changed=self._changed, color_for=color_for)
+        self._new_child_entry = self._content.new_entry
+        self._new_row = self._content.new_row if allow_new_child else None
+        self._error = self._content.error
+        self.add_body(picker_header(title))
+        self.add_body(self._content, expand=True)
+        self.add_body(self._content.summary)
         self.add_body(self._error)
-
         self.add_cancel()
         self.add_primary(accept_label or _("_Apply"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            self.get_action_area().get_style_context().add_class("settings-footer")
         self.set_response_validator(self._validate)
-        self.set_initial_focus(self._parent_list.entry if self._parent_list is not None else self._parent_combo)
-        self._parent_combo.connect("changed", lambda *_: self._refresh_child_combo(None))
-        self._refresh_child_combo(initial_child)
+        self.connect("key-press-event", self._key_press)
+        self.set_initial_focus(self._content.tree.search)
+        self._content.tree.select_initial(initial_parent, initial_child)
         self.show_all()
+        self._content.sync()
+        if load_error:
+            self._content.set_error(load_error)
+            self._content.tree.set_sensitive(False)
+
+    @property
+    def destination(self) -> Optional[Destination]:
+        """An immutable reference, authority-captured when acceptance succeeds."""
+        return self._captured or self._content.destination
 
     def selected(self) -> Optional[Tuple[str, str, bool]]:
-        """``(parent, child, create_child)`` or ``None``."""
-
-        parent = self._active_parent()
-        if not parent:
-            return None
-        new_child = self._new_child_entry.get_text().strip() if self._allow_new_child else ""
-        if new_child:
-            return parent, new_child, True
-        if self._child_list is not None:
-            chosen = self._child_list.selected()
-            if chosen is None:
-                return None
-            child = chosen[0]
-        elif self._child_combo.get_active() < 0:
-            return None
-        else:
-            child = self._child_combo.get_active_id() or ""  # "" = directly in the top-level group (app store)
-        if not child and not getattr(self._manager, "allows_display_names", False):
-            return None
-        return parent, child, False
+        """``(parent, child, create_child)`` or ``None``; never an implicit first row."""
+        destination = self.destination
+        return destination.legacy if destination is not None else None
 
     def _validate(self, response: int) -> bool:
         if not is_accept(response):
             return True
-        if self._new_row is not None and not self._new_row.validate():
+        destination = self._content.destination
+        if destination is None:
+            self._content.set_error(_("Choose a destination folder or finish the new folder draft."))
+            (self._new_child_entry if self._content.editing else self._content.tree.view).grab_focus()
             return False
-        if self.selected() is None:
-            message = (
-                _("Choose a child group or enter a new name.")
-                if self._allow_new_child
-                else _("Choose a child group.")
-            )
-            self._error.set_text(message)
-            self._error.show()
+        try:
+            self._captured = capture_destination(self._manager, destination)
+        except DestinationError as exc:
+            self._captured = None
+            self._content.set_error(_(str(exc)))
             return False
-        self._error.hide()
+        self._content.set_error("")
         return True
 
     def _active_parent(self) -> Optional[str]:
-        if self._parent_list is not None:
-            chosen = self._parent_list.selected()
-            return chosen[0] if chosen is not None else None
-        return self._parent_combo.get_active_text()
+        node = self._content.tree.node
+        return node.parent if node is not None else None
 
     def _refresh_child_combo(self, initial_child: Optional[str]) -> None:
-        self._child_combo.remove_all()
-        parent = self._active_parent()
-        if not parent:
-            if self._child_list is not None:
-                self._child_list.set_items([])
-            return
-        names = sorted((n for n in self._manager.tree.get(parent, {}) if n), key=str.lower)
-        if getattr(self._manager, "allows_display_names", False):
-            names.insert(0, "")  # hosts may sit directly in a top-level group
-        if self._child_list is not None:
-            labels = [(name, name or _("(directly in “{group}”)").format(group=parent)) for name in names]
-            first = initial_child if initial_child in names else (names[0] if names else None)
-            self._child_list.set_items(labels, first)
-            return
-        for name in names:
-            self._child_combo.append(name or "", name or _("(directly in “{group}”)").format(group=parent))
-        if initial_child and initial_child in names:
-            self._child_combo.set_active(names.index(initial_child))
-        elif names:
-            self._child_combo.set_active(0)
+        """Compatibility entrypoint: reveal an explicit child in the hierarchy."""
+        self._content.tree.select_initial(self._active_parent(), initial_child)
+
+    def _changed(self) -> None:
+        self._captured = None
+        if self.primary_button is not None:
+            self.primary_button.set_sensitive(self._content.destination is not None)
+
+    def _key_press(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        return event.keyval == Gdk.KEY_Escape and self._content.cancel_draft()
+
+    def _scroll_body(self, limit: int) -> None:
+        # The hierarchy already scrolls. Keep its header, summary and responses
+        # outside that scroller when BaseDialog applies its monitor-height clamp.
+        self._fitted = True
+        width, _height = self.get_default_size()
+        self.set_default_size(width, limit)

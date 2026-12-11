@@ -1,5 +1,23 @@
 # Test edits (R4)
 
+## 2026-12-11 — Inventory Destination Picker
+
+No existing assertions, skips, fixtures, CI selectors, baselines, architecture
+allowances or approved artifacts change. Additive pure tests cover destination
+hierarchy/search, stable identity, staged naming and backend revalidation; plain
+controller doubles cover retained drafts, cancellation, template/Quick Connect
+invocation, safe retries and failed-write publication across synthetic backends.
+No GTK objects, application initialization, remote infrastructure or owner inventory
+are used by these new tests.
+
+Existing `GroupPickerTests` in `test_child_group_chooser.py` assert the superseded
+combo/list cutoff and first-item auto-selection. They remain intact and unexecuted
+under the owner's explicit exemption. Future owner-accepted UI maintenance should
+cover the hierarchical model, explicit selection, independent search expansion,
+staged rows and persistent actions, preserving unrelated behavior and thresholds.
+This checkpoint does not claim those old presentation assertions or the full gate
+pass. Destination/Add Host references await consolidated owner approval.
+
 ## 2026-12-11 — Universal Session Launcher and credential-aware Quick Connect
 
 No existing test/assertion/skip, fixture, CI selector, API baseline, architecture

@@ -18,7 +18,7 @@ from ...secure_store import SecureStoreError  # noqa: E402
 from ...host_utils import host_option  # noqa: E402
 from ...templates import HostTemplate, built_in_templates  # noqa: E402
 from ..dialogs.base import is_accept  # noqa: E402
-from . import environment_actions  # noqa: E402
+from . import environment_actions, host_destination  # noqa: E402
 from ..dialogs.bulk_tag import BulkTagDialog  # noqa: E402
 from ..dialogs.group_picker import GroupPickerDialog  # noqa: E402
 from ..dialogs.host_dialog import HostDialog  # noqa: E402
@@ -87,9 +87,12 @@ class HostActions(ControllerBase):
         colors = getattr(self.win, "colors", None)
         if colors is not None:
             kwargs.setdefault("color_for", colors.item_color_for)  # folder icons as in the tree
-        picker = GroupPickerDialog(self.win, self.win.manager, title, **kwargs)
+        picker = GroupPickerDialog(kwargs.pop("transient_for", self.win), self.win.manager, title, **kwargs)
         try:
-            return picker.selected() if is_accept(picker.run()) else None
+            if not is_accept(picker.run()):
+                return None
+            self._picked_destination = getattr(picker, "destination", None)
+            return picker.selected()
         finally:
             picker.destroy()
 
@@ -97,6 +100,9 @@ class HostActions(ControllerBase):
                         child: str) -> Tuple[Optional[HostEntry], Optional[str], Optional[PasswordChoice]]:
         """Run ``dialog``; return ``(host, shared credential id, password choice)`` (``host`` None = cancelled)."""
 
+        flow = getattr(dialog, "_inventory_destination_flow", None)
+        if isinstance(flow, host_destination.AddDestinationFlow):
+            return flow.run()
         try:
             if not is_accept(dialog.run()):
                 return None, None, None
@@ -205,45 +211,7 @@ class HostActions(ControllerBase):
         ``prefill`` (an unsaved Quick Connect host) fills the dialog ("Save to Inventory").
         """
 
-        target = self.selected_target()
-        create_child = False
-        if target is not None:
-            parent, child = target
-        else:
-            parent, child = self.win.tree.infer_target_group()  # where the chooser starts
-            if parent and parent.startswith(SHARED_PREFIX):  # a shared inventory is read-only: one of yours
-                parent, child = None, None
-            selection = self.pick_group(
-                _("Choose a Group for the New Host"),
-                allow_new_child=True,
-                initial_parent=parent,
-                initial_child=child or None,
-                accept_label=_("_Continue"),
-            )
-            if not selection:
-                return
-            parent, child, create_child = selection
-
-        if prefill is not None:
-            dialog = self.host_dialog(prefill, for_copy=True)
-            dialog.set_title(_("Save to Inventory"))
-        else:
-            dialog = self.host_dialog(template_defaults=template.defaults if template else None)
-        host, cred_id, choice = self.run_host_dialog(dialog, parent, child)
-        if not host:
-            return
-        if create_child:
-            ok, msg = self.win.manager.create_child_group(parent, child)
-            self.log_event(msg, ok)
-            if not ok:
-                return
-        success, msg = self.win.manager.add_host(parent, child, host)
-        if not success:
-            self.log_event(msg, False)
-        if success:
-            _finish_host_save(self, host, cred_id, choice, msg)
-            self.win.tree.rebuild(refresh=True)
-            self.win.tree.select_host(parent, child, host.alias)
+        host_destination.prompt(self, template, prefill, _finish_host_save)
 
     def save_to_inventory(self, host: HostEntry) -> None:
         """Save an unsaved (Quick Connect) host: the host dialog, filled in, then a group to put it in."""

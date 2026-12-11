@@ -1,5 +1,17 @@
 # Ophion UI design system ("Relay")
 
+## Inventory destination picker
+
+Choose destination uses shared native configuration components: header, search,
+New folder, efficient hierarchy, complete selected-path summary and persistent
+response footer. Organization reuses it through Change without rebuilding Host
+fields. Structural directories, Host destinations and staged rows have truthful
+distinct behavior; readonly/shared states use text as well as styling. See the
+[shared configuration standard](settings-design-system.md#inventory-destination-selection)
+for identity, search, staging, geometry and owner-deferred acceptance. This is the
+preferred pattern for future compatible destination workflows, with no independent
+theme or global Sidebar geometry change.
+
 ## Session creation surfaces
 
 The Workspace header retains a selection-independent plus/chevron New Session

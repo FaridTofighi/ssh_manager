@@ -1,5 +1,59 @@
 # Ophion development checkpoint
 
+## Latest checkpoint — Inventory Destination Picker, 2026-12-11
+
+This owner-authorized mission supersedes earlier scope statements only for the
+destination picker and directly related Add Host workflow. Starting state: clean
+`feature/environments`, HEAD `1d867b75ef1aa45f9cf39f9bc09aa9214a07916d`.
+Local commits are authorized; no remote push is authorized. Completed Launcher,
+Macro, Inventory, File Transfer, Host and Settings work remains preserved.
+
+The old flat Parent/Child controls are replaced by a native hierarchical picker.
+One metadata snapshot provides actual folders, stable Store UUIDs, Folder path
+destinations, direct Host counts and eligibility. Search retains ancestors and
+separates temporary reveal from ordinary expansion; hidden selections remain in
+the full-path summary. New folder stages a labelled preview, never writes on
+selection or cancellation. Organization exposes Inventory location and Change
+without rebuilding Host fields. Existing real writable contexts bypass the picker;
+templates and Quick Connect Save to Inventory share this flow. Move callers retain
+the existing picker API and their own persistence semantics.
+
+Submission revalidates source identity, UUID/path or Folder source/ancestor identity
+before mutation. Failed Host saves retain the form. The pre-existing separate
+create-group/add-host boundary remains: a group created after acceptance is retained
+and disclosed if the Host write fails; retry does not create it twice. Credentials
+still use the existing separate service and truthful partial-outcome reporting.
+No backend schema, authentication, Environment registry or Edit Host move expansion.
+
+Integrated nonvisual checks: **150 passed in 6.65s, zero failures/skips**. The 72
+additive cases cover hierarchy, search, naming, identity, cancellation, stale-state
+checks, failed writes, retry and invocation. Existing backend/Host, architecture,
+API, alias and patch-target contracts remain. DISPLAY/WAYLAND_DISPLAY were unset;
+tests use synthetic temporary inventories and plain controller doubles, no GTK
+objects or UI initialization. Mandatory Ruff 0.14.2/mypy 1.18.2 eight-module scope,
+API/architecture ratchets, Python 3.10 syntax/compilation and whitespace pass.
+Initial new-test fixture errors were corrected without changing assertions.
+Source review removed an unnecessary failure reload that could recreate a removed
+Folder base; the additive regression proves it remains absent after save failure.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No GUI/manual/mapped tests, screenshots, visual snapshots or full gate. Actual
+geometry, keyboard/focus and accessibility acceptance remain unverified. Existing
+GroupPicker GUI assertions describe the superseded flat controls and remain
+unmodified/unexecuted. Consolidated owner acceptance and destination/Add Host
+reference maintenance are pending. Approved source
+`a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, thresholds and CI are unchanged.
+
+Limits: Folder identities remain paths plus submission-time file checks, not durable
+UUIDs or new atomic cross-process locking. Empty nested filesystem directories not
+represented in the authoritative Inventory tree are not scanned into the picker.
+Empty Inventory needs an existing group-creation action before adding a Host.
+Implementation/local-checkpoint readiness does not imply complete push/merge or
+visual acceptance. Next action: owner inspection, then consolidated reference review.
+
+Final commit, exact changed files, commands and Git state:
+`/home/farid/Documents/ophion-evidence/destination-picker-20261211/destination-picker-report.md`.
+
 ## Latest checkpoint — Universal Session Launcher and Quick Connect, 2026-12-11
 
 This mission supersedes previous scope below only as authorized by the owner.
