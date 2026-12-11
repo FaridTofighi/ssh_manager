@@ -139,16 +139,7 @@ class ConfigViewerDialog(BaseDialog):
 
     # --------------------------------------------------------------- content
     def _load(self) -> None:
-        text, error = _safe_read(self._path)
-        if error:
-            self._set_text(error)
-            return
-        if not text.strip():
-            self._set_text("")
-            self._status_label.set_text(_("{path} is empty.").format(path=self._path))
-            return
-        self._set_text(text)
-        self._populate_results(validate_config(text))
+        _load_config(self)
 
     def _set_text(self, text: str) -> None:
         self._buffer.set_text(text)
@@ -183,11 +174,11 @@ class ConfigViewerDialog(BaseDialog):
 
     # ---------------------------------------------------------------- editing
     def _set_editing(self, editing: bool) -> None:
-        self._editing = editing
-        self._text_view.set_editable(editing)
-        self._save_button.set_sensitive(editing)
-        if self._edit_toggle.get_active() != editing:
-            self._edit_toggle.set_active(editing)
+        self._editing = editing and self._edit_toggle.get_sensitive()
+        self._text_view.set_editable(self._editing)
+        self._save_button.set_sensitive(self._editing)
+        if self._edit_toggle.get_active() != self._editing:
+            self._edit_toggle.set_active(self._editing)
 
     def _on_edit_toggled(self, button: Gtk.ToggleButton) -> None:
         self._set_editing(button.get_active())
@@ -223,6 +214,8 @@ class ConfigViewerDialog(BaseDialog):
 
     # --------------------------------------------------------- import/export
     def _load_imported(self, text: str, source: str, *, git_hint: bool = False) -> None:
+        if not self._edit_toggle.get_sensitive():
+            return
         self._set_editing(True)
         self._buffer.set_text(text)
         self._dirty = True
@@ -234,10 +227,9 @@ class ConfigViewerDialog(BaseDialog):
         src = choose_open_file(self, _("Import SSH Config"))
         if not src:
             return
-        try:
-            text = Path(src).read_text(encoding="utf-8")
-        except Exception as exc:
-            self._status_label.set_text(_("Import failed: {error}").format(error=exc))
+        text, error = _safe_read(Path(src))
+        if error:
+            self._status_label.set_text(_("Import failed: {error}").format(error=error))
             return
         self._load_imported(text, src)
 
@@ -252,10 +244,9 @@ class ConfigViewerDialog(BaseDialog):
             if not picked:
                 return
             target = Path(picked)
-        try:
-            text = target.read_text(encoding="utf-8")
-        except Exception as exc:
-            self._status_label.set_text(_("Import failed: {error}").format(error=exc))
+        text, error = _safe_read(target)
+        if error:
+            self._status_label.set_text(_("Import failed: {error}").format(error=error))
             return
         self._load_imported(text, str(target), git_hint=(dir_path / ".git").exists())
 
@@ -308,3 +299,18 @@ class ConfigViewerDialog(BaseDialog):
             return
         extra = _(" (Git repository detected; commit manually.)") if (Path(directory) / ".git").exists() else ""
         self._status_label.set_text(_("Exported to {path}.").format(path=target_path) + extra)
+
+
+def _load_config(dialog: ConfigViewerDialog) -> None:
+    """Keep read failures out of editable/exportable configuration content."""
+    text, error = _safe_read(dialog._path)
+    dialog._edit_toggle.set_sensitive(not error or not dialog._path.exists())
+    dialog._set_editing(False)
+    dialog._set_text(text)
+    dialog._populate_results([])
+    if error:
+        dialog._status_label.set_text(error)
+    elif not text.strip():
+        dialog._status_label.set_text(_("{path} is empty.").format(path=dialog._path))
+    else:
+        dialog._populate_results(validate_config(text))

@@ -1,5 +1,15 @@
 # Test edits (R4)
 
+## 2026-12-11 — SSH config viewer binary-file safety follow-up
+
+Additive `test_config_viewer_safety.py` supplies 19 nonvisual cases for strict UTF-8
+and NUL rejection, lossless Unicode, missing/unreadable files, pre-write validation,
+Store database exclusion, single-file/Folder routing, noneditable read failures and
+failed imports retaining drafts. Temporary synthetic files and exact-method AST
+harnesses with plain ports only; no GTK initialization/widgets or owner files.
+Together with four unchanged existing config-viewer tests: 23 pass, no failures or
+skips. No existing assertions, CI selectors, reference artifacts or ratchets change.
+
 ## 2026-12-11 — Inventory Destination Picker
 
 No existing assertions, skips, fixtures, CI selectors, baselines, architecture

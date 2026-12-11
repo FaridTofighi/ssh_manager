@@ -1,5 +1,32 @@
 # Ophion development checkpoint
 
+## Follow-up — SSH config viewer binary-file failure, 2026-12-11
+
+Starting from clean `250e92a` on `feature/environments`, the owner reported a
+UnicodeDecodeError while opening the SSH config viewer. Source inspection found
+that the action could select the Store backend's SQLite database through its
+file-valued `base_dir`. Store databases are now excluded from SSH-config routing;
+existing single-file and Folder backend fallback selection remains unchanged.
+
+Strict UTF-8 reads now return a contextual error for invalid encoding or NUL-bearing
+binary data. Read errors remain outside editable/exportable content; existing
+unreadable targets disable editing. Imports retain the draft on read failure.
+Saving rechecks an existing target before backup/write and refuses binary content,
+including a file replaced since loading. Missing SSH configs can still be created.
+No encoding guessing, lossy replacement, database conversion or Inventory mutation.
+
+Focused synthetic regression selection: **23 passed, zero failures/skips** (19 new,
+four existing). Mandatory Ruff/mypy eight-module checks, API and architecture checks
+PASS with zero regressions; Python 3.10 syntax, compilation and whitespace PASS.
+Evidence: `ophion-evidence/eight-tools-20261211/config-viewer-fix/` beside the repo.
+Existing assertions, reference artifacts, CI and ratchets remain unchanged.
+
+Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+No GUI execution, owner-file reads, remote connections or full quality gate. The
+reported `/home/farid/Documents/ssh_manager` runtime checkout is unavailable here;
+apply the local fix from `/home/farid/Documents/ssh` to that checkout if separate.
+Local commit is authorized; no remote push. Owner reopening remains unverified.
+
 ## Follow-up — shared GTK table initialization crash, 2026-12-11
 
 Owner runtime traces from `/home/farid/Documents/ssh_manager` establish a real

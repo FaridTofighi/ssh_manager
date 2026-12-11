@@ -26,7 +26,12 @@ def _safe_read(path: Path) -> Tuple[str, str]:
     if not path.exists():
         return "", f"File not found: {path}"
     try:
-        return path.read_text(encoding="utf-8"), ""
+        text = path.read_text(encoding="utf-8")
+        if "\x00" in text:
+            return "", f"Unable to open {path}: expected a UTF-8 SSH config, not a binary file."
+        return text, ""
+    except UnicodeDecodeError:
+        return "", f"Unable to open {path}: this is not a UTF-8 text file. Choose an SSH config file."
     except OSError as exc:
         return "", f"Unable to read {path}: {exc}"
 
@@ -74,6 +79,12 @@ def save_config_text(path: Path, text: str) -> Path:
 
     if not text.strip():
         raise ValueError("Cannot save an empty config.")
+    if "\x00" in text:
+        raise ValueError("Cannot save binary data as an SSH config.")
+    if path.exists():
+        _previous, error = _safe_read(path)
+        if error:
+            raise ValueError(error)
     backup = path.with_suffix(path.suffix + ".bak")
     try:
         if path.exists():
