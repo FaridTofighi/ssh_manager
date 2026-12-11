@@ -1,5 +1,30 @@
 # Ophion development checkpoint
 
+## Follow-up — shared GTK table initialization crash, 2026-12-11
+
+Owner runtime traces from `/home/farid/Documents/ssh_manager` establish a real
+startup failure in Credentials, SSH Keys and Tunnels after the modernization.
+The shared helper incorrectly called `TreeView.set_enable_grid_lines`; GTK3 exposes
+`set_grid_lines`. The one-line shared correction covers every management-table
+consumer. The runtime checkout is unavailable in this workspace; the fix is made
+in `/home/farid/Documents/ssh`, starting from clean `6a51b2f` on
+`feature/environments`. Apply the follow-up commit to the running checkout.
+
+A new six-case metadata-only regression checks shared helper method names against
+the installed GTK3 typelib, including inherited classes and interfaces. It imports
+GIRepository only, never initializes GTK or constructs widgets. It reproduced the
+reported invalid call before the fix and passes afterward. Together with existing
+management/key/tunnel metadata cases, 50 checks pass (zero failures/skips).
+The initial test scanner needed interface traversal for valid CellLayout methods;
+that fixture correction retained all assertions. Mandatory lint, API/architecture,
+syntax and whitespace results are recorded in the external table-api-fix evidence.
+
+The earlier nonvisual checkpoint did not establish runtime dialog initialization.
+Actual reopening and visual/interactive acceptance remain deferred to the owner;
+no application launch, GUI tests, screenshots or full gate. Existing references,
+security behavior, table data and selection are unchanged. Local correction commit
+is authorized by the ongoing mission; no remote push.
+
 ## Latest checkpoint — Eight-tool Management and Operations modernization, 2026-12-11
 
 Starting state: clean `feature/environments`, HEAD

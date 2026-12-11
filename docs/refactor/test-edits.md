@@ -454,3 +454,13 @@ Intentional scene changes cover all eight managers/workspaces and related editor
 confirmation/configuration/report surfaces. Existing UI/reference assertions remain
 for normal CI and future consolidated owner-approved maintenance. No complete-gate,
 snapshot, visual or remote-CI acceptance is implied.
+
+
+## 2026-12-11 — Management GTK API correction
+
+Add six metadata-only contract cases for the shared management helper's GTK method
+calls. GIRepository reads the GTK3 typelib without importing GTK, creating widgets
+or initializing a display. Parent/interface traversal avoids confusing inherited
+methods with missing APIs. The new check fails for the owner's reported
+`set_enable_grid_lines` error and passes with GTK3 `set_grid_lines`. Existing
+assertions and GUI tests remain unchanged. This check is not UI acceptance.

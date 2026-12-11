@@ -103,7 +103,7 @@ def configure_table(view: Gtk.TreeView) -> None:
         return
     view._management_table = True
     view.get_style_context().add_class("management-table")
-    view.set_enable_grid_lines(Gtk.TreeViewGridLines.NONE)
+    view.set_grid_lines(Gtk.TreeViewGridLines.NONE)
     view.set_rules_hint(False)
     view.connect("style-updated", _table_density)
     _table_density(view)
