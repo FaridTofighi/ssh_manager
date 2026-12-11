@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
-from typing import Callable, Optional, Tuple
+from typing import Callable, Optional, Sequence, Tuple
 
 import gi
 
@@ -19,6 +19,7 @@ from ..validation import validators_for as validators_for  # noqa: E402
 from ..widgets.icons import add_combo_icon as add_combo_icon  # noqa: E402
 from ..widgets.forms import FormSection as FormSection  # noqa: E402
 from ..widgets.searchable_list import SearchableList as SearchableList  # noqa: E402
+from ..widgets.management import DetailsInspector, configure_dialog  # noqa: E402
 from ..destinations import (  # noqa: E402
     Destination, DestinationError, DestinationSnapshot, DestinationSource, capture_destination, snapshot,
 )
@@ -58,6 +59,7 @@ class GroupPickerDialog(BaseDialog):
         self._manager = manager
         self._allow_new_child = allow_new_child
         self._captured: Optional[Destination] = None
+        self._operation_check: Optional[Callable[[Destination], Optional[str]]] = None
         # Retain names required by the API baseline, without hidden GTK controls.
         self._parent_combo = None
         self._parent_list = None
@@ -68,7 +70,8 @@ class GroupPickerDialog(BaseDialog):
         self._new_child_entry = self._content.new_entry
         self._new_row = self._content.new_row if allow_new_child else None
         self._error = self._content.error
-        self.add_body(picker_header(title))
+        self._picker_header = picker_header(title)
+        self.add_body(self._picker_header)
         self.add_body(self._content, expand=True)
         self.add_body(self._content.summary)
         self.add_body(self._error)
@@ -97,6 +100,22 @@ class GroupPickerDialog(BaseDialog):
         destination = self.destination
         return destination.legacy if destination is not None else None
 
+    def configure_operation(self, fields: Sequence[tuple[str, str]],
+                            check: Callable[[Destination], Optional[str]]) -> None:
+        """Add operation context without changing destination selection semantics."""
+        self._operation_check = check
+        self._picker_header.hide()
+        self._picker_header.set_no_show_all(True)
+        header = configure_dialog(self, self.get_title() or _("Move Hosts"),
+                                  _("Choose where to move the selected Hosts. Existing sessions stay open."), Icons.MOVE)
+        header.show_all()
+        details = DetailsInspector(_("Move Hosts"))
+        details.set_fields(fields)
+        self.add_body(details)
+        self.get_content_area().reorder_child(details, 1)
+        details.show_all()
+        self._changed()
+
     def _validate(self, response: int) -> bool:
         if not is_accept(response):
             return True
@@ -106,6 +125,9 @@ class GroupPickerDialog(BaseDialog):
             (self._new_child_entry if self._content.editing else self._content.tree.view).grab_focus()
             return False
         try:
+            error = self._operation_check(destination) if self._operation_check else None
+            if error:
+                raise DestinationError(error)
             self._captured = capture_destination(self._manager, destination)
         except DestinationError as exc:
             self._captured = None
@@ -124,8 +146,12 @@ class GroupPickerDialog(BaseDialog):
 
     def _changed(self) -> None:
         self._captured = None
+        destination = self._content.destination
+        error = self._operation_check(destination) if self._operation_check and destination else None
+        if self._operation_check:
+            self._content.set_error(error or "")
         if self.primary_button is not None:
-            self.primary_button.set_sensitive(self._content.destination is not None)
+            self.primary_button.set_sensitive(destination is not None and not error)
 
     def _key_press(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
         return event.keyval == Gdk.KEY_Escape and self._content.cancel_draft()
