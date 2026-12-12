@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 
 from ..i18n import _
 from ..theme.tokens import Size as Size
@@ -19,6 +19,18 @@ from .operation_layout import scroll_actions
 
 if TYPE_CHECKING:
     from .ssh_keys import GenerateKeyDialog, SshKeysDialog
+
+
+def _set_location_status(label: Gtk.Label, text: str) -> None:
+    """A long directory must not consume the list's vertical allocation."""
+    label.set_line_wrap(False)
+    label.set_single_line_mode(True)
+    label.set_ellipsize(Pango.EllipsizeMode.END)
+    label.set_width_chars(1)
+    label.set_max_width_chars(1)
+    label.set_text(text)
+    label.set_tooltip_text(text)
+    set_accessible_name(label, text)
 
 
 def generation_form(dialog: GenerateKeyDialog, keys, kinds, secret_entry) -> None:
@@ -124,5 +136,5 @@ class KeyPresentation:
         self.empty.set_text(_("No matching keys. Clear the search to show all keys.") if total else
                             _("No SSH keys yet. Generate a key or import an existing private key."))
         self.empty.set_visible(shown == 0)
-        self.dialog.status.set_text(_("{shown} of {total} entries · Keys in {folder}").format(
+        _set_location_status(self.dialog.status, _("{shown} of {total} entries · Keys in {folder}").format(
             shown=shown, total=total, folder=self.dialog.controller.ssh_dir))

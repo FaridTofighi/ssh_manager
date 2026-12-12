@@ -134,7 +134,11 @@ def test_key_actions_and_complete_inspector_reachable(scene):
     assert viewport.get_allocated_height() >= 2 * Size.TREE_ROW
     contained(viewport, dialog)
     scroll_end(viewport)
-    contained(inspector.values.get_children()[-1], viewport)
+    last_field = inspector.values.get_children()[-1]
+    top = last_field.translate_coordinates(inspector, 0, 0)[1]
+    viewport.get_vadjustment().clamp_page(top, top + last_field.get_allocated_height())
+    pump(.06)
+    contained(last_field, viewport)
     assert dialog.selected() is key
 
     dialog.buttons["show"].hide()
@@ -178,3 +182,37 @@ def test_forward_editor_preserves_kinds_and_endpoint_draft(scene):
     assert not dialog.primary_button.get_sensitive()
     dialog.dest_host.set_text(original.dest_host)
     assert dialog.primary_button.get_sensitive()
+
+
+def test_key_status_long_location_keeps_actions_accessible(scene):
+    from ophion.gtkui.dialogs.ssh_keys import SshKeysDialog
+    from ophion.gtkui.theme.tokens import Size
+    from ophion.ssh_keys import KeyInfo
+
+    location = scene.sandbox.root.joinpath(*["synthetic-key-directory" for _ in range(12)])
+    key = KeyInfo(location / "synthetic-key", key_type="ed25519", encrypted=False,
+                  fingerprint="SHA256:" + "a" * 43, comment="Synthetic long-location fixture",
+                  public_line="ssh-ed25519 SYNTHETIC", has_public_file=True)
+    controller = SimpleNamespace(ssh_dir=location, keys=lambda: [key], usage=lambda: {},
+                                 missing_references=lambda: {})
+    dialog = SshKeysDialog(None, controller, select=str(key.path))
+    scene.map(dialog, 680, 650)
+    assert dialog.get_allocated_height() <= int(768 * .85)
+    assert dialog.get_allocated_width() <= 680
+    expected = f"1 of 1 entries · Keys in {location}"
+    assert dialog.status.get_text() == expected
+    assert dialog.status.get_tooltip_text() == expected
+    assert dialog.status.get_accessible().get_name() == expected
+    assert not dialog.status.get_line_wrap()
+    assert dialog.status.get_single_line_mode()
+    assert_action_access(dialog)
+    contained(dialog.primary_button, dialog)
+    assert dialog.view.get_parent().get_allocated_height() >= 5 * Size.TREE_ROW
+    inspector = dialog.presentation.inspector
+    viewport = inspector.get_parent().get_parent()
+    assert viewport.get_allocated_height() >= 3 * Size.TREE_ROW
+    scroll_end(viewport)
+    details = inspector.values.get_children()[-1].get_children()[-1]
+    assert details.get_text() == str(key.path)
+    assert details.get_tooltip_text() == str(key.path)
+    assert dialog.selected() is key
