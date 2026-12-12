@@ -42,6 +42,27 @@ def checked(window, path, *args, **kwargs):
         assert {e.name:e.size for e in entries if e.size is not None} == {
             "notes.txt":1200, "photo.jpg":2400000, "site.tar.gz":9800000}
         assert len(tab.remote_pane.entries) == 8
+        panes = (tab.local_pane, tab.remote_pane)
+        selected = [[entry.name for entry in pane.selected_entries()] for pane in panes]
+        assert selected == [[], ["deploy.sh"]]
+        entries_before = [list(pane.entries) for pane in panes]
+        original_ready = kwargs.get("before_capture")
+        assert original_ready is not None, "file-list native scrollbars require explicit readiness"
+        def ready():
+            positions = [pane.view.get_parent().get_vadjustment().get_value() for pane in panes]
+            original_ready()
+            assert [pane.view.get_parent().get_vadjustment().get_value() for pane in panes] == positions
+        def rendered(_holder):
+            assert [list(pane.entries) for pane in panes] == entries_before
+            assert [[entry.name for entry in pane.selected_entries()] for pane in panes] == selected
+            for pane in panes:
+                scroller = pane.view.get_parent()
+                adjustment = scroller.get_vadjustment()
+                if adjustment.get_upper() > adjustment.get_page_size():
+                    bar = scroller.get_vscrollbar()
+                    assert bar.get_mapped() and bar.get_opacity() == 1.0
+        kwargs["before_capture"] = ready
+        kwargs["on_rendered"] = rendered
         if path.name.startswith("file-browser-log-"):
             text = tab.connection_log.text()
             assert "Authenticated as alice" in text

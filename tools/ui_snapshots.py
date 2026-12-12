@@ -297,9 +297,61 @@ def _wait_snapshot_ready(ready: Callable[[], bool], description: str, timeout_ms
         raise RuntimeError(f"Snapshot readiness timed out: {description}")
 
 
+def _wait_snapshot_draw(widget) -> None:
+    """Wait for the queued native paint after readiness changes widget state."""
+
+    drawn = False
+    def after_draw(_widget, _context):
+        nonlocal drawn
+        drawn = True
+        return False
+    signal = widget.connect_after("draw", after_draw)
+    try:
+        widget.queue_draw()
+        _wait_snapshot_ready(lambda: drawn, "final snapshot draw")
+    finally:
+        widget.disconnect(signal)
+
+
 # ------------------------------------------------------------------- capture
+def _popover_anchors(widget):
+    """Retain native internal popovers while their anchor changes toplevels."""
+
+    found = {}
+    visited = set()
+    pending = [widget]
+    while pending:
+        child = pending.pop()
+        if child in visited:
+            continue
+        visited.add(child)
+        if isinstance(child, Gtk.Popover):
+            found[child] = (child.get_relative_to(), child.get_visible())
+        if isinstance(child, Gtk.MenuButton):
+            popover = child.get_popover()
+            if popover is not None:
+                pending.append(popover)
+        if isinstance(child, Gtk.Container):
+            child.forall(pending.append)
+    return [(popover, anchor, visible) for popover, (anchor, visible) in found.items()]
+
+
+def _rebind_popovers(anchors) -> None:
+    # GTK3 can retain hidden, unrealized popovers in the old Window's allocation
+    # list after anchor reparenting. Refresh native ownership, retaining signals.
+    for popover, anchor, visible in anchors:
+        popover.set_relative_to(None)
+        popover.set_relative_to(anchor)
+        popover.set_visible(visible)
+
+
+def _detach_popovers(anchors) -> None:
+    for popover, _anchor, _visible in anchors:
+        popover.set_relative_to(None)
+
+
 def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered=None,
-            before_capture: Callable[[], None] | None = None) -> None:
+            before_capture: Callable[[], None] | None = None, *, popover_anchors=()) -> None:
     offscreen = Gtk.OffscreenWindow()
     offscreen.set_default_size(width, height)
     parent = widget.get_parent()
@@ -307,8 +359,9 @@ def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered
         parent.remove(widget)
     offscreen.add(widget)
     widget.set_size_request(width, height)
-    offscreen.show_all()
     try:
+        offscreen.show_all()
+        _rebind_popovers(popover_anchors)
         _pump()
         # Lay out once and run what that queued (idle callbacks reacting to the final
         # allocation, e.g. the search keycap), then capture.
@@ -316,9 +369,7 @@ def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered
         _pump()
         if before_capture is not None:
             before_capture()
-            offscreen.queue_draw()
-            offscreen.get_surface()
-            _pump()
+            _wait_snapshot_draw(offscreen)
         surface = offscreen.get_surface() if offscreen.get_scale_factor() > 1 else None
         pixbuf = None if surface is not None else offscreen.get_pixbuf()
         if surface is not None:
@@ -332,6 +383,7 @@ def _render(widget: Gtk.Widget, path: Path, width: int, height: int, on_rendered
         if on_rendered is not None:
             on_rendered(widget)
     finally:
+        _detach_popovers(popover_anchors)
         offscreen.remove(widget)
         widget.set_size_request(-1, -1)
         if parent is not None:
@@ -343,6 +395,7 @@ def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: in
                    *, before_capture: Callable[[], None] | None = None) -> None:
     """Render a toplevel window (titlebar + content) into ``path``."""
 
+    anchors = _popover_anchors(window)
     titlebar = window.get_titlebar()
     child = window.get_child()
     holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -360,7 +413,7 @@ def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: in
         window.remove(child)
         holder.pack_start(child, True, True, 0)
     try:
-        _render(holder, path, width, height, on_rendered, before_capture)
+        _render(holder, path, width, height, on_rendered, before_capture, popover_anchors=anchors)
     finally:
         if child is not None:
             holder.remove(child)
@@ -368,6 +421,8 @@ def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: in
         if titlebar is not None:
             holder.remove(titlebar)
             window.set_titlebar(titlebar)
+        _rebind_popovers(anchors)
+        holder.insert_action_group("win", None)
 
 
 def capture_dialog(dialog: Gtk.Dialog, path: Path, width: int = 0, height: int = 0) -> None:
@@ -579,6 +634,7 @@ def render_window_pixbuf(window: Gtk.Window, width: int, height: int, *, backdro
     attribute once done, which moves the widgets back into ``window``.
     """
 
+    anchors = _popover_anchors(window)
     titlebar = window.get_titlebar()
     child = window.get_child()
     holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -597,28 +653,38 @@ def render_window_pixbuf(window: Gtk.Window, width: int, height: int, *, backdro
     offscreen.set_default_size(width, height)
     offscreen.add(holder)
     holder.set_size_request(width, height)
-    offscreen.show_all()
-    if backdrop:
-        offscreen.set_state_flags(Gtk.StateFlags.BACKDROP, False)
-    else:
-        offscreen.unset_state_flags(Gtk.StateFlags.BACKDROP)
-    _pump()
-    offscreen.queue_draw()
-    _pump()
-    pixbuf = offscreen.get_pixbuf()
-
     def restore() -> None:
+        _detach_popovers(anchors)
         offscreen.remove(holder)
         if child is not None:
             holder.remove(child)
-            window.add(child)
+            Gtk.Container.add(window, child)
         if titlebar is not None:
             holder.remove(titlebar)
             window.set_titlebar(titlebar)
+        _rebind_popovers(anchors)
+        holder.insert_action_group("win", None)
         offscreen.destroy()
+        anchors.clear()
+        holder.restore = lambda: None
 
     holder.restore = restore  # type: ignore[attr-defined]
-    return pixbuf, holder
+    try:
+        offscreen.show_all()
+        _rebind_popovers(anchors)
+        if backdrop:
+            offscreen.set_state_flags(Gtk.StateFlags.BACKDROP, False)
+        else:
+            offscreen.unset_state_flags(Gtk.StateFlags.BACKDROP)
+        _pump()
+        offscreen.queue_draw()
+        _pump()
+        pixbuf = offscreen.get_pixbuf()
+
+        return pixbuf, holder
+    except BaseException:
+        restore()
+        raise
 
 
 def tree_area(sidebar, holder) -> tuple[int, int, int, int]:
@@ -896,30 +962,54 @@ def _tree_icons_extent(window) -> int:
     return extent
 
 
+def _wait_overlay_scrollbars(scrollers, description: str) -> None:
+    """Synchronize native thumbs together, preserving every original scroll position."""
+
+    bars = [scroller.get_vscrollbar() for scroller in scrollers]
+    changes = []
+    for scroller, bar in zip(scrollers, bars):
+        adjustment = scroller.get_vadjustment()
+        original = adjustment.get_value()
+        lower = adjustment.get_lower()
+        upper = adjustment.get_upper() - adjustment.get_page_size()
+        if upper > lower and bar.get_opacity() == 0.0:
+            target = min(original + 1, upper) if original < upper else max(lower, original - 1)
+            changes.append((adjustment, original, target))
+    ready = lambda: all(bar.get_mapped() and bar.get_opacity() == 1.0 for bar in bars)
+    try:
+        # Trigger all thumbs before waiting: sequential fades can expire earlier panes.
+        for adjustment, _original, target in changes:
+            adjustment.set_value(target)
+        if changes:
+            _pump()
+        _wait_snapshot_ready(ready, description)
+    finally:
+        for adjustment, original, _target in changes:
+            adjustment.set_value(original)
+        if changes:
+            _pump()
+    if changes:
+        _wait_snapshot_ready(ready, description)
+
+
 def _wait_sidebar_scrollbar(window) -> None:
     """Capture the real overlay thumb after fade-in, before GTK's later fade-out."""
 
-    scroller = window._sidebar._scroller
-    bar = scroller.get_vscrollbar()
-    adjustment = scroller.get_vadjustment()
-    original = adjustment.get_value()
-    lower = adjustment.get_lower()
-    upper = adjustment.get_upper() - adjustment.get_page_size()
-    # Offscreen windows receive no pointer motion to reveal an overlay thumb.
-    # Trigger GTK's own fade-in through a real scroll, restoring the exact view.
-    trigger = upper > lower and bar.get_opacity() == 0.0
-    ready = lambda: bar.get_mapped() and bar.get_opacity() == 1.0
-    try:
-        if trigger:
-            adjustment.set_value(min(original + 1, upper) if original < upper else max(lower, original - 1))
-            _pump()
-        _wait_snapshot_ready(ready, "Sidebar overlay scrollbar fully visible")
-    finally:
-        if trigger:
-            adjustment.set_value(original)
-            _pump()
-    if trigger:
-        _wait_snapshot_ready(ready, "Sidebar overlay scrollbar fully visible")
+    _wait_overlay_scrollbars((window._sidebar._scroller,), "Sidebar overlay scrollbar fully visible")
+
+
+def _wait_file_browser_scrollbars(window) -> None:
+    """Settle overflowing native file-list thumbs without altering the selected rows."""
+
+    tab = window.terminal_tabs.current_tab()
+    scrollers = []
+    for pane in (tab.local_pane, tab.remote_pane):
+        scroller = pane.view.get_parent()
+        adjustment = scroller.get_vadjustment()
+        if adjustment.get_upper() > adjustment.get_page_size():
+            scrollers.append(scroller)
+    if scrollers:
+        _wait_overlay_scrollbars(scrollers, "File browser overlay scrollbars fully visible")
 
 
 def snapshot_density(default: str = "compact") -> str:
@@ -1932,7 +2022,8 @@ def run(out_dir: Path, *, recovery: bool = False) -> None:
             window = _make_window(app, base, dark, "compact")
             _file_browser_scene(window)
             _show_transfers(window)
-            capture_window(window, out_dir / f"{name}.png", 1280, 800)
+            capture_window(window, out_dir / f"{name}.png", 1280, 800,
+                           before_capture=lambda: _wait_file_browser_scrollbars(window))
             window.destroy()
 
     def _show_log(window) -> None:
@@ -1957,7 +2048,8 @@ def run(out_dir: Path, *, recovery: bool = False) -> None:
             window = _make_window(app, base, dark, "compact")
             _file_browser_scene(window)
             _show_log(window)
-            capture_window(window, out_dir / f"{name}.png", 1280, 800)
+            capture_window(window, out_dir / f"{name}.png", 1280, 800,
+                           before_capture=lambda: _wait_file_browser_scrollbars(window))
             window.destroy()
 
     def _rdp_session_scene(window, state: str) -> None:
@@ -2033,7 +2125,8 @@ def run(out_dir: Path, *, recovery: bool = False) -> None:
             def _file_browser(dark=dark, dens=dens, name=name) -> None:
                 window = _make_window(app, base, dark, dens)
                 _file_browser_scene(window)
-                capture_window(window, out_dir / f"{name}.png", 1280, 800)
+                capture_window(window, out_dir / f"{name}.png", 1280, 800,
+                               before_capture=lambda: _wait_file_browser_scrollbars(window))
                 window.destroy()
 
     _dialog_scenario("dialog-settings", prefs_dialog, (820, 620))
