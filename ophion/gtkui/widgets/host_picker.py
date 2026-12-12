@@ -47,12 +47,7 @@ class HostPicker(Gtk.MenuButton):
             search_label=_("Search hosts"), list_label=accessible_name or _("Hosts"),
             on_activate=self._choose,
             count_text=self._count_text)
-        self.list.view.set_activate_on_single_click(True)
-        self.list.set_size_request(360, -1)
-        self.list.set_margin_start(Space.S)
-        self.list.set_margin_end(Space.S)
-        self.list.set_margin_top(Space.S)
-        self.list.set_margin_bottom(Space.S)
+        _configure_list(self)
         self.popover = Gtk.Popover()
         self.popover.add(self.list)
         self.list.show_all()
@@ -96,6 +91,17 @@ class HostPicker(Gtk.MenuButton):
         self.label.set_text(self._labels[host_id])
         self.set_tooltip_text(self._labels[host_id])
         return True
+
+
+def _configure_list(picker: HostPicker) -> None:
+    picker.list.view.set_activate_on_single_click(True)
+    picker.list.set_size_request(360, -1)
+    for setter in (picker.list.set_margin_start, picker.list.set_margin_end,
+                   picker.list.set_margin_top, picker.list.set_margin_bottom):
+        setter(Space.S)
+    # Enter chooses the highlighted host; it must not save the surrounding form.
+    picker.list.entry.set_activates_default(False)
+    picker.list.entry.connect("activate", lambda *_: picker._choose())
 
 
 __all__ = ["HostPicker", "COMBO_LIMIT"]

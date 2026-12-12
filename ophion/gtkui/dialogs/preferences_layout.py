@@ -15,6 +15,7 @@ from ..i18n import _
 from ..theme.density import active
 from ..theme.settings import geometry
 from ..widgets.icon_button import set_accessible_name
+from .base import BaseDialog
 from .settings_layout import SettingsPage, SettingsPageLayout
 
 
@@ -245,6 +246,8 @@ class PreferencesLayout(SettingsPageLayout):
 
     def mount_footer(self, dialog: Gtk.Dialog) -> None:
         """Keep GTK's registered response buttons, in the fixed main-column footer."""
+        if isinstance(dialog, BaseDialog):
+            dialog.use_owned_scrolling()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             area = dialog.get_action_area()

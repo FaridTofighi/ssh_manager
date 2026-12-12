@@ -66,6 +66,7 @@ from .settings_layout import let_shrink  # noqa: E402
 from .confirm import confirm  # noqa: E402
 from .credentials import CredentialEditDialog  # noqa: E402
 from .files import choose_open_file  # noqa: E402
+from .import_layout import add_import_page, configure_import_stack  # noqa: E402
 
 
 class Step(IntEnum):
@@ -165,16 +166,15 @@ class MobaXtermImportDialog(BaseDialog):
         self.step_label = _wrapped("", "form-help")
         self.add_body(self.step_label)
         self.stack = Gtk.Stack()
-        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
-        self.stack.set_vexpand(True)
+        configure_import_stack(self)
         self.add_body(self.stack, expand=True)
-        self.stack.add_named(self._build_file_page(), "file")
+        add_import_page(self.stack, self._build_file_page(), "file", scroll=True)
         options = self._build_options_page()
         let_shrink(options)  # the long radio label and the group paths made the dialog 812 px wide for 760
         self.stack.add_named(options, "options")
         self.stack.add_named(self._build_credentials_page(), "credentials")
         self.stack.add_named(self._build_review_page(), "review")
-        self.stack.add_named(self._build_result_page(), "result")
+        add_import_page(self.stack, self._build_result_page(), "result", scroll=True)
 
         self.cancel_button = self.add_cancel()
         self.back_button = self.add_secondary(_("_Back"), RESPONSE_BACK)
@@ -283,7 +283,7 @@ class MobaXtermImportDialog(BaseDialog):
             "text", str(model.get_value(it, COL_COUNT))))
         self.folder_view.append_column(column)
         scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_vexpand(True)
         scroller.set_shadow_type(Gtk.ShadowType.IN)
         scroller.add(self.folder_view)
@@ -325,7 +325,7 @@ class MobaXtermImportDialog(BaseDialog):
 
         self.rows_grid = Gtk.Grid(column_spacing=Space.M, row_spacing=Space.XS)
         scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_vexpand(True)
         scroller.add(self.rows_grid)
         page.pack_start(scroller, True, True, 0)

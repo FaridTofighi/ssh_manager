@@ -75,6 +75,7 @@ from .base import BaseDialog, DialogSize  # noqa: E402
 from .confirm import confirm  # noqa: E402
 from .credentials import CredentialEditDialog  # noqa: E402
 from .files import choose_open_file  # noqa: E402
+from .import_layout import add_import_page, configure_import_stack  # noqa: E402
 from .mobaxterm_import import NEW_ID, NONE_ID, UsernameRow, _human_size, _wrapped  # noqa: E402
 
 
@@ -139,13 +140,12 @@ class NativeImportDialog(BaseDialog):
         self.step_label = _wrapped("", "form-help")
         self.add_body(self.step_label)
         self.stack = Gtk.Stack()
-        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
-        self.stack.set_vexpand(True)
+        configure_import_stack(self)
         self.add_body(self.stack, expand=True)
         for name, build in zip(PAGES, (self._build_file_page, self._build_options_page, self._build_select_page,
                                        self._build_credentials_page, self._build_conflicts_page,
                                        self._build_review_page, self._build_result_page)):
-            self.stack.add_named(build(), name)
+            add_import_page(self.stack, build(), name, scroll=name in {"file", "options", "conflicts", "result"})
         self.cancel_button = self.add_cancel()
         self.back_button = self.add_secondary(_("_Back"), RESPONSE_BACK)
         self.next_button = self.add_primary(_("_Next"), RESPONSE_NEXT)
@@ -248,7 +248,7 @@ class NativeImportDialog(BaseDialog):
             "text", str(model.get_value(it, COL_COUNT))))
         self.group_view.append_column(column)
         scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_vexpand(True)
         scroller.set_shadow_type(Gtk.ShadowType.IN)
         scroller.add(self.group_view)
@@ -287,7 +287,7 @@ class NativeImportDialog(BaseDialog):
         page.pack_start(self.empty_store_box, False, False, 0)
         self.rows_grid = Gtk.Grid(column_spacing=Space.M, row_spacing=Space.XS)
         scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_vexpand(True)
         scroller.add(self.rows_grid)
         page.pack_start(scroller, True, True, 0)
