@@ -2,15 +2,12 @@
 
 import os
 import shutil
-import subprocess
-import tempfile
-import time
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from tests.gtk_window_fixture import display_available
 from tests.test_local_terminal import pump
+from tests.test_ssh_agent import private_agent
 
 PASS = "Agent-ui-passphrase-sentinel"
 
@@ -66,16 +63,7 @@ class AgentSectionTests(unittest.TestCase):
     def setUp(self) -> None:
         from tests.gtk_window_fixture import WindowSandbox
 
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        sock = str(Path(self.tmp.name) / "agent.sock")
-        agent = subprocess.Popen(["ssh-agent", "-D", "-a", sock], stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL)
-        self.addCleanup(agent.wait)
-        self.addCleanup(agent.terminate)
-        deadline = time.monotonic() + 10
-        while not os.path.exists(sock) and time.monotonic() < deadline:
-            time.sleep(0.05)
+        sock = private_agent(self)
         patcher = mock.patch.dict(os.environ, {"SSH_AUTH_SOCK": sock})
         patcher.start()
         self.addCleanup(patcher.stop)
