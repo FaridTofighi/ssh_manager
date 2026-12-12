@@ -116,12 +116,12 @@ in_old_manifest() { printf '%s\n' "$OLD_ENTRIES" | grep -qxF -- "$1 $2"; }
 
 declare -a CREATED_DIRS=()
 make_dir() {  # mkdir -p that records each folder it creates (uninstall removes them when empty)
-    local dir="$1" missing=()
+    local dir="$1" missing_dirs=()
     while [ ! -d "$dir" ] && ! printf '%s\n' "${CREATED_DIRS[@]}" | grep -qxF -- "$dir"; do
-        missing=("$dir" "${missing[@]}")
+        missing_dirs=("$dir" "${missing_dirs[@]}")
         dir="$(dirname "$dir")"
     done
-    for dir in "${missing[@]}"; do
+    for dir in "${missing_dirs[@]}"; do
         if [ "$DRY" -eq 1 ]; then say "  would create $dir"; else mkdir -p "$dir"; fi
         CREATED_DIRS+=("$dir")
         record d "$dir"

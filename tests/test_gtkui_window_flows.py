@@ -5,6 +5,7 @@ from unittest import mock
 
 from tests.gtk_window_fixture import WindowSandbox, display_available
 from tests.stabilization_helpers import quick_connect_input
+from tests.test_local_terminal import pump
 
 HAS_DISPLAY = display_available()
 
@@ -45,7 +46,15 @@ class WindowFlowTests(unittest.TestCase):
         self.assertTrue(any(i.label == "New _Host…" for s in win.tree.context_menu_spec() for i in s.items))
 
     def test_inventory_menus_remain_accessible_without_header_overflow(self) -> None:
+        from gi.repository import Gdk
+
         win = self.win
+        # A keyboard menu originates from a mapped tree. WindowSandbox normally
+        # leaves its toplevel hidden, which cannot provide native row geometry.
+        win.show()
+        self.assertTrue(pump(2, until=lambda: win.tree_view.get_mapped()
+                             and win.tree_view.get_allocation().width > 1))
+        self.assertTrue(win.tree_view.get_realized())
         selections = (
             lambda: win.tree.select_host("prod", "web.conf", "web-01"),
             lambda: win.tree.select_child_group("prod", "web.conf"),
@@ -59,10 +68,25 @@ class WindowFlowTests(unittest.TestCase):
             win.activate_action("toggle-sidebar", None)
             self.assertTrue(win.layout.sidebar_visible)
             self.assertEqual(win.tree.context_menu_spec(), before)
+            self.assertTrue(pump(2, until=lambda: win.tree_view.get_mapped()))
+            rect = win.tree_view.selected_row_rect()
+            self.assertIsNotNone(rect)
+            self.assertGreater(rect.width, 0)
+            self.assertGreater(rect.height, 0)
+            native_window = win.tree_view.get_bin_window()
+            self.assertIsNotNone(native_window)
             with mock.patch("ophion.gtkui.controllers.tree.build_context_menu") as build, \
-                    mock.patch("ophion.gtkui.controllers.tree.popup_menu"):
+                    mock.patch("ophion.gtkui.controllers.tree.popup_menu") as fallback:
                 self.assertTrue(win.tree_view.emit("popup-menu"))
             self.assertEqual(build.call_args.args[0], before)
+            build.return_value.popup_at_rect.assert_called_once()
+            anchor, actual, near, far, event = build.return_value.popup_at_rect.call_args.args
+            self.assertEqual(anchor, native_window)
+            self.assertEqual((actual.x, actual.y, actual.width, actual.height),
+                             (rect.x, rect.y, rect.width, rect.height))
+            self.assertEqual((near, far), (Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST))
+            self.assertIsNone(event)
+            fallback.assert_not_called()
 
         win.tree.select_host("prod", "web.conf", "web-01")
         host = win.tree.selected_host()

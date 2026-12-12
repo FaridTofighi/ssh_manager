@@ -3094,3 +3094,22 @@ new full candidate while blockers remain, no activation, push, merge or history
 rewrite. Development-only tool additions still require applicable approval. Existing
 34-item owner acceptance is scoped; material subsequent UI corrections require
 focused reacceptance. Genuine unresolved contract conflicts require an owner decision.
+
+
+## Owner mission amendment — Targeted engineering closure, 2026-12-13
+
+The owner authorizes bounded closure from `6b37c20` on the existing recovery branch:
+native RDP request40/BadWindow lifecycle diagnosis and correction, remaining native
+tree diagnostics, measured shared-root performance recovery, a tree-crop contract
+migration derived from approved Activity Rail/Sidebar geometry, and isolated
+reproducible ShellCheck provisioning for development validation. No privileged host
+changes or runtime dependency are authorized. Preserve all successful stabilization
+work, original assertions and thresholds, complete scenario coverage, stable identity,
+security and lifecycle behavior. Performance runs must not overlap heavyweight tests.
+
+A historical target shown incompatible with an approved capability still requires
+a separate owner contract decision; do not relax it. Full integrated validation
+is authorized. Existing immutable references and historical candidates remain intact;
+no new complete candidate during unresolved engineering work, no activation, push,
+merge or history rewrite. Owner acceptance remains scoped to3d26e2b; eight later
+surfaces and any further material interaction changes require scoped reacceptance.

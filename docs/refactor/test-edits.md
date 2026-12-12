@@ -653,3 +653,24 @@ prompt requests no saved secret, feeds nothing, opens no session automatically, 
 still permits explicit manual entry. The exact-identity guard and anchored prompt
 parser are unchanged. Evidence and fault controls are in
 `security-lifecycle/gate-followup/` under the stabilization evidence directory.
+
+## Targeted closure: native menu fixture and installer validation — 2026-12-13
+
+`WindowFlowTests.test_inventory_menus_remain_accessible_without_header_overflow`
+retains its Host/group menu, Sidebar-toggle and action assertions. Its old hidden
+WindowSandbox tree could not supply native row geometry: the original case exits
+133 with fatal GTK criticals. The fixture now maps the same real tree using bounded
+event-loop synchronization, verifies a realized native window and positive selected
+row rectangle, and asserts the exact `popup_at_rect` anchor/gravity with no fallback.
+The complete 11-test class passes under fatal criticals. An injected generic-menu
+fallback fails the native-anchor assertion; no product guard or diagnostic suppression
+was added. This is fixture validity, not a change to menu behavior.
+
+The existing installer ShellCheck assertion is unchanged. Owner-authorized isolated
+ShellCheck 0.10.0-1 provisioning verifies the Debian signed release, Packages record
+and downloaded package hash; it adds no runtime dependency. A local array rename in
+`install.sh` removes two warnings without altering the manifest or install/uninstall
+behavior. All eight installer tests execute and pass with no skip. Exact commands,
+source hashes, failed original runs and the negative control are retained under
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/menu-fixture/`
+and `tooling/`. Final integrated validation remains a separate requirement.

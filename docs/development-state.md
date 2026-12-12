@@ -1,6 +1,41 @@
 # Ophion development checkpoint
 
 
+## Targeted engineering closure — active, 2026-12-13
+
+Verified clean `refactor/ui-architecture-recovery` at
+`6b37c204dd27e1abd5c9c0bdf6e0156fe030bf95`, tree
+`e319220915fd782b5fa7b321a3da305ab9f8016d`. Technical checkpoint132bf46 and
+original `feature/environments`06993f6 are preserved. New owner authorization covers
+native RDP/GTK lifecycle closure, shared-root performance recovery, narrowly derived
+tree-crop contract migration and isolated development-only ShellCheck provisioning.
+No push, merge, reference activation, threshold weakening or broad redesign.
+
+Starting evidence remains the preceding stabilization record:3461 PASS/1 FAIL/1 SKIP
+in diagnostic aggregate,74/75 original nodes PASS,74 geometry and93 security PASS,
+volatile three-process reproduction PASS and zero-critical full legacy capture.
+The uninterrupted gate, native RDP exit,14 performance metrics, historical crop
+assertion and old-reference comparison remain failed/unresolved. ShellCheck was
+missing; its isolated provisioning is now authorized. Eight UI scopes still need
+owner reacceptance. These historical outcomes are not overwritten.
+
+Current workstreams have disjoint ownership. The unsynchronized native trace of the
+original prefix completed 2,549 tests with one existing skip; it did not reproduce
+the RDP error and does not resolve that blocker. Current baseline profiles are
+captured in exclusive measurement windows; bounded implementation is underway.
+New evidence: `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/`.
+No final candidate until engineering blockers are resolved and an exact source is frozen.
+
+First focused closure checkpoint: signed Debian ShellCheck 0.10.0-1 is extracted
+outside the repository as a development tool. Its unchanged warning-level check
+initially exposed a local-array/global-string naming ambiguity in `install.sh`;
+renaming only the local array preserves installer behavior. All eight installer
+tests now pass, including ShellCheck with no skip. The keyboard-menu fixture now
+maps the real tree before querying native row geometry and asserts the exact native
+menu anchor. Its 11-test class passes with fatal GTK criticals enabled; a deliberate
+fallback mutation fails the new anchor assertion. The old native failure is retained.
+These focused results do not close the RDP, performance or full-gate blockers.
+
 ## Engineering stabilization — partial checkpoint, 2026-12-12
 
 Dedicated shared recovery branch: `refactor/ui-architecture-recovery`.
