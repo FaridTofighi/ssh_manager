@@ -920,9 +920,20 @@ def render_tree_icon_sheet(path: Path, tree_crops: dict) -> None:
     surface.write_to_png(str(path))
 
 
+def _freeze_tree_icon_phase(tree, _context) -> bool:
+    # Runs after SessionTreeView._before_draw and before the native default draw.
+    # Keep the real connecting badge and pulse timer; only its fixture phase is fixed.
+    tree.row_renderer.pulse_phase = 0.0
+    return False
+
+
 def prepare_tree_icons(window) -> None:
     """Statuses, a read-only host, a user color, a collapsed group and a selected host."""
 
+    tree = window.tree_view
+    if not getattr(tree, "_snapshot_phase_handler", 0):
+        # The tree owns this signal and releases it on destruction. Preparation is repeatable.
+        tree._snapshot_phase_handler = tree.connect("draw", _freeze_tree_icon_phase)
     creds = window.creds
     original = creds.permissions_for_host
 

@@ -674,3 +674,28 @@ behavior. All eight installer tests execute and pass with no skip. Exact command
 source hashes, failed original runs and the negative control are retained under
 `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/menu-fixture/`
 and `tooling/`. Final integrated validation remains a separate requirement.
+
+## Targeted closure: Activity Rail crop and connecting phase — 2026-12-13
+
+The owner authorized migration of the historical tree-only crop dimensions. The
+old 283/407-pixel width assumed the entire Sidebar was tree content. The approved
+Activity Rail contract reserves 37/57 pixels inside the existing 283/407-pixel
+paned allocation. The replacement derives 246/350-pixel content widths from the
+documented total, handle and rail tokens, independently of the measured allocation.
+Height derives from the fixture's 15 visible rows, default 30/41-pixel pitch,
+6/20-pixel top gap, two 3/7-pixel root gaps and existing eight-pixel overlay clearance:
+470/657 pixels. Native font, renderer request, separator, every row rectangle,
+root topology and all eight Host states must satisfy that independent contract.
+Both themes and all three independent processes retain exact byte comparison.
+
+An additional capture defect was established: the real connecting badge's
+quantized pulse phase caused 54 differing pixels despite identical geometry. A
+fixture-local draw handler now pins only that phase, retaining native animations,
+connecting state, paint and timer ownership. Repeated preparation is idempotent;
+mapped paint and destruction cleanup are asserted. A deliberately delayed render
+reproduces identical bytes; removing the pin fails the phase assertion. Wrong
+native width, extent height, missing rows and truncated PNG dimensions also fail.
+The four-file capture/reference batch reports 109 PASS with no skips. All 118 legacy
+and 64 supplemental scenarios, approved artifact bytes, comparator, masks and
+thresholds remain unchanged. The new captures do not constitute reference approval.
+Evidence: `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/tree-crop/`.

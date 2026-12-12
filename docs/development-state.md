@@ -36,6 +36,15 @@ menu anchor. Its 11-test class passes with fatal GTK criticals enabled; a delibe
 fallback mutation fails the new anchor assertion. The old native failure is retained.
 These focused results do not close the RDP, performance or full-gate blockers.
 
+The historical tree-crop migration now passes its independently derived Activity
+Rail/Sidebar geometry, all required states and three-process byte reproducibility.
+A fixture-local connecting-pulse phase correction removes an evidenced 54-pixel
+timing difference without disabling animations. The 109-test capture/reference
+batch passes; six injected geometry/phase faults fail as intended. Approved
+reference artifacts and scenario inventories are unchanged. Inventory/dialog
+performance work remains uncommitted and under controlled measurement; native
+RDP failure remains unresolved despite passing bounded lifecycle reproductions.
+
 ## Engineering stabilization — partial checkpoint, 2026-12-12
 
 Dedicated shared recovery branch: `refactor/ui-architecture-recovery`.
