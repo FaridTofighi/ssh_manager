@@ -3073,3 +3073,24 @@ and CI. No real owner secrets/infrastructure, dependency installation or broad r
 Correct only confirmed related defects; material visual changes need focused renewed
 owner acceptance. All local changes/commits stay on the recovery branch. No push,
 merge, PR, history rewrite or modification of the source development branch.
+
+
+## Owner mission amendment — Engineering stabilization, 2026-12-12
+
+The owner authorizes recovery of the 72 failed and 3 blocked nodes after final UI
+validation, on the existing recovery branch starting at `f204073`. Legacy tests may
+be adapted to explicitly approved Activity Rail, hierarchical Destination, Quick
+Connect, plain-tooltip and mounted secondary-session contracts, preserving equivalent
+or stronger meaningful behavior/security coverage and recording negative controls.
+No test deletion, arbitrary skips/xfails, assertion weakening or baseline relaxation.
+
+Confirmed Run Command/Keys/Forward geometry, transport, lifecycle and deterministic
+capture defects are in scope. Performance attribution must compare historical,
+pre-recovery, reviewed, starting and corrected sources with existing methodology
+and thresholds, without concurrent heavyweight validation. Full regression/security/
+geometry/architecture/API/smoke and reproducibility checks are authorized. Preserve
+immutable references and the older 182-image candidate as historical evidence; no
+new full candidate while blockers remain, no activation, push, merge or history
+rewrite. Development-only tool additions still require applicable approval. Existing
+34-item owner acceptance is scoped; material subsequent UI corrections require
+focused reacceptance. Genuine unresolved contract conflicts require an owner decision.

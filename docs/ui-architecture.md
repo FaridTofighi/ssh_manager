@@ -873,3 +873,32 @@ No new store, recorder, executor, security policy, persistence format or depende
 The owner explicitly defers GUI/visual testing for this mission; only pure/source/
 static checks run. Runtime interaction, allocation and accessibility await owner
 review; visual CI/reference infrastructure is unchanged.
+
+## Engineering stabilization boundaries — 2026-12-12
+
+Dense operation allocation now uses the existing ActionBar through a small local
+`dialogs/operation_layout.py` composition. Configuration, result identity, handlers,
+services and job ownership remain with their existing controllers/dialogs. Native
+split initialization waits for mapping; it never resets a later user adjustment.
+The management design standard describes the bounded Run Command, SSH Keys and
+ForwardDialog corrections and their pending scoped owner reacceptance.
+
+DestinationTree reuses its populated snapshot when changing only initial selection;
+a pending search-text change still rebuilds the projection before selection. Native
+bulk row insertion retains all metadata, escaping and identities. Selecting a folder
+expands its ancestors, not the folder itself. Cancelling unchanged Settings avoids
+an unnecessary Inventory recolor; changed previews still roll back through the
+existing authoritative color path. Neither optimization caches secrets or bypasses
+submission validation, source identity or persistence.
+
+SFTP socket setup resolves the completed `ophion.connector` alias through the import
+lock before reading its existing patchable proxy function. This closes a demonstrated
+concurrent cold-import race without changing the shim, proxy/security policy or
+backend API. Secondary-session tests exercise the existing mounted asynchronous
+SplitConnection lifecycle; production spawn/authentication ownership is unchanged.
+
+Snapshot capture remains the existing framework. Its native popover ownership and
+paint-readiness fixes affect capture lifecycle, not application presentation or
+reference approval. Approved artifacts, masks, comparison thresholds and activation
+requirements remain immutable. Optional benchmark evidence records original rounds
+without changing timing methodology or gate verdicts.

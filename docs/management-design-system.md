@@ -233,3 +233,29 @@ owner acceptance and authorized full validation are recorded in
 Run Command and Comfortable SSH Keys constrained-height failures remain open;
 focused post-review corrections require reacceptance. Candidate generation is
 authorized, but reference activation and integration remain pending.
+
+## Stabilization of dense operational controls — 2026-12-12
+
+The subsequent stabilization corrects the measured constrained-height failures;
+the preceding failed evidence remains historical. Dense Run Command and SSH Keys
+action groups reuse `ActionBar` inside a native horizontal scroll viewport. Labels
+retain their complete single-line text and styled height; keyboard focus reveals
+offscreen actions. Other ActionBar consumers retain their established wrapping.
+This local composition is not a replacement toolbar framework.
+
+Run Command keeps its vertical configuration/results split and horizontal
+host/output split. Expanded options share the editor region with independent
+scrolling, while Run/Cancel remain below it. Native font metrics protect at least
+two editor/output lines; density-bound option minima update in a valid order.
+Initial splitter fractions are applied only after mapping, then callbacks detach
+so user adjustments remain authoritative. The body owns the outer footer inset.
+
+SSH Keys uses the compact existing shell and one selection-action strip, with at
+least five table rows and a bounded, independently scrollable metadata inspector.
+Its storage-location summary occupies one ellipsized visual line, with complete
+plain-text tooltip and accessible name; long paths must not displace the list or
+actions. The selected key's complete path remains available in the inspector.
+ForwardDialog retains all three forwarding choices in a native maximum-two-column
+flow, fitting its existing width contract without changing defaults or validation.
+These visible changes require scoped owner reacceptance; mapped engineering checks
+do not replace it. See the current checkpoint and UI/UX baseline for actual results.

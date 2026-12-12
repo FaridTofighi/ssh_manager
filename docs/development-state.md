@@ -1,6 +1,99 @@
 # Ophion development checkpoint
 
 
+## Engineering stabilization — partial checkpoint, 2026-12-12
+
+Dedicated shared recovery branch: `refactor/ui-architecture-recovery`.
+Starting HEAD `f204073b5f4d390a0ba49f4aff3c4bd599d3ae2e`, tree
+`005cc14d3e28c06c1f579e64877523edf5d70943`. Original development branch remains
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`. No push, merge, reference activation,
+new dependency installation or permanent workstream branch was performed.
+
+Implementation and tests are integrated into the same recovery branch. The exact
+validated technical HEAD is `132bf4613437d45ce4a27680db99a76d5f2f63e4`, tree
+`fb666ce5c6e61e01df6198ffb942ae08633b89e1`. This documentation-only checkpoint
+preserves the validated technical files byte-for-byte; the final delivery HEAD/tree
+and all local commits are recorded in the external `final-state.json`. No fully green mandatory gate exists.
+
+The owner’s 34-item visual/interactive acceptance of `3d26e2b` remains scoped to that
+revision. Material post-review corrections require the eight-surface reacceptance
+checklist in [UI/UX baseline §25](ui-ux-baseline.md#25-engineering-stabilization--2026-12-12).
+Engineering tests do not transfer owner acceptance or certify complete accessibility.
+
+### Implemented corrections and contract preservation
+
+- Reconciled Activity Rail/Favorites, authoritative Destination selection, Quick
+  Connect modal, Macro draft/plain-tooltip and mounted secondary-session fixtures.
+  Preserve original purposes, equivalent or stronger assertions and fault controls;
+  no arbitrary skip/xfail, baseline/threshold/mask relaxation or architecture exception.
+- Corrected cold concurrent connector-alias loading and fake-server channel ownership.
+  Existing authentication/trust, stable target identity and persistence remain intact.
+- Corrected Run/Keys/Forward native allocation, deferred split initialization until
+  mapped, and bounded long Keys status while retaining complete metadata access.
+  Existing frozen geometry/sweep assertions remain unchanged.
+- Removed measured redundant Destination population and unchanged-Settings recolor;
+  retained selection/expansion and changed-preview rollback behavior.
+- Corrected native snapshot overlay paint readiness and popover/action-group ownership.
+  All 118 legacy and 64 supplemental scenarios and approved artifacts remain.
+- Added fail-closed private-agent startup/cleanup. Positive key-login fixtures use an
+  unambiguous short identity; a real long-prompt test preserves no automatic secret
+  disclosure and manual continuation. Production authentication policy is unchanged.
+
+### Final validation evidence
+
+- Interrupted full suite: **3463 collected;
+  2548 PASS / 0 FAIL / 1 SKIP /
+  0 pytest errors / 914 unfinished** before native
+  RDP BadWindow exit, without a pytest summary. Separately completed final-source
+  diagnostic coverage: **3,461 PASS / 1 FAIL / 1 SKIP**, NOT an uninterrupted gate PASS.
+  Original 75-node reconciliation:
+  **74 PASS / 1 FAIL**. Categories overlap and must not be added as unique nodes.
+- **PASS:** compile, patch targets, API/class-growth/architecture/shim boundaries,
+  locked Ruff 0.14.2 and mypy 1.18.2 eight modules, security batch (93 passes), current/historical
+  persistence in both directions, applicable smoke checks and final mapped geometry (74 passes).
+  Runtime is Python 3.13.5 / GTK 3.24.49 / VTE 0.80.1; Python 3.10 syntax is checked, not a
+  claim that every supported interpreter was executed.
+- **PASS:** existing volatile snapshot three-process byte equality and capture
+  lifecycle regressions (41 passes). Full 118 capture has zero GDK critical diagnostics; the
+  previous 414 are preserved as historical failures, not erased. Three separate
+  full-suite Gtk cell-area criticals come from an unrealized menu-test fixture;
+  relevant methods are source-identical since `06993f6`, historical runtime UNVERIFIED.
+  They remain recorded separately; no all-GTK-clean claim is made.
+- **FAIL:** historical tree-crop dimension assertion pending explicit owner contract
+  disposition; fourteen of eighteen unchanged performance thresholds; approved
+  reference comparison 21 PASS/97 FAIL including six dimension mismatches.
+- **BLOCKED/SKIP:** ShellCheck absent; isolated development-tool authorization remains
+  pending and no installation occurred. AppImage smoke needs a packaged build and
+  container opt-in. Bash syntax and ordinary app smoke execute.
+- Native RDP BadWindow exit recurred during toolbar reconnect in the final gate.
+  The cause remains unresolved; passing isolated cases and an earlier completed
+  suite do not resolve this blocker or justify calling it flaky. An intermediate
+  completed gate exposed long synthetic socket paths and OpenSSH prompt truncation;
+  their failed evidence, exact causes and focused corrections remain separate from the original 75 nodes.
+
+All 18 performance metrics have stored/historical, pre-recovery069, reviewed3d,
+startingf204 and final measurements with seven alternating raw rounds and unchanged
+10%/5ms criteria. Fourteen failures reproduce before UI recovery; this attribution
+does not waive them. Remaining excess costs need measured recovery; no unproved
+architecture-rewrite requirement or environment causality is asserted.
+
+### Remaining boundaries and next action
+
+Resolve the native RDP lifecycle blocker. Decide the concrete historical tree-crop
+contract and isolated ShellCheck tooling request. Continue bounded measured recovery
+of remaining mandatory performance failures. Complete the eight-scope owner reacceptance before a stable corrected
+reference candidate. The old 182-image candidate remains bound to `3d26e2b` and must
+not be activated or relabeled. No new candidate is generated while prerequisites
+remain failed. Merge into the existing development branch: **DEFERRED TO OWNER APPROVAL**.
+
+Evidence/report absolute paths:
+
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/final-report.md`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/final-state.json`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/node-reconciliation-final.md`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/performance/attribution-final.md`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/candidate-and-integration-procedure.md`
+
 ## Final UI acceptance and engineering validation — 2026-12-12
 
 Owner reviewed exact clean recovery HEAD `3d26e2b4112e23c535c55ae3625959ffbca5186c`,

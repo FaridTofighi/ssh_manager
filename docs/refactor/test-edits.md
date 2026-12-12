@@ -579,3 +579,77 @@ readiness predicate, thresholds, masks and approved artifacts are unchanged.
 External evidence: `/home/farid/Documents/ophion-evidence/ui-final-acceptance-20261212/`.
 Full regression/security/performance/visual failures are retained separately; these
 new focused checks are not a substitute for mandatory final acceptance.
+
+## Engineering stabilization — 2026-12-12
+
+The owner explicitly authorized reconciliation of obsolete test composition with
+approved product contracts. Original node names remain, including historical names
+mentioning combo boxes and embedded Favorites. The original72 failures and 3 blocked
+modals remain in external evidence; a passing replacement does not erase them.
+
+| Tests | Original intent and obsolete assumption | Current behavioral coverage |
+|---|---|---|
+| Environment Sidebar, Environment Settings, Favorites, Sidebar toggle | Filtering, independent view state, keyboard/spacing and favorites; assumed global Environment controls and embedded Favorites | Dedicated Activity Rail views, both backends, exact approved outer/rail widths, native row-kind geometry, independent selection/expansion/search, favorite identity and actions. Existing timing and target-size bounds remain. |
+| Child-group chooser, tree icons, color keys, collapsed Sidebar, favorite moves | Destination choice and metadata retention; used flat controls or tuple-only picker mocks | Real hierarchical snapshots, captured authoritative Destination, explicit selection, writable validation, staging/cancel, native icons, unchanged color/favorite/environment/credential metadata. |
+| Window flows and transfer integrations | Temporary SSH/SFTP dispatch and URL password rejection; patched obsolete PromptDialog | Real QuickConnectDialog request and controller validation through bounded modal responses; no unintended Inventory write or connection on cancellation. |
+| Local Terminal, native export, New Host | Existing navigation and privacy; assumed plain menu labels, hidden protected-export notice and old destination title | Native child labels, truthful protected/unprotected privacy text and conditional fields, approved destination wording; existing dispatch/default/validation assertions retained. |
+| Macro UI and launcher | Encrypted recording lifetime and tooltip data; assumed replacing a retained draft and markup tooltip column | Documented retry/confirmed-discard lifecycle, retained exact steps on declined unlock/discard, released recorder on confirmed discard; native plain-text tooltip query, including markup-like names. |
+| Spawn golden, authentication, terminal characterization, spawn-close safety | Spawn/security and secondary lifetime; passed a primary terminal or Mock widget and assumed synchronous spawn | Actual mounted secondary GTK/VTE owner, bounded event-loop synchronization, original argv/environment/PATH checks, explicit approved auth sentinel, exit/PID/stale-callback isolation. Golden artifacts remain unchanged. |
+| Multi-run engine and fake SSH server | Concurrent execution results; cold alias import and unowned accepted channels could fail first | Deterministic cold-import contention, original patchable connector boundary, strong fixture channel lifetime through exec, bounded event synchronization. Command/output/result assertions remain. |
+| Snapshot fixtures | Three-process byte equality and complete state | Native overlay-scrollbar readiness with exact adjustment restoration; capture popover ownership regression. The old tree-crop dimension assertion remains pending explicit owner disposition. |
+
+The disabled Activity Rail selector now uses `text_disabled` rather than
+`text_faint`; both palette values are byte-identical. The existing faint-color
+allowlist is unchanged; added checks distinguish enabled and disabled roles.
+
+New `test_operation_geometry.py` supplements the unchanged frozen recovery and
+dialog-sweep assertions with full action-height/focus reachability, editor/output
+allocation, stream/search retention, live density, inspector scrolling and forward
+draft/validation checks. Hidden-action negative controls must fail these checks.
+`test_presentation_work.py` verifies Destination selection/model/expansion retention
+without redundant rebuilds and unchanged-versus-changed Settings preview rollback.
+These work-count assertions supplement, not replace, mandatory timing thresholds.
+
+`test_benchmark_evidence.py` verifies optional `OPHION_BENCH_REPORT` recording of
+all seven alternating reference/current rounds without changing repeat count,
+10%/5ms rules or exit status. Existing benchmark and snapshot baselines, comparator,
+masks, architecture ratchets and security assertions are unchanged.
+
+Per-node original/replacement purposes, exact assertion diffs, source hashes,
+positive runs and deliberate negative controls are retained under
+`/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/`.
+Final integrated results and remaining approval boundaries belong in development
+state; focused passes alone do not establish a successful mandatory gate.
+
+The first stabilization gate exposed a further SSH Keys case: its longer synthetic
+TMPDIR made the wrapped storage-location status consume three lines and exceed the
+unchanged 652px ceiling. Four additive long-location cases retain the height/width,
+table/inspector, action, exact text, tooltip and accessible-name checks. The status
+now ellipsizes one visual line while retaining the complete non-secret value.
+The existing new inspector-reachability test still requires its whole final field
+to be contained; it first uses native `Adjustment.clamp_page` to reveal that field
+instead of assuming absolute scroll-end aligns the field above bottom padding.
+An oversized-field fault still fails that exact containment assertion, and restoring
+the old wrapped status fails the unchanged height bound. Frozen recovery geometry
+and dialog-sweep assertions remain unchanged. Evidence: `gate-diagnosis/geometry-*`
+and `geometry/longpath-*` under the same external directory.
+
+
+The second stabilization gate completed the full suite but exposed five additional
+integration failures under its long synthetic TMPDIR. These are separate from the
+original 75-node register. Private ssh-agent sockets exceeded the platform pathname
+limit; old fixtures did not assert successful startup. The shared test helper now
+uses a private 0700 short socket directory, requires a live empty agent before
+publishing SSH_AUTH_SOCK, fails on startup/timeout, and reaps the process with bounded
+cleanup. Key/data fixtures retain their original isolated directories. Startup and
+cleanup fault cases preserve the negative tests' security meaning.
+
+OpenSSH's installed prompt format displays only the first 100 bytes of a key path.
+The two login fixtures had 126-byte paths: Ophion correctly refused their truncated
+identity, so they never exercised the intended successful login or once-only retry.
+Those positive fixtures now use a short private key directory; their original
+assertions remain. A real synthetic SSH regression verifies that a long truncated
+prompt requests no saved secret, feeds nothing, opens no session automatically, and
+still permits explicit manual entry. The exact-identity guard and anchored prompt
+parser are unchanged. Evidence and fault controls are in
+`security-lifecycle/gate-followup/` under the stabilization evidence directory.

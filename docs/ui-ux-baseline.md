@@ -782,3 +782,82 @@ The mandatory gate is **FAIL**, separately from owner acceptance. Full-suite,
 security-stage, historical benchmark and visual-reference comparison failures remain
 recorded in development state and the external final report. Do not infer release,
 push or merge readiness from scoped geometry passes or the owner checklist.
+
+## 25. Engineering stabilization — 2026-12-12
+
+The owner-authorized stabilization preserves the 34-item acceptance of `3d26e2b`;
+it does not transfer that acceptance to subsequent visual corrections. Original
+failed runs in §24 and the older 182-image candidate remain historical evidence.
+The corrected technical checkpoint is `132bf46`; final gate outcomes are recorded
+in development state and the external stabilization report.
+
+Focused evidence corrects the original ten Run/Keys height failures and the
+pre-existing Forward width failure without changing frozen assertions:
+
+| Surface / condition | Original allocation | Corrected focused allocation | Evidence boundary |
+|---|---:|---:|---|
+| Run, Compact/UI10 expanded | 662px high | 650/652px | Both requested-size cases, real populated mapped results |
+| Run, Compact/UI14 expanded | 811px high | 650/652px | Same652px ceiling; editor/output minimum and action reachability retained |
+| Run, Comfortable/UI10 expanded | 988px high | 650/652px | Native action overflow and options scrolling |
+| Run, Comfortable/UI14 expanded | 1013px high | 650/652px | At least two native font lines; useful host table width |
+| SSH Keys, Comfortable/UI10 and UI14 | 706/799px high | 650px | Five table rows, bounded full metadata and keyboard-reachable actions |
+| Forward editor,560px width contract | 625px wide | 560px | Three native choices in maximum two columns; original sweep tolerance retained |
+
+Private Xvfb is 1920×1200 at 96dpi; the tests simulate a 768px work-area height
+with the existing 85% ceiling. Compact scales the requested UI10/14 fonts under
+existing density policy. These results do not prove every physical window-manager,
+compositor, locale, RTL or assistive-technology condition.
+
+An earlier 70-pass batch lacked a sufficient table-width assertion. Rendered review
+found a 55px Compact result table: a hidden Gtk.Stack allocation had consumed the
+initial split fraction. The final mapped guard, useful-width assertion and fault
+control correct this; that earlier pass is not relabeled as complete evidence.
+The exact frozen tests, final source hashes, 14 focused follow-up cases, 77 related
+regressions and source-bound inspection are indexed in `geometry/handoff.md` under
+the external stabilization directory.
+
+The first integrated gate at `08266cd` also exposed a long storage-path case missed by
+short temporary fixtures: the SSH Keys status wrapped to three lines and produced
+686px height. The `0bae94a` follow-up keeps one ellipsized line with complete plain-text
+tooltip/accessibility metadata and the full inspector path. Twelve long-TMPDIR
+cases pass without changing the 652px ceiling. Native scrolling reveals the whole
+last inspector field despite bottom padding; its exact containment assertion remains.
+The original wrapped-status and oversized-field fault controls still fail as intended.
+
+### Scoped owner reacceptance still required
+
+1. Run Command: editor/options layout, populated host/output split, both splitters,
+   stdout/stderr/search, horizontally overflowing actions, cancellation and resize.
+2. SSH Keys: compact shell, five-row list, full inspector access and all contextual
+   key actions at both densities and supported font sizes.
+3. Forward editor: all three kinds, retained draft/validation and width behavior.
+4. Quick Connect: persistent Connect/Cancel in saved-list, selected and manual modes
+   after the post-review footer correction.
+5. Generic tall-dialog scrolling: persistent registered response actions.
+6. Host Target Chooser: selection viewport and persistent response actions.
+7. Saved-filter popover: long list scrolling and keyboard access to its final row.
+8. Macro recording toolbar: long recording status and accessible controls.
+
+Items 4–8 were introduced after the reviewed checkpoint in fbb16be. None is newly
+accepted by engineering tests alone. The semantic disabled-token correction is
+pixel-identical in both palettes; no new color palette is introduced.
+
+### Snapshot evidence remains governed
+
+The 97 historical failed comparisons now have individual classifications; the
+original 21 PASS / 97 FAIL results and hashes remain. Classification is not approval:
+51 documented structural changes, 12 changed Sidebar scroll states, 21 reduced
+Host/Settings field coverage, 2 empty Comfortable file-list captures, 6 file-browser
+fixture risks, 1 narrow-header risk and 4 tree-crop contract deviations remain
+distinguished. The existing tree-crop dimension assertion is unchanged pending
+the owner's explicit decision; no threshold, mask or artifact was relaxed.
+
+Native capture fixes synchronize overlay fade/scroll restoration with an actual
+paint and preserve hidden/active popover ownership across offscreen reparenting.
+The exact volatile 22-scene test passes three-process byte equality in focused
+validation. Native fatal-critical regressions cover the identified GDK cause;
+complete integrated diagnostics and remaining failures must be read separately.
+No replacement candidate is generated or activated while engineering blockers
+remain. The existing 118 scenarios and additive 64 scenarios are preserved.
+
+Evidence root: `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/`.

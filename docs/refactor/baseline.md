@@ -447,3 +447,34 @@ External candidate review package, hashes, full inventory and comparison classif
 Do not activate this source-bound candidate as if it included later footer/popover/
 recording-status corrections. Those need scoped reacceptance and an appropriate
 subsequent candidate disposition. Full mandatory validation is not green.
+
+### Engineering stabilization evidence — 2026-12-12
+
+The historical benchmark remains seven alternating reference/current rounds,
+five samples per Inventory operation, best-of-five startup, and the unchanged
+conjunction of more than 10% and more than 5ms regression. Optional
+`OPHION_BENCH_REPORT=/absolute/new-report.json` retains all round measurements,
+medians and the same verdict from `tools/refactor_bench.py check`; it does not
+replace the stored baseline, alter sampling or waive a failure. Use a new external
+path for each run and avoid concurrent heavyweight validation. Controlled four-source
+attribution and the final gate's raw rounds are in the external stabilization evidence.
+
+Snapshot tooling now waits for actual native paint after restoring overlay-scrollbar
+positions and preserves GtkPopover ownership when moving content to an offscreen
+window. Success and exception paths restore anchors, visibility and action ownership.
+Native critical diagnostics are not suppressed. The 118 legacy and 64 opt-in supplemental
+scenarios, three-process byte-equality checks, comparator, masks and approved artifacts
+remain unchanged. The historical tree-crop dimension assertion is retained pending
+an explicit owner contract decision; current narrower content includes an Activity Rail
+within the same total Sidebar allocation.
+
+Do not use `regenerate --tag` as an unapproved-candidate generator: that command
+reproduces an already approved source. A future candidate must render a verified
+immutable archive of its exact corrected source through the existing renderer,
+authenticate its draft manifest and ZIP, and remain explicitly unapproved until the
+owner makes a separate activation decision. Engineering blockers and scoped owner
+reacceptance precede a new consolidated candidate. The older 182-image package remains
+bound to `3d26e2b` and is not relabeled as the stabilized implementation.
+
+Evidence and the proposed, unexecuted candidate/integration procedure:
+`/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/`.
