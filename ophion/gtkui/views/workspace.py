@@ -17,7 +17,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore  # noqa: E402
 from ..constants import Icons  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..menu_spec import MenuItemSpec, MenuSection  # noqa: E402
-from ..shell_presentation import fit_tab_label  # noqa: E402
+from ..shell_presentation import fit_tab_label, recording_status_label, set_full_text  # noqa: E402
 from ..theme.loader import get_theme_manager  # noqa: E402
 from ..theme.tokens import ConnectionStatus, Motion, Size, Space  # noqa: E402
 from ..view_models import status_text  # noqa: E402
@@ -59,10 +59,10 @@ class SessionToolbar(ActionBar):
         self.add_separator()
         # Terminal macros: Record ↔ Stop (●); the label shows the time and steps while recording.
         self.record = IconButton(Icons.RECORD, _("Record macro"))
-        self.record_status = Gtk.Label()
-        self.record_status.get_style_context().add_class("macro-recording-status")
+        self.record_status = recording_status_label()
         self.record_status.set_no_show_all(True)
-        self.add_start(self.record, self.record_status)
+        self.add_start(self.record)
+        self.pack_start(self.record_status, True, True, 0)
 
         self.more = IconMenuButton(Icons.MORE, _("More session actions"))
         self.reconnect = IconButton(Icons.RECONNECT, _("Reconnect (Ctrl+Shift+R)"))
@@ -80,7 +80,7 @@ class SessionToolbar(ActionBar):
         set_accessible_name(self.record, tooltip)
         context = self.record.get_style_context()
         (context.add_class if recording else context.remove_class)("macro-recording")
-        self.record_status.set_text(status)
+        set_full_text(self.record_status, status)
         self.record_status.set_visible(recording)
 
 

@@ -34,3 +34,11 @@ def fit_tab_label(label: Gtk.Label) -> None:
         label.set_max_width_chars(maximum)
     if label.get_size_request() != (Size.TAB_LABEL_MIN, -1):
         label.set_size_request(Size.TAB_LABEL_MIN, -1)
+
+
+def recording_status_label() -> Gtk.Label:
+    """Keep recording text within the available toolbar width and existing style."""
+    label = status_label()
+    label.get_style_context().remove_class("dim-label")
+    label.get_style_context().add_class("macro-recording-status")
+    return label

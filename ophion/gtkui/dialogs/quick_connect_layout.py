@@ -12,6 +12,7 @@ from ..constants import Icons
 from ..widgets.icons import make_icon
 from ..widgets.management import configure_compact_dialog
 from .base import MAX_SCREEN_FRACTION
+from .layout_policy import content_branch
 
 if TYPE_CHECKING:
     from .quick_connect import QuickConnectDialog
@@ -34,7 +35,7 @@ class QuickConnectLayout:
         body.reorder_child(header, 0)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
-            footer = dialog.get_action_area()
+            footer = content_branch(dialog.get_action_area(), body)
         for child in body.get_children():
             if child not in (header, footer, dialog.feedback):
                 body.remove(child)

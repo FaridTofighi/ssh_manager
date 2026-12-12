@@ -178,11 +178,15 @@ def test_unmapped_dialog_does_not_schedule_width_callbacks():
     glib.idle_add.assert_not_called()
 
 
-def test_form_wrapper_preserves_hidden_children_and_focus_without_show_all():
+@pytest.mark.parametrize("nested_footer", [False, True])
+def test_form_wrapper_preserves_hidden_children_and_focus_without_show_all(nested_footer):
     import warnings
     visible, hidden, footer = Mock(), Mock(), Mock()
     content = Mock()
-    content.get_children.return_value = [visible, hidden, footer]
+    footer_branch = Mock() if nested_footer else footer
+    footer_branch.get_parent.return_value = content
+    footer.get_parent.return_value = footer_branch if nested_footer else content
+    content.get_children.return_value = [visible, hidden, footer_branch]
     content.query_child_packing.return_value = (True, True, 0, None)
     body, scroller, viewport = Mock(), Mock(), Mock()
     scroller.get_child.return_value = viewport
@@ -193,7 +197,8 @@ def test_form_wrapper_preserves_hidden_children_and_focus_without_show_all():
                              set_default_size=Mock())
     gtk = SimpleNamespace(Box=Mock(return_value=body), ScrolledWindow=Mock(return_value=scroller),
                           Orientation=SimpleNamespace(VERTICAL=1), PolicyType=SimpleNamespace(NEVER=0, AUTOMATIC=1))
-    wrap = function(POLICY, "scroll_form_body", Gtk=gtk, warnings=warnings)
+    wrap = function(POLICY, "scroll_form_body", Gtk=gtk, warnings=warnings,
+                    content_branch=function(POLICY, "content_branch"))
     wrap(dialog, 600)
     assert content.remove.call_count == 2
     content.remove.assert_any_call(hidden)

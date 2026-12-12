@@ -555,3 +555,27 @@ are recorded in the external recovery evidence and development state.
 These passes do not establish UI startup, native allocation, focus/assistive use,
 font/translation fit or visual acceptance. Existing mapped/visual tests remain
 unchanged and unexecuted under the current authorization boundary.
+
+
+## Final UI validation — 2026-12-12 (provisional, gate not green)
+
+The owner authorizes the full gate, synthetic GTK geometry and candidate generation.
+`test_layout_policy.py` retains every assertion and parameterizes the existing
+visibility/focus test over direct and nested registered footer ownership; mocks now
+provide the actual parent-chain contract. No baseline or expected result is relaxed.
+New `test_recovery_geometry.py` with `recovery_geometry_fixture.py` measures real
+mapped controls, scroll reachability, keyboard focus and owned callback cleanup.
+The integrated56-case run reports46 PASS/10 FAIL, zero skips: eight Run Command
+height cases and two Comfortable SSH Keys cases remain failures. Keep these assertions.
+The tested bounded footer, saved-filter and recording-status fixes need focused
+owner reacceptance; the original34-item acceptance applies to3d26e2b only.
+
+New `test_recovery_snapshot_fixtures.py` covers opt-in64-scene inventory, synthetic
+public metadata/operation guards, exact scroll restoration on success/failure and
+16 actual dialog captures. The existing118 scenes remain unchanged. The capture
+harness uses Gtk.Container.add to avoid calling a dialog's domain Add action and
+triggers a native overlay-thumb fade by a one-pixel scroll restored in finally;
+readiness predicate, thresholds, masks and approved artifacts are unchanged.
+External evidence: `/home/farid/Documents/ophion-evidence/ui-final-acceptance-20261212/`.
+Full regression/security/performance/visual failures are retained separately; these
+new focused checks are not a substitute for mandatory final acceptance.

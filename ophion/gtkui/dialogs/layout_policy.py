@@ -20,6 +20,13 @@ def clamp_owned_height(dialog, fraction: float) -> None:
         dialog.resize(dialog.get_allocated_width(), limit)
 
 
+def content_branch(widget, content):
+    """Return the retained direct child containing GTK's registered responses."""
+    while widget.get_parent() is not None and widget.get_parent() is not content:
+        widget = widget.get_parent()
+    return widget
+
+
 def scroll_form_body(dialog, limit: int) -> None:
     """Legacy form fallback, preserving child visibility, focus and packing."""
     if getattr(dialog, "_fitted", False):
@@ -31,7 +38,8 @@ def scroll_form_body(dialog, limit: int) -> None:
         warnings.simplefilter("ignore", DeprecationWarning)
         action_area = dialog.get_action_area()
     body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=content.get_spacing())
-    for child in [c for c in content.get_children() if c is not action_area]:
+    footer = content_branch(action_area, content)
+    for child in [c for c in content.get_children() if c is not footer]:
         expand, fill, padding, _pack = content.query_child_packing(child)
         content.remove(child)
         body.pack_start(child, expand, fill, padding)
