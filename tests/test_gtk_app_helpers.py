@@ -154,7 +154,9 @@ class GtkAppHelperTests(unittest.TestCase):
             def set_value(self, tree_iter, column, value) -> None:
                 updates.append((tree_iter, column, value))
 
-        win = SimpleNamespace(tree_store=FakeTreeStore(), _ui=SimpleNamespace(filter_query=""))
+        row_lookup = mock.Mock(return_value=("iter-1", "iter-2"))
+        win = SimpleNamespace(tree_store=FakeTreeStore(), _ui=SimpleNamespace(filter_query=""),
+                              tree_view=SimpleNamespace(iter_host_rows=row_lookup))
         with mock.patch("ophion.gtkui.controllers.tree.load_smart_groups", return_value=[]):
             tree = TreeController(win)
         tree.host_iters = {"prod::web::app": "iter-1"}
@@ -163,9 +165,13 @@ class GtkAppHelperTests(unittest.TestCase):
 
         self.assertEqual(tree.host_status["prod::web::app"], "connected")
         # The status column stores the state; the renderer maps it to glyph + color.
-        self.assertEqual(updates, [("iter-1", TreeColumn.STATUS, "connected")])
+        row_lookup.assert_called_once_with("prod::web::app")
+        self.assertEqual(updates, [("iter-1", TreeColumn.STATUS, "connected"),
+                                  ("iter-2", TreeColumn.STATUS, "connected")])
         tree.set_host_status_for_key("prod::web::app", "bogus")
         self.assertEqual(tree.host_status["prod::web::app"], "unknown")
+        self.assertEqual(updates[-2:], [("iter-1", TreeColumn.STATUS, "unknown"),
+                                       ("iter-2", TreeColumn.STATUS, "unknown")])
 
     def test_tinted_icon_surface_rejects_invalid_color(self) -> None:
         self.assertIsNone(tinted_icon_surface(Icons.HOST, "not-a-color"))

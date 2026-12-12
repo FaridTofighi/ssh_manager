@@ -252,38 +252,67 @@ class CallSiteTests(unittest.TestCase):
 @unittest.skipUnless(display_available(), "needs a display")
 class GroupPickerTests(unittest.TestCase):
     def picker(self, tree, **kw):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from ophion.config import ConfigManager
         from ophion.gtkui.dialogs.group_picker import GroupPickerDialog
 
-        manager = mock.Mock(tree=tree, allows_display_names=False)
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name)
+        for parent, children in tree.items():
+            for child in children:
+                path = base / parent / child
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("# Synthetic destination fixture\n")
+        manager = ConfigManager(base)
+        manager.refresh()
         dialog = GroupPickerDialog(None, manager, "Move", **kw)
         self.addCleanup(dialog.destroy)
         return dialog
 
     def test_small_inventories_keep_the_combo_boxes(self) -> None:
+        # Historical node retained: all sizes now share the approved hierarchy.
         dialog = self.picker({"P1": {"a.conf": 1, "b.conf": 1}, "P2": {"c.conf": 1}})
-        self.assertIsNone(dialog._parent_list)
-        self.assertIsNone(dialog._child_list)
+        tree = dialog._content.tree
+        self.assertIsNone(dialog.selected())
+        self.assertFalse(dialog.primary_button.get_sensitive())
+        tree.select_initial("P1", "a.conf")
         self.assertEqual(dialog.selected(), ("P1", "a.conf", False))
-        dialog._parent_combo.set_active(1)
+        tree.select_initial("P2", "")
+        self.assertIsNone(dialog.selected())  # Folder holders cannot contain hosts.
+        tree.select_initial("P2", "c.conf")
         self.assertEqual(dialog.selected(), ("P2", "c.conf", False))
+        self.assertTrue(dialog.primary_button.get_sensitive())
 
     def test_large_ones_use_the_searchable_list_with_the_same_answers(self) -> None:
         children = {f"c{i:03d}.conf": 1 for i in range(200)}
         parents = {f"P{i:02d}": dict(children) for i in range(40)}
         dialog = self.picker(parents, initial_parent="P05", initial_child="c150.conf", allow_new_child=True)
-        self.assertIsNotNone(dialog._parent_list)
-        self.assertIsNotNone(dialog._child_list)
+        tree = dialog._content.tree
         self.assertEqual(dialog.selected(), ("P05", "c150.conf", False))
-        dialog._child_list.select_value("c007.conf")
+        tree.select_initial("P05", "c007.conf")
         self.assertEqual(dialog.selected(), ("P05", "c007.conf", False))
-        dialog._parent_list.select_value("P39")
-        self.assertEqual(dialog.selected(), ("P39", "c000.conf", False))  # like the combo: the first child
+        tree.search.set_text("P39/c199")
+        tree.rebuild()
+        visible = [tree.snapshot.node(node_id).path for node_id in tree._iters]
+        self.assertEqual(visible, ["P39", "P39/c199.conf"])
+        self.assertEqual(dialog.selected(), ("P05", "c007.conf", False))
+        tree.search.set_text("")
+        tree.select_initial("P39", "")
+        self.assertIsNone(dialog.selected())  # never silently choose the first child
+        dialog._content.new_button.clicked()
         dialog._new_child_entry.set_text("fresh.conf")
+        self.assertIsNone(dialog.selected())  # an unfinished draft is not a destination
+        dialog._new_child_entry.emit("activate")
         self.assertEqual(dialog.selected(), ("P39", "fresh.conf", True))
+        self.assertFalse((dialog._manager.base_dir / "P39" / "fresh.conf").exists())
         _minimum, natural = dialog.get_preferred_height()
         self.assertLess(natural, SCREEN[1] * 0.7)
-        one_big = self.picker({"P1": dict(children), "P2": {"x.conf": 1}})  # 2 parents: combo; children: list
-        self.assertIsNone(one_big._parent_list)
+        one_big = self.picker({"P1": dict(children), "P2": {"x.conf": 1}})
+        self.assertIsNone(one_big.selected())
+        one_big._content.tree.select_initial("P1", "c000.conf")
         self.assertEqual(one_big.selected(), ("P1", "c000.conf", False))
 
 

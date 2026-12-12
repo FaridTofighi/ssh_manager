@@ -12,6 +12,7 @@ from ophion.protocols.urls import ConnectionUrl, looks_like_url, parse_connectio
 from ophion.settings import AppSettings, FileTransferPreferences
 from ophion.transfer.protolog import ConnectionLog, RotatingLogFile
 from tests.fake_backend import FakeBackend
+from tests.stabilization_helpers import quick_connect_input
 
 
 def _display() -> bool:
@@ -170,8 +171,7 @@ class WindowTests(unittest.TestCase):
         backend = FakeBackend({"/var/www/index.html": b"x", "/home/alice/a.txt": b"a"})
         notes = []
         before = len(self.win.manager.store.list_hosts())
-        with mock.patch("ophion.gtkui.dialogs.prompt.PromptDialog.ask",
-                        return_value="sftp://alice@10.0.0.5/var/www"), \
+        with quick_connect_input("sftp://alice@10.0.0.5/var/www"), \
                 mock.patch("ophion.transfer.factory.make_backend", return_value=backend), \
                 mock.patch.object(self.win, "_notify", side_effect=lambda *a, **k: notes.append((a, k))):
             self.win.sessions.quick_connect()
@@ -190,19 +190,32 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(prefill.metadata["transfer"]["initial_remote_dir"], "/var/www")
 
     def test_quick_connect_validator_rejects_a_password(self) -> None:
-        captured = {}
+        from ophion.gtkui.dialogs.quick_connect import QuickConnectDialog
 
-        def fake_init(dialog, *args, **kwargs):
-            captured["validator"] = kwargs["validator"]
+        checked = []
 
-        with mock.patch("ophion.gtkui.dialogs.prompt.PromptDialog.__init__", fake_init), \
-                mock.patch("ophion.gtkui.dialogs.prompt.PromptDialog.ask", return_value=None):
+        def inspect(dialog):
+            try:
+                for address, accepted in (("ftp://alice:pw@10.0.0.5", False),
+                                          ("ftps://alice@10.0.0.5", True),
+                                          ("alice@10.0.0.5:22", True), ("gopher://x", False)):
+                    dialog.target.set_text(address)
+                    request = dialog.request()
+                    self.assertEqual(request is not None, accepted, address)
+                    if ":pw@" in address:
+                        self.assertIn("password", dialog.feedback.get_text())
+                    checked.append(address)
+                return None  # Inspect validation, then explicitly cancel the form.
+            finally:
+                dialog.destroy()
+
+        with mock.patch.object(QuickConnectDialog, "ask", inspect), \
+                mock.patch.object(self.win.sessions, "open_unsaved") as open_unsaved, \
+                mock.patch.object(self.win.sessions, "open_hosts") as open_hosts:
             self.win.sessions.quick_connect()
-        validate = captured["validator"]
-        self.assertIn("password", validate("ftp://alice:pw@10.0.0.5"))
-        self.assertIsNone(validate("ftps://alice@10.0.0.5"))
-        self.assertIsNone(validate("alice@10.0.0.5:22"))
-        self.assertTrue(validate("gopher://x"))
+        self.assertEqual(len(checked), 4)
+        open_unsaved.assert_not_called()
+        open_hosts.assert_not_called()
 
     def test_files_for_an_ssh_host_is_an_sftp_view(self) -> None:
         from ophion.gtkui.controllers import context_menus

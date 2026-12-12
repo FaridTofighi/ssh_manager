@@ -164,13 +164,20 @@ class LocalTerminalTests(unittest.TestCase):
                         [p for p in shells if Path(f"/proc/{p}").exists()])
 
     def test_quick_connect_still_works(self) -> None:
-        with mock.patch("ophion.gtkui.dialogs.prompt.PromptDialog") as prompt:
-            prompt.return_value.ask.return_value = None
-            prompt.return_value.run.return_value = 0
+        from ophion.gtkui.dialogs.quick_connect import QuickConnectDialog
+
+        def cancel(dialog):
+            dialog.destroy()
+            return None
+
+        before = self.tabs.tab_count()
+        with mock.patch.object(QuickConnectDialog, "ask", autospec=True, side_effect=cancel) as prompt:
             items = self.tabs._strip.new_menu.get_children()
-            next(i for i in items if "Quick" in i.get_label()).activate()
+            quick = next(i for i in items if i.get_accessible().get_name() == "Quick connect")
+            quick.activate()
             self.win.lookup_action("quick-connect").activate(None)
         self.assertEqual(prompt.call_count, 2)
+        self.assertEqual(self.tabs.tab_count(), before)
 
     def test_the_local_tab_has_everything_the_workspace_calls(self) -> None:
         from ophion.gtk_terminal import TerminalTab

@@ -523,6 +523,8 @@ class MacroWithoutMasterPasswordTests(unittest.TestCase):
         pump(0.2)
 
     def test_saving_offers_a_master_password_or_discard_and_writes_nothing(self) -> None:
+        from gi.repository import Gtk
+
         self.assertEqual(self.macros.state, "locked")
         tab = self.win.terminal_tabs.new_local_terminal()
         self.assertTrue(pump(5, until=lambda: tab.is_session_active()))
@@ -537,21 +539,41 @@ class MacroWithoutMasterPasswordTests(unittest.TestCase):
         run.assert_not_called()
         self.assertFalse(self.macros.store.path.exists())
         self.assertFalse(any(Path(os.environ["XDG_CONFIG_HOME"]).rglob("macros.enc*")))
-        # "Set master password…" turns it on and then shows the save dialog.
-        self.assertTrue(self.macros.start_recording())
-        self.macros._on_key_press(None, None)
-        self.macros._on_commit(tab._terminal, "ls", 2)
+        # Declining unlock retains the authoritative draft; a second recording
+        # must not overwrite it. Retry the existing draft after enabling encryption.
+        pending = self.macros.pending_recording
+        self.assertIsNotNone(pending)
+        steps = pending.recorder.steps()
+        self.assertTrue(steps)
+        self.assertFalse(self.macros.start_recording())
+        self.assertIs(self.macros.pending_recording, pending)
+        self.assertEqual(pending.recorder.steps(), steps)
         from ophion import keybox as K
         from ophion.secure_store import EncryptedFileKeyring
+
+        def close_recording_dialog(dialog):
+            dialog.destroy()
+            return Gtk.ResponseType.DELETE_EVENT, None
 
         with mock.patch.object(self.macros, "ask_master_password_needed", return_value=True), \
                 mock.patch("ophion.gtkui.unlock_flow.NewSecretDialog") as new, \
                 mock.patch("ophion.gtkui.unlock_flow.RecoveryKeyDialog") as recovery, \
-                mock.patch.object(self.macros, "run_dialog", return_value=(0, None)) as run:
+                mock.patch.object(self.macros, "run_dialog", side_effect=close_recording_dialog) as run, \
+                mock.patch.object(self.macros, "confirm", return_value=False) as discard:
             new.return_value.ask.return_value = "fresh master"
             recovery.return_value.ask.return_value = False  # skipped
-            self.macros.stop_recording()
+            self.macros.save_pending_recording()
             self.assertTrue(pump(10, until=lambda: run.called))
+        discard.assert_called_once()
+        self.assertIs(self.macros.pending_recording, pending)  # Cancel in discard confirmation retains it.
+        self.assertEqual(pending.recorder.steps(), steps)
+        with mock.patch.object(self.macros, "run_dialog", side_effect=close_recording_dialog), \
+                mock.patch.object(self.macros, "confirm", return_value=True) as discard:
+            self.assertTrue(self.macros.save_pending_recording())
+        discard.assert_called_once()
+        self.assertIsNone(self.macros.pending_recording)  # explicit confirmed discard releases it.
+        self.assertEqual(pending.recorder.steps(), [])
+        self.assertFalse(self.macros.store.path.exists())
         self.assertIsNotNone(self.win.keybox)
         self.assertIsInstance(self.win._secure_store.backend, EncryptedFileKeyring)
         self.assertTrue(K.Keybox.load(self.win.keybox.path).unlock("fresh master"))

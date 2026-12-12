@@ -519,7 +519,7 @@ paned.main-paned > separator, paned.main-paned > separator.wide {
     border-color: @sm_accent_soft_border;
     box-shadow: inset 2px 0 @sm_accent;
 }
-.sm-window .activity-rail button.activity-rail-button:disabled { color: @sm_text_faint; }
+.sm-window .activity-rail button.activity-rail-button:disabled { color: @sm_text_disabled; }
 .sidebar-title {
     font-size: ${fs_page_title}em;
     font-weight: ${page_title_weight};

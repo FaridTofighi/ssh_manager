@@ -1,12 +1,12 @@
-"""Favorites in the main window: scoping, starring, the sidebar section, the filter and inventory changes."""
+"""Favorites in the main window: scoping, dedicated Activity Rail view and inventory changes."""
 
 import json
-import os
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from tests.gtk_window_fixture import display_available
+from tests.stabilization_helpers import captured_group_choice
 
 
 def pump(rounds: int = 50) -> None:
@@ -238,10 +238,10 @@ class StarActionTests(FavoritesCase):
 
 
 
-# Allocations of the sidebar's parts in a 1200x800 window before the Favorites section existed (7a80c3a),
-# taken with tools/run_gtk_tests.py (private X server, 96 dpi): (x, y, width, height) relative to the
-# sidebar. With no favorites the sidebar must look exactly like this. Other displays (DPI, fonts) give
-# other numbers, so it is only compared under the runner, which says so in OPHION_TEST_DISPLAY.
+# Historical embedded-section allocations, retained for traceability (7a80c3a/private 96 dpi).
+# The approved Activity Rail replaces this composition. The mapped replacement below checks
+# exact before/after-star geometry, approved outer/rail widths, content floor and nonoverlap;
+# it never promotes newly observed coordinates into an approved visual reference.
 GOLDEN = {
     "comfortable": {"header": (24, 29, 235, 52), "search": (24, 103, 234, 46), "stack": (0, 149, 283, 584),
                     "tree": (0, 169, 283, 564), "footer": (0, 733, 283, 67)},
@@ -274,9 +274,8 @@ class SectionCase(FavoritesCase):
 
     def rows(self):
         from ophion.gtkui.constants import TreeColumn
-
-        model = self.section.list.get_model()
-        return [(model[i][TreeColumn.KIND], model[i][TreeColumn.TEXT]) for i in range(len(model))]
+        model = self.win.tree_store
+        return [(row[TreeColumn.KIND], row[TreeColumn.TEXT]) for row in model]
 
     def parts(self):
         sidebar = self.win._sidebar
@@ -290,86 +289,108 @@ class SectionCase(FavoritesCase):
 
 class SectionVisibilityTests(SectionCase):
     def test_absent_without_favorites_and_the_layout_is_unchanged(self) -> None:
-        from tests.gtk_window_fixture import WindowSandbox
-
-        from ophion.gtkui.theme import density
-
         from ophion.environments import EnvironmentSettings
-
+        from ophion.gtkui.theme import density
+        from tests.gtk_window_fixture import WindowSandbox
         for populated in (False, True):
             for preset in (density.Density.COMFORTABLE, density.Density.COMPACT):
                 with self.subTest(density=preset.value, environments=populated):
-                    # A fresh window per density, as the golden was taken (a switch at runtime settles later).
                     self.sandbox.close()
-                    self.sandbox = WindowSandbox(store=True)
-                    self.win = self.sandbox.window
+                    self.sandbox = WindowSandbox(store=self.store)
+                    self.win, self.fav = self.sandbox.window, self.sandbox.window.favorites
                     if not populated:
                         self.win.environments.registry.set(EnvironmentSettings(items=[]))
                     self.show(density=preset)
+                    default_width = 283 if preset is density.Density.COMPACT else 407
+                    self.win._paned.set_position(default_width)
+                    self.settle()
+                    sidebar = self.win._sidebar
+                    self.assertEqual(sidebar.get_allocated_width(), default_width)
+                    self.assertEqual(sidebar.rail.get_allocated_width(), 37 if preset is density.Density.COMPACT else 57)
+                    self.assertIsNone(self.section.get_parent())
                     self.assertFalse(self.section.get_visible())
                     self.assertFalse(self.section.get_mapped())
-                    self.assertEqual(self.section.get_allocated_height(), 1)  # never allocated: no height
-                    with_section = self.parts()
-                    sidebar = self.win._sidebar
-                    position = sidebar.get_children().index(self.section)
-                    sidebar.remove(self.section)  # the sidebar as it was before the section existed
+                    self.assertFalse(self.section.header.get_can_focus())
+                    before = self.parts()
+                    self.assertLessEqual(before["header"][1] + before["header"][3], before["search"][1])
+                    self.assertLessEqual(before["search"][1] + before["search"][3], before["stack"][1])
+                    self.assertLessEqual(before["tree"][1] + before["tree"][3], before["footer"][1])
+                    rail_width = sidebar.rail.get_allocated_width()
+                    self.star("web-01")
                     self.settle()
-                    self.assertEqual(self.parts(), with_section)
-                    sidebar.pack_start(self.section, False, False, 0)
-                    sidebar.reorder_child(self.section, position)
-                    if os.environ.get("OPHION_TEST_DISPLAY") == GOLDEN_DISPLAY:
-                        expected = dict(GOLDEN[preset.value])
-                        if populated:
-                            # Exact recovered geometry approved by the owner; the
-                            # stack includes the intentional tree-top spacing.
-                            if preset.value == "compact":
-                                expected.update(stack=(0, 178, 283, 590), tree=(0, 190, 283, 578))
-                            else:
-                                expected.update(stack=(0, 283, 283, 450), tree=(0, 299, 283, 434))
-                        self.assertEqual(with_section, expected)
+                    self.assertEqual(self.parts(), before)
+                    self.star("web-01")
+                    self.settle()
+                    self.assertEqual(self.parts(), before)
+                    self.assertEqual(sidebar.rail.get_allocated_width(), rail_width)
+                    self.assertGreaterEqual(sidebar.content.get_allocated_width(), 220)
+                    self.assertTrue(sidebar.rail.buttons["favorites"].get_mapped())
+                    print("[activity-rail geometry] " + json.dumps({
+                        "density": preset.value, "registry": populated, "outer_width": default_width,
+                        "rail_width": rail_width, "content_width": sidebar.content.get_allocated_width(),
+                        "before": before, "after_star_and_unstar": self.parts(),
+                    }, sort_keys=True))
 
     def test_appears_with_one_and_goes_with_the_last(self) -> None:
         self.show()
         self.star("web-01")
+        sidebar = self.win._sidebar
+        sidebar.rail.buttons["favorites"].clicked()
         self.settle()
-        self.assertTrue(self.section.get_mapped())
         self.assertEqual(self.rows(), [("host", "web-01")])
-        self.assertEqual(self.section.count_label.get_text(), "1")
-        self.assertEqual(self.section.header.get_accessible().get_name(), "Favorites, 1 item, expanded")
+        self.assertEqual(sidebar.title_label.get_text(), "Favorites")
+        self.assertEqual(sidebar.count_chip.get_text(), "1")
+        self.assertFalse(self.section.get_mapped())
         self.star("web-01")
         self.settle()
-        self.assertFalse(self.section.get_visible())
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(sidebar.count_chip.get_text(), "0")
+        self.assertEqual(sidebar.stack.get_visible_child_name(), "view-empty")
+        self.assertEqual(sidebar._empty_views.get_visible_child_name(), "favorites")
+        self.assertTrue(sidebar.rail.buttons["favorites"].get_mapped())
 
     def test_hidden_while_searching_or_filtering(self) -> None:
         self.show()
         self.star("web-01")
+        self.star("db-primary")
         sidebar = self.win._sidebar
+        sidebar.search_entry.set_text("stage")
+        self.win.tree.rebuild()
+        sidebar.rail.buttons["favorites"].clicked()
+        self.assertEqual(sidebar.search_entry.get_text(), "")
         sidebar.search_entry.set_text("web")
-        self.win.tree.rebuild()  # the search entry's own signal rebuilds after a delay
-        self.assertFalse(self.section.get_visible())
+        self.win.tree.rebuild()
+        self.assertEqual(self.rows(), [("host", "web-01")])
         sidebar.search_entry.set_text("")
         self.win.tree.rebuild()
-        self.assertTrue(self.section.get_visible())
         sidebar.filter_entry.set_text("tag:prod")
-        self.assertFalse(self.section.get_visible())
+        self.assertEqual(self.rows(), [("host", "web-01")])
+        sidebar.rail.buttons["folders"].clicked()
+        self.assertEqual(sidebar.search_entry.get_text(), "stage")
+        self.assertEqual(sidebar.filter_entry.get_text(), "")
+        sidebar.rail.buttons["favorites"].clicked()
+        self.assertEqual(sidebar.filter_entry.get_text(), "tag:prod")
         sidebar.filter_entry.set_text("")
-        self.assertTrue(self.section.get_visible())
+        self.assertEqual(self.rows(), [("host", "web-01"), ("host", "db-primary")])
+        self.assertFalse(self.section.get_mapped())
 
     def test_collapsed_state_survives_a_restart(self) -> None:
         from ophion.gtk_app import SSHManagerWindow
         from ophion.settings import AppSettings
-
         self.show()
         self.star("web-01")
-        self.section.header.clicked()
-        self.assertFalse(self.section.expanded)
-        self.assertFalse(self.section.scroller.get_visible())
-        self.assertEqual(self.section.header.get_accessible().get_name(), "Favorites, 1 item, collapsed")
+        # Legacy persistence remains readable; it no longer collapses the dedicated view.
+        self.win._ui.favorites_expanded = False
+        self.win._save_ui_state()
         again = SSHManagerWindow(self.sandbox.app, self.win.manager.base_dir, AppSettings.load(),
                                  manager=self.win.manager)
         try:
-            self.assertFalse(again._sidebar.favorites.expanded)
+            self.assertFalse(again._ui.favorites_expanded)
             self.assertEqual(again.favorites.keys(), self.fav.keys())
+            again._sidebar.rail.buttons["favorites"].clicked()
+            self.assertEqual(again.environments.sidebar.mode, "favorites")
+            self.assertEqual(again._sidebar.count_chip.get_text(), "1")
+            self.assertIsNone(again._sidebar.favorites.get_parent())
         finally:
             again.destroy()
 
@@ -377,132 +398,157 @@ class SectionVisibilityTests(SectionCase):
 class SectionBehaviourTests(SectionCase):
     def test_rows_show_name_colour_and_status(self) -> None:
         from ophion.gtkui.constants import TreeColumn
-
         self.show()
         self.star("web-01")
         self.win.tree.select_parent_group("staging")
         self.fav.toggle_selected()
         self.win.colors.set_host_color("prod", "web.conf", "web-01", "#aa3344")
-        self.win.tree.rebuild()
-        model = self.section.list.get_model()
+        self.win._sidebar.rail.buttons["favorites"].clicked()
+        model = self.win.tree_store
         self.assertEqual(self.rows(), [("host", "web-01"), ("parent", "staging")])
         self.assertEqual(model[0][TreeColumn.COLOR], "#aa3344")
         self.assertEqual(model[1][TreeColumn.COUNT], 1)
-        self.assertIn("prod › web.conf", model[0][TreeColumn.TOOLTIP])
-        self.win.tree.set_host_status(self.host("web-01"), "connected")  # the tree's own event
+        self.assertIn("deploy@web-01.internal", model[0][TreeColumn.TOOLTIP])
+        self.select("web-01")
+        self.win.host_page.refresh()
+        self.assertIn(("Group", "prod / web.conf", False), self.win.host_page.view.content.facts)
+        self.win.host_page.view.open_panel()
+        self.settle()
+        details = self.win.host_page.view.panel.details
+        self.assertTrue(details.get_mapped())
+        from gi.repository import Gtk
+        location = [label for cell in details.card.get_children()[0].get_children()
+                    for label in cell.get_children() if isinstance(label, Gtk.Label)
+                    and label.get_text() == "prod / web.conf"]
+        self.assertEqual(len(location), 1)
+        self.assertTrue(location[0].get_selectable())
+        self.assertEqual(location[0].get_accessible().get_name(), "prod / web.conf")
+        selected = self.win.tree.selected_host()
+        self.assertEqual((selected.parent_group, selected.child_group), ("prod", "web.conf"))
+        self.win.tree.set_host_status(self.host("web-01"), "connected")
         self.assertEqual(model[0][TreeColumn.STATUS], "connected")
         self.assertIn("Connected", model[0][TreeColumn.TOOLTIP])
 
     def test_a_click_selects_and_reveals_in_the_tree(self) -> None:
         from gi.repository import Gtk
-
         self.show()
         self.star("db-primary")
         self.win.tree_view.collapse_all_rows()
         self.win.tree_view.get_selection().unselect_all()
-        self.section.list.set_cursor(Gtk.TreePath.new_from_indices([0]), None, False)
-        self.assertEqual(self.win.tree.selected_host().alias, "db-primary")
-        path = self.win.tree.host_iters and self.fav.tree_path(self.fav.targets()[0][1])
-        self.assertTrue(self.win.tree_view.is_row_visible(path))  # its collapsed groups were opened
-        self.assertEqual(self.section.list.selected_index(), 0)
-        self.win.tree.select_parent_group("prod")  # the tree stays the one selection
-        self.assertIsNone(self.section.list.selected_index())
+        with mock.patch.object(self.win.sessions, "open_hosts") as opened:
+            self.win._sidebar.rail.buttons["favorites"].clicked()
+            view = self.win.tree_view
+            path = Gtk.TreePath.new_from_indices([0])
+            view.set_cursor(path, None, False)
+            self.assertEqual(self.win.tree.selected_host().alias, "db-primary")
+            self.assertTrue(view.is_row_visible(path))
+            self.assertEqual(view.get_cursor()[0], path)
+        opened.assert_not_called()
+        self.assertIsNone(self.section.get_parent())
 
     def test_enter_connects_and_a_group_opens(self) -> None:
         from gi.repository import Gtk
-
         self.show()
         self.star("web-01")
         self.win.tree.select_child_group("prod", "web.conf")
         self.fav.toggle_selected()
-        self.win.tree_view.collapse_all_rows()
-        column = self.section.list.get_column(0)
+        self.win._sidebar.rail.buttons["favorites"].clicked()
+        view = self.win.tree_view
+        view.collapse_all_rows()
+        column = view.get_column(0)
         with mock.patch.object(self.win.sessions, "open_hosts") as open_hosts:
-            self.section.list.row_activated(Gtk.TreePath.new_from_indices([0]), column)
+            view.row_activated(Gtk.TreePath.new_from_indices([0]), column)
         open_hosts.assert_called_once()
         self.assertEqual([h.alias for h in open_hosts.call_args[0][0]], ["web-01"])
-        self.win.tree_view.collapse_all_rows()
-        self.section.list.row_activated(Gtk.TreePath.new_from_indices([1]), column)
-        group_path = self.fav.tree_path(self.fav.targets()[1][1])
-        self.assertTrue(self.win.tree_view.row_expanded(group_path))
+        group_path = Gtk.TreePath.new_from_indices([1])
+        view.set_cursor(group_path, None, False)
+        with mock.patch.object(self.win.sessions, "open_hosts") as open_hosts:
+            view.row_activated(group_path, column)
+        open_hosts.assert_not_called()
+        self.assertTrue(view.row_expanded(group_path))
         self.assertEqual(self.win.tree.current_item()[1]["child"], "web.conf")
 
     def test_the_context_menu_is_the_tree_rows_menu(self) -> None:
         from gi.repository import Gtk
-
-        from ophion.gtkui.controllers import favorites as F
-
         self.show()
         self.star("web-01")
-        tree_labels = [[i.label for i in s.items] for s in self.win.tree.context_menu_spec()]
-        self.win.tree_view.get_selection().unselect_all()
-        self.section.list.set_cursor(Gtk.TreePath.new_from_indices([0]), None, False)
+        tree_labels = [[i.label for i in section.items] for section in self.win.tree.context_menu_spec()]
+        self.win._sidebar.rail.buttons["favorites"].clicked()
+        self.win.tree_view.set_cursor(Gtk.TreePath.new_from_indices([0]), None, False)
         shown = []
-        # A stand-in menu: emitted here, the popup has no key press behind it ("no trigger event" warning).
-        with mock.patch("ophion.gtkui.widgets.menus.build_context_menu",
+        with mock.patch("ophion.gtkui.controllers.tree.build_context_menu",
                         side_effect=lambda spec, **kw: shown.append(spec) or mock.Mock()):
-            self.section.list.emit("popup-menu")
-        self.assertEqual([[i.label for i in s.items] for s in shown[0]], tree_labels)
-        self.assertTrue(F)
+            self.win.tree.show_context_menu()
+        self.assertEqual([[i.label for i in section.items] for section in shown[0]], tree_labels)
 
     def test_row_heights_match_the_tree(self) -> None:
         from gi.repository import Gtk
-
         from ophion.gtkui.theme import density
-
         for preset in (density.Density.COMFORTABLE, density.Density.COMPACT):
             with self.subTest(density=preset.value):
+                self.win._sidebar.rail.buttons["folders"].clicked()
                 self.show(density=preset)
                 if not self.fav.keys():
                     self.star("web-01")
                     self.win.tree.select_parent_group("staging")
                     self.fav.toggle_selected()
+                self.win.tree_view.expand_all_rows()
                 self.settle()
-                self.win.tree.select_host("prod", "web.conf", "web-01")
-                tree_path = self.fav.tree_path(self.fav.targets()[0][1])
-                tree_row = self.win.tree_view.get_background_area(tree_path, None).height
-                for index in range(2):  # a host and a group
-                    area = self.section.list.get_background_area(Gtk.TreePath.new_from_indices([index]), None)
-                    self.assertLessEqual(area.height, tree_row)
-                self.assertEqual(self.section.header.get_allocated_height(), self.section.row_height())
+                path = self.fav.tree_path(self.fav.targets()[0][1])
+                host_row = self.win.tree_view.get_background_area(path, None).height
+                group_path = self.win.tree_view.row_path("parent", "staging")
+                group_row = self.win.tree_view.get_background_area(group_path, None).height
+                self.win._sidebar.rail.buttons["favorites"].clicked()
+                self.settle()
+                for index, expected in enumerate((host_row, group_row)):
+                    area = self.win.tree_view.get_background_area(Gtk.TreePath.new_from_indices([index]), None)
+                    self.assertEqual(area.height, expected)
+                    self.assertGreaterEqual(area.height, density.MIN_TREE_ROW_PX)
 
     def test_thirty_favorites_scroll_inside_the_section(self) -> None:
         from ophion.gtkui.theme import density
-        from ophion.gtkui.views.favorites import MAX_ROWS
         from ophion.inventory.store import NewHost
-
         group = self.sandbox.store.create_group(None, "many")
         for n in range(30):
             self.sandbox.store.add_host(NewHost(group.id, f"many-{n:02d}", f"10.9.0.{n}", 22, "u"))
         self.win.tree.rebuild(refresh=True)
         self.star(*[f"many-{n:02d}" for n in range(30)])
+        self.win._sidebar.rail.buttons["favorites"].clicked()
         for preset in (density.Density.COMFORTABLE, density.Density.COMPACT):
             with self.subTest(density=preset.value):
                 self.show(density=preset)
-                rows = MAX_ROWS[preset is density.Density.COMPACT]
-                self.assertEqual(self.section.count, 30)
-                self.assertEqual(self.section.scroller.get_allocated_height(), rows * self.section.row_height())
-                adjustment = self.section.scroller.get_vadjustment()
-                self.assertGreater(adjustment.get_upper(), adjustment.get_page_size())  # it scrolls
+                self.assertEqual(len(self.rows()), 30)
+                self.assertEqual(self.win._sidebar.count_chip.get_text(), "30")
+                adjustment = self.win._sidebar._scroller.get_vadjustment()
+                self.assertGreater(adjustment.get_upper(), adjustment.get_page_size())
+                from gi.repository import Gtk
+                view = self.win.tree_view
+                view.set_cursor(Gtk.TreePath.new_from_indices([0]), None, False)
+                view.grab_focus()
+                view.emit("move-cursor", Gtk.MovementStep.BUFFER_ENDS, 1)
+                self.settle()
+                self.assertEqual(self.win.tree.selected_host().alias, "many-29")
+                self.assertGreater(adjustment.get_value(), 0)
 
     def test_a_short_window_keeps_the_tree_usable(self) -> None:
         from ophion.gtkui.views.favorites import MIN_TREE_ROWS
         from ophion.gtkui.views.session_tree import row_height_for
         from ophion.inventory.store import NewHost
-
         group = self.sandbox.store.create_group(None, "many")
         for n in range(30):
             self.sandbox.store.add_host(NewHost(group.id, f"many-{n:02d}", f"10.9.0.{n}", 22, "u"))
         self.win.tree.rebuild(refresh=True)
         self.star(*[f"many-{n:02d}" for n in range(30)])
+        self.win._sidebar.rail.buttons["favorites"].clicked()
         for height in (500, 420):
             with self.subTest(height=height):
                 self.show(700, height)
                 minimum = MIN_TREE_ROWS * row_height_for(self.win.tree_view)
                 self.assertGreaterEqual(self.win._sidebar.stack.get_allocated_height(), minimum)
-                self.assertTrue(self.section.get_mapped())  # the header stays
+                self.assertTrue(self.win._sidebar.rail.buttons["favorites"].get_mapped())
+                self.assertTrue(self.win._sidebar._header.get_mapped())
         self.show(1200, 800)
-        self.assertGreater(self.section.scroller.get_allocated_height(), 0)  # room again: the rows come back
+        self.assertGreater(self.win._sidebar._scroller.get_allocated_height(), 0)
 
 
 class FilterTests(SectionCase):
@@ -565,55 +611,47 @@ class SectionPerformanceTests(SectionCase):
 
 class SmokeTests(SectionCase):
     def test_themes_rtl_and_keyboard(self) -> None:
-        from gi.repository import Gtk
-
+        from gi.repository import Gdk, Gtk
         from ophion.gtkui.theme.loader import ThemeMode, get_theme_manager
-
         self.show()
         self.star("web-01", "web-02")
+        sidebar = self.win._sidebar
+        sidebar.rail.buttons["favorites"].clicked()
         for mode in (ThemeMode.LIGHT, ThemeMode.DARK):
             get_theme_manager().apply(mode)
             self.settle()
-            self.assertTrue(self.section.get_mapped())
-        from gi.repository import Gdk
-
-        focus_in = Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE)  # an active window, as for a user at the keyboard
+            self.assertTrue(self.win.tree_view.get_mapped())
+            self.assertTrue(sidebar.rail.buttons["favorites"].get_mapped())
+        focus_in = Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE)
         focus_in.focus_change.in_, focus_in.focus_change.send_event = 1, 1
         focus_in.focus_change.window = self.win.get_window()
         self.win.event(focus_in)
         order = []
-        self.win._sidebar.search_entry.grab_focus()
-        # Environment controls are additional focus stops, not a reason to
-        # change the established Favorites header -> list -> inventory order.
+        sidebar.search_entry.grab_focus()
         for _ in range(32):
             self.win.emit("move-focus", Gtk.DirectionType.TAB_FORWARD)
             order.append(self.win.get_focus())
             if order[-1] is self.win.tree_view:
                 break
-        self.assertIs(order[-1], self.win.tree_view, "forward traversal must leave the controls")
-        controls = self.win._sidebar.environment_controls
-        for button in (*controls.mode_buttons.values(), *controls.buttons.values()):
-            self.assertIn(button, order)
-            self.assertLess(order.index(button), order.index(self.section.header))
+        self.assertIs(order[-1], self.win.tree_view, "forward traversal must reach the contextual tree")
+        for detached in (self.section.header, self.section.list, *sidebar.environment_controls.mode_buttons.values()):
+            self.assertNotIn(detached, order)
         reverse = []
         for _ in range(32):
             self.win.emit("move-focus", Gtk.DirectionType.TAB_BACKWARD)
             reverse.append(self.win.get_focus())
-            if reverse[-1] is self.win._sidebar.search_entry:
+            if reverse[-1] is sidebar.search_entry:
                 break
-        self.assertIs(reverse[-1], self.win._sidebar.search_entry, "reverse traversal must not trap focus")
+        self.assertIs(reverse[-1], sidebar.search_entry, "reverse traversal must not trap focus")
         self.assertEqual(reverse[:-1], list(reversed(order[:-1])))
-        self.assertIn(self.section.header, order)
-        self.assertLess(order.index(self.section.header), order.index(self.section.list))
-        self.assertLess(order.index(self.section.list), order.index(self.win.tree_view)
-                        if self.win.tree_view in order else len(order))
-        self.assertEqual(self.section.list.get_accessible().get_name(), "Favorites")
+        button = sidebar.rail.buttons["favorites"]
+        self.assertEqual(button.get_accessible().get_name(), "Favorites")
+        self.assertEqual(button.get_tooltip_text(), "Favorites")
+        self.assertTrue(button.get_active())
 
     def test_right_to_left(self) -> None:
         from gi.repository import Gtk
-
         from tests.gtk_window_fixture import WindowSandbox
-
         self.sandbox.close()
         Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
         self.addCleanup(Gtk.Widget.set_default_direction, Gtk.TextDirection.LTR)
@@ -621,12 +659,14 @@ class SmokeTests(SectionCase):
         self.win, self.fav = self.sandbox.window, self.sandbox.window.favorites
         self.show()
         self.star("web-01")
+        self.win._sidebar.rail.buttons["favorites"].clicked()
         self.settle()
-        header = self.section.header
-        chevron_x = self.section._chevron.translate_coordinates(header, 0, 0)[0]
-        count_x = self.section.count_label.translate_coordinates(header, 0, 0)[0]
-        self.assertGreater(chevron_x, header.get_allocated_width() // 2)  # mirrored: the chevron at the right
-        self.assertLess(count_x, chevron_x)
+        sidebar = self.win._sidebar
+        rail_x = sidebar.rail.translate_coordinates(sidebar, 0, 0)[0]
+        content_x = sidebar.content.translate_coordinates(sidebar, 0, 0)[0]
+        self.assertGreater(rail_x, content_x)
+        self.assertGreaterEqual(rail_x, content_x + sidebar.content.get_allocated_width())
+        self.assertEqual(self.rows(), [("host", "web-01")])
 
 
 
@@ -657,10 +697,10 @@ class ConsistencyTests(FavoritesCase):
     def test_moved_hosts_stay_favorites(self) -> None:
         self.star("web-01", "web-02")
         self.select("web-01")
-        with mock.patch.object(self.win.hosts, "pick_group", return_value=("staging", "hosts.conf", False)):
+        with captured_group_choice(self.win.hosts, "staging", "hosts.conf"):
             self.win.hosts.move_selected()  # the Move dialog
         self.select("web-01", "web-02")
-        with mock.patch.object(self.win.hosts, "pick_group", return_value=("prod", "db/primary.conf", False)):
+        with captured_group_choice(self.win.hosts, "prod", "db/primary.conf"):
             self.win.hosts.bulk_move_selected()  # several at once
         self.win.dnd._drop_hosts([{"parent": "prod", "child": "db/primary.conf", "alias": "web-02"}],
                                  {"type": "child", "parent": "staging", "child": "hosts.conf"})  # a drag

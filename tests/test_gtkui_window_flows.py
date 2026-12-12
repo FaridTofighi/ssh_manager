@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 from tests.gtk_window_fixture import WindowSandbox, display_available
+from tests.stabilization_helpers import quick_connect_input
 
 HAS_DISPLAY = display_available()
 
@@ -192,13 +193,19 @@ class WindowFlowTests(unittest.TestCase):
 
     def test_quick_connect_opens_adhoc_session(self) -> None:
         win = self.win
-        with mock.patch("ophion.gtkui.dialogs.prompt.PromptDialog.ask", return_value="root@10.1.2.3:2200"), \
+        before = [(host.id, host.alias) for groups in win.manager.tree.values()
+                  for group in groups.values() for host in group.hosts]
+        with quick_connect_input("root@10.1.2.3:2200"), \
                 mock.patch("ophion.gtk_terminal.TerminalTab._spawn"):
             win.sessions.quick_connect()
         tab = win.terminal_tabs.current_tab()
+        self.assertIsNotNone(tab)
         self.assertEqual(tab.host.option("hostname"), "10.1.2.3")
         self.assertEqual(tab.host.option("port"), "2200")
         self.assertEqual(tab.host.option("user"), "root")
+        self.assertFalse(tab.host.id)
+        self.assertEqual([(host.id, host.alias) for groups in win.manager.tree.values()
+                          for group in groups.values() for host in group.hosts], before)
 
 
 if __name__ == "__main__":  # pragma: no cover

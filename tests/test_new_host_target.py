@@ -118,7 +118,7 @@ class NewHostTargetTests(unittest.TestCase):
     def test_nothing_selected_asks_for_a_group_and_can_create_it(self) -> None:
         self.win.tree_view.get_selection().unselect_all()
         asked = self.new_host("new-01", picked=("prod", "batch", True))
-        self.assertEqual((asked["picker"], asked["dialog"]), (["Choose a Group for the New Host"], [("prod", "batch")]))
+        self.assertEqual((asked["picker"], asked["dialog"]), (["Choose destination"], [("prod", "batch")]))
         self.assertTrue(self.stored("prod", "batch", "new-01"))
         self.win.tree_view.get_selection().unselect_all()  # the new host was selected
         self.assertEqual(self.new_host("never", picked=None)["dialog"], [])  # Cancel in the picker: nothing

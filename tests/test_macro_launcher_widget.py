@@ -6,6 +6,7 @@ import shutil
 import time
 import unittest
 from dataclasses import FrozenInstanceError, fields
+from unittest import mock
 
 from tests.gtk_window_fixture import display_available
 
@@ -277,12 +278,28 @@ class MacroLauncherWidgetTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_long_name_tooltip_scope_and_shortcut_stay_display_only(self):
-        name = "世界 نمونه " * 80
+        name = "<b>世界 & نمونه</b> " * 80
         self.open([self.Row("a", name, "Ctrl+Shift+1")])
         self.launcher.set_scope("Broadcast paused — Single session mode")
         self.assertEqual(self.launcher.scope_label.get_text(), "Broadcast paused — Single session mode")
-        column = self.launcher.list.view.get_tooltip_column()
-        self.assertEqual(self.launcher.list.filter[0][column], name)
+        view = self.launcher.list.view
+        self.assertEqual(view.get_tooltip_column(), -1)  # raw names must never enter GTK markup
+        view.set_cursor(self.Gtk.TreePath.new_from_indices([0]))
+        tooltip = self.Gtk.Tooltip()
+        captured = []
+        set_text = self.Gtk.Tooltip.set_text
+
+        def plain_text(tooltip, value):
+            captured.append(value)
+            set_text(tooltip, value)
+
+        with mock.patch.object(self.Gtk.Tooltip, "set_text", plain_text), \
+                mock.patch.object(self.Gtk.Tooltip, "set_markup") as markup:
+            self.assertTrue(view.emit("query-tooltip", 0, 0, True, tooltip))
+        self.assertEqual(captured, [name])
+        markup.assert_not_called()
+        self.assertEqual(self.launcher.list.selected(), ("a", False))
+        self.assertEqual(self.calls, [])
         self.assertLess(self.launcher.get_allocated_width(), self.window.get_allocated_width())
         self.assertTrue(self.launcher.get_modal())
         self.assertFalse(self.launcher.list.entry.get_activates_default())
