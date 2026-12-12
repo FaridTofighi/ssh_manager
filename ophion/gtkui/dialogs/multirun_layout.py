@@ -194,15 +194,10 @@ def confirmation_review(dialog: RunConfirmDialog, command: str) -> SettingsSecti
 
 
 def build_output_identity(view: ResultsView, output: Gtk.Box) -> None:
-    from .multirun_output import ResultIdentity
+    """Compatibility entry point for the output-owned metadata composition."""
+    from .multirun_output import build_output_identity as compose_identity
 
-    view.output_heading = Gtk.Label(label=_("Select a host to inspect its output"), xalign=0)
-    view.output_heading.set_ellipsize(Pango.EllipsizeMode.END)
-    view.output_heading.set_width_chars(1)
-    view.output_heading.get_style_context().add_class("section-title")
-    output.pack_start(view.output_heading, False, False, 0)
-    view.inspector = ResultIdentity()
-    output.pack_start(view.inspector, False, False, 0)
+    compose_identity(view, output)
 
 
 def ask_command_name(parent: Gtk.Window) -> Optional[str]:

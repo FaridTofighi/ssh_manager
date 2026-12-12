@@ -17,6 +17,7 @@ from ..menu_spec import MenuItemSpec, MenuSection  # noqa: E402
 from ..theme.tokens import Size, Space  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.icons import make_icon, tinted_icon_surface  # noqa: E402
+from ..widgets.management import configure_plain_tooltip  # noqa: E402
 from ..widgets.menus import build_context_menu, popup_menu  # noqa: E402
 
 
@@ -73,7 +74,7 @@ class MacroManagementView(Gtk.Box):
         self.tree = Gtk.TreeView(model=self.store)
         self.tree.set_enable_search(False)
         self.tree.set_activate_on_single_click(False)
-        self.tree.set_tooltip_column(4)
+        configure_plain_tooltip(self.tree, 4)
         set_accessible_name(self.tree, _("Macros; select a row, then choose Run, Edit or Delete"))
         self._cells: list[Gtk.CellRenderer] = []
         for index, label in ((1, _("Name")), (2, _("Shortcut")), (3, _("Steps"))):

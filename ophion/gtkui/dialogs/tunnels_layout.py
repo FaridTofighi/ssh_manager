@@ -9,12 +9,13 @@ from gi.repository import Gtk
 from ...tunnels import engine as E
 from ...tunnels.model import DYNAMIC, KINDS, LOCAL, LOOPBACK, REMOTE, kind_label
 from ..i18n import _
-from ..theme.tokens import Size
+from ..theme.tokens import Size as Size
 from ..key_tunnel_presentation import tunnel_summary
 from ..widgets.forms import wrapped_label
 from ..widgets.icon_button import set_accessible_name
 from ..widgets.management import ActionBar, DetailsInspector, configure_dialog
 from ..widgets.settings_forms import ChoiceCards, SettingsSection
+from .management_layout import bind_viewport_height
 
 if TYPE_CHECKING:
     from .tunnels import ForwardDialog, TunnelsDialog
@@ -73,6 +74,7 @@ def forward_form(dialog: ForwardDialog, forward, host_label: str, title: str) ->
 
 
 def manager_actions(dialog: TunnelsDialog) -> None:
+    dialog.use_owned_scrolling()
     configure_dialog(dialog, _("Tunnels"),
                      _("Manage SSH port forwards independently of terminal sessions."), "sshm-transfer")
     dialog.buttons = {}
@@ -113,12 +115,13 @@ class TunnelPresentation:
         self.inspector = DetailsInspector(_("Selected forward"))
 
     def mount_details(self) -> None:
+        bind_viewport_height(self.dialog.tree.get_parent(), minimum_rows=5)
         self.dialog.add_body(ActionBar(*(self.dialog.buttons[name] for name in
                                              ("toggle", "edit", "delete", "copy", "browser"))))
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_propagate_natural_height(True)
-        scroll.set_max_content_height(Size.TREE_ROW * 5)
+        bind_viewport_height(scroll, maximum_rows=5)
         scroll.add(self.inspector)
         self.dialog.add_body(scroll)
         self.dialog.search.connect("search-changed", lambda *_a: self.dialog.refresh())

@@ -158,7 +158,11 @@ class CredentialPicker(Gtk.Box):
         # Two full lines plus native padding; never force text into a fixed row height.
         for cell in self._cells:
             cell.set_padding(Space.S, Space.XS)
-        row = 2 * Size.ICON + 4 * Space.XS
+        row = max(2 * Size.ICON + 4 * Space.XS,
+                  sum(cell.get_preferred_height(self.view)[1] for cell in self._cells))
+        row += self.view.style_get_property("vertical-separator")
+        # Font growth may make the new minimum exceed the preceding maximum.
+        self.scroller.set_max_content_height(-1)
         self.scroller.set_min_content_height(3 * row)
         self.scroller.set_max_content_height(4 * row)
         self.scroller.set_propagate_natural_height(True)

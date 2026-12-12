@@ -7,12 +7,13 @@ from typing import TYPE_CHECKING
 from gi.repository import Gtk
 
 from ..i18n import _
-from ..theme.tokens import Size
+from ..theme.tokens import Size as Size
 from ..key_tunnel_presentation import key_fields, key_matches
 from ..widgets.forms import wrapped_label
 from ..widgets.icon_button import set_accessible_name
 from ..widgets.management import ActionBar, DetailsInspector, configure_dialog, configure_table
 from ..widgets.settings_forms import SettingsSection
+from .management_layout import bind_viewport_height
 
 if TYPE_CHECKING:
     from .ssh_keys import GenerateKeyDialog, SshKeysDialog
@@ -58,6 +59,7 @@ class KeyPresentation:
 
     def __init__(self, dialog: SshKeysDialog) -> None:
         self.dialog = dialog
+        dialog.use_owned_scrolling()
         self._filtering = False
         self._details = None
         configure_dialog(dialog, _("SSH keys"),
@@ -83,6 +85,7 @@ class KeyPresentation:
 
     def mount_details(self) -> None:
         dialog = self.dialog
+        bind_viewport_height(dialog.view.get_parent(), minimum_rows=5)
         dialog.add_body(self.empty)
         actions = ActionBar(*(dialog.buttons[name] for name in ("copy", "show", "deploy", "derive")))
         maintenance = ActionBar(*(dialog.buttons[name] for name in ("passphrase", "rename", "delete", "reveal")))
@@ -92,7 +95,7 @@ class KeyPresentation:
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_propagate_natural_height(True)
-        scroll.set_max_content_height(Size.TREE_ROW * 5)
+        bind_viewport_height(scroll, maximum_rows=5)
         scroll.add(self.inspector)
         dialog.add_body(scroll)
 

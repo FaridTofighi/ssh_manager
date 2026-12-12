@@ -14,6 +14,7 @@ from gi.repository import Gdk, Gtk, Pango  # type: ignore  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Size, Space  # noqa: E402
 from .icon_button import set_accessible_name  # noqa: E402
+from .management import configure_plain_tooltip  # noqa: E402
 from .searchable_list import COL_LABEL, COL_VALUE, SearchableList  # noqa: E402
 
 
@@ -79,7 +80,7 @@ class MacroLauncher(Gtk.Popover):
         self.list.entry.set_activates_default(False)
         self.list.view.set_activate_on_single_click(True)
         self.list.view.set_hover_selection(False)
-        self.list.view.set_tooltip_column(COL_LABEL)
+        configure_plain_tooltip(self.list.view, COL_LABEL)
         self.list.view.connect_after("map", self._reveal_selected)
         self.list.entry.connect("key-press-event", self._key_pressed)
         self.list.view.connect("key-press-event", self._key_pressed)

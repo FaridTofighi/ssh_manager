@@ -59,12 +59,20 @@ class ResultIdentity(Gtk.Box):
         self.state.set_text(message)
 
 
+def build_output_identity(view: ResultsView, output: Gtk.Box) -> None:
+    view.output_heading = Gtk.Label(label=_("Select a host to inspect its output"), xalign=0)
+    view.output_heading.set_ellipsize(Pango.EllipsizeMode.END)
+    view.output_heading.set_width_chars(1)
+    view.output_heading.get_style_context().add_class("section-title")
+    output.pack_start(view.output_heading, False, False, 0)
+    view.inspector = ResultIdentity()
+    output.pack_start(view.inspector, False, False, 0)
+
+
 class OutputPresentation:
     """Own output-only layout state; the ResultsView keeps its models and callbacks."""
 
     def __init__(self, view: ResultsView, text_view: Callable, scrolled: Callable) -> None:
-        from .multirun_layout import build_output_identity
-
         self.view = view
         self.progress: Gtk.ProgressBar | None = None
         self.actions: Gtk.Widget | None = None
