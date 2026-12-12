@@ -227,6 +227,9 @@ CSS provider, token values or action dispatch layer was added.
 
 Current evidence and all thirty findings are in
 [UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12).
-Mapped geometry is not authorized for this recovery mission and remains UNVERIFIED;
-previous one-time exemptions are not permanent acceptance. Owner inspection and
-consolidated visual-reference maintenance remain pending.
+That source-only recovery checkpoint deferred mapped testing. The subsequent
+owner acceptance and authorized full validation are recorded in
+[UI/UX baseline §24](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+Run Command and Comfortable SSH Keys constrained-height failures remain open;
+focused post-review corrections require reacceptance. Candidate generation is
+authorized, but reference activation and integration remain pending.

@@ -3054,3 +3054,22 @@ owner acceptance requirements. Record source classifications separately from run
 evidence in the [UI/UX baseline](../ui-ux-baseline.md) and exact delivery state in
 [development state](../development-state.md). No speculative redesign, new runtime
 dependency, security/persistence change or new universal window framework.
+
+
+## Owner mission amendment — Final UI acceptance and validation, 2026-12-12
+
+The owner reports all34 visual/interactive checklist items PASS and “No issues found”
+for recovery branch `refactor/ui-architecture-recovery`, reviewed source
+`3d26e2b4112e23c535c55ae3625959ffbca5186c`, tree
+`986ce7a7016a1c174ac1364c026479a359b81b6c`. Record scoped acceptance separately from
+structural-risk verification, accessibility certification and release readiness.
+
+Complete applicable engineering validation is now authorized, including locked
+static analysis, full regressions, existing GTK tests, synthetic mapped geometry,
+security/persistence/cross-version checks, smoke and benchmarks. Candidate rendering
+and additive coverage within existing snapshot architecture are authorized; activation
+is not. Retain immutable approved references, scenarios, thresholds, masks, comparator
+and CI. No real owner secrets/infrastructure, dependency installation or broad redesign.
+Correct only confirmed related defects; material visual changes need focused renewed
+owner acceptance. All local changes/commits stay on the recovery branch. No push,
+merge, PR, history rewrite or modification of the source development branch.

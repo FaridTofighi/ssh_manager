@@ -677,3 +677,108 @@ Implementation and tests are integrated into the same recovery branch.
 Merge into the existing development branch: DEFERRED TO OWNER APPROVAL.
 
 Implementation completion is not visual, product-release or merge acceptance.
+
+
+## 24. Owner acceptance of UI architecture recovery — 2026-12-12
+
+Reviewed branch: `refactor/ui-architecture-recovery`. Reviewed commit:
+`3d26e2b4112e23c535c55ae3625959ffbca5186c`; tree:
+`986ce7a7016a1c174ac1364c026479a359b81b6c`. Verified repository matched these identities
+with a clean working tree at final-validation mission start. Owner feedback:
+**“No issues found.”** All34 owner checklist items below are **PASS — OWNER REVIEW**.
+
+| # | Owner-reviewed item | Evidence |
+|---|---|---|
+| 1 | Run Command on Hosts | PASS — owner report |
+| 2 | Credentials | PASS — owner report |
+| 3 | Quick Connect | PASS — owner report |
+| 4 | SSH Keys | PASS — owner report |
+| 5 | Install SSH Key on Hosts | PASS — owner report |
+| 6 | Known Hosts | PASS — owner report |
+| 7 | Tunnels | PASS — owner report |
+| 8 | Settings | PASS — owner report |
+| 9 | Add/Edit Host | PASS — owner report |
+| 10 | Destination Picker | PASS — owner report |
+| 11 | Move Host | PASS — owner report |
+| 12 | Export | PASS — owner report |
+| 13 | Native Import | PASS — owner report |
+| 14 | MobaXterm Import | PASS — owner report |
+| 15 | SSH Terminal | PASS — owner report |
+| 16 | Split Sessions | PASS — owner report |
+| 17 | Broadcast | PASS — owner report |
+| 18 | Macro Launcher | PASS — owner report |
+| 19 | Macro Management | PASS — owner report |
+| 20 | FTP/SFTP | PASS — owner report |
+| 21 | RDP | PASS — owner report |
+| 22 | Main Header | PASS — owner report |
+| 23 | Activity Rail | PASS — owner report |
+| 24 | Inventory Sidebar | PASS — owner report |
+| 25 | Workspace Header | PASS — owner report |
+| 26 | Session Tabs | PASS — owner report |
+| 27 | Status Bar | PASS — owner report |
+| 28 | Dark / Compact | PASS — owner report |
+| 29 | Dark / Comfortable | PASS — owner report |
+| 30 | Light / Compact | PASS — owner report |
+| 31 | Light / Comfortable | PASS — owner report |
+| 32 | Resize and Maximize | PASS — owner report |
+| 33 | Font Scaling | PASS — owner report |
+| 34 | Keyboard Focus | PASS — owner report |
+
+This is scoped visual and interactive acceptance of the exact reviewed implementation,
+not complete assistive-technology certification, acceptance of untested work areas or
+locales, structural-risk proof, remote CI success or product-release readiness. §23
+and earlier failures/risks remain historical evidence; none is silently reclassified.
+Previous exact-final-revision engineering evidence:694 focused nonvisual tests PASS,
+locked Ruff/mypy8, API/architecture/shims/patch/security, syntax and whitespace PASS.
+
+The new mission authorizes complete applicable engineering validation and targeted
+mapped checks for UI-005/021/024/036–039 and narrow Keys/Transfer/RDP. Outcomes are
+recorded independently in development state and the final evidence package. Only
+confirmed in-scope defects may be corrected; a material visual correction does not
+inherit this acceptance. Synthetic profiles only. Candidate generation is authorized,
+but the118-image approved source `a57985e9963def1fbcc515562467ad2307c2aa4c` remains
+active until a separate exact artifact/manifest approval. No activation, push or merge
+is authorized. Final integration and reference maintenance remain pending.
+
+### Final-validation evidence after owner review (2026-12-12)
+
+Owner acceptance above remains bound to `3d26e2b`; it is not retroactively revoked
+or transferred. Broader synthetic constraints exposed failures outside that review.
+Local provisional correction `fbb16be` retains the registered GTK response area's
+**direct content branch**, rather than moving its wrapper into a form scroller;
+Quick Connect uses the same ownership rule. Saved filters now have a bounded native
+viewport with their actions outside it. Recording status uses ellipsis with complete
+plain-text tooltip and yields space to toolbar actions. These changes affect Quick
+Connect, tall form/Target Chooser footers, saved-filter popovers and recording status:
+**focused owner reacceptance pending**. No engine, secret resolution or persistence
+change. Shared HFW action negotiation is retained; experiments did not justify
+changing it or disabling splitter minimums.
+
+Mapped tests use private Xvfb1920x1200/96dpi, actual GTK widgets, synthetic metadata,
+Compact/Comfortable and application font10/14. Dialog work-area height is explicitly
+mocked to768 (existing85% ceiling652), with requested and actual allocations logged.
+This is not physical1366x768/1200x800 window-manager or assistive-technology acceptance.
+
+| Risk | Evidence status | Result and remaining limitation |
+| --- | --- | --- |
+| UI-005 Run Command split | FAIL | Eight mapped real-output cases exceed652px; expanded heights662–1013. Collapsed/expanded options and real result visibility are exercised. No speculative layout fix adopted. |
+| UI-021 Host Picker | PASS, scoped | Four font/density cases: long names, scrolling and Enter preserve selected ID. Other monitor/locale combinations unverified. |
+| UI-024 saved-filter popover | PASS after correction | Forty filters previously exceeded actual1200px display; bounded viewport now541–739px, native End/focus reaches final row, actions remain accessible. |
+| UI-036 secondary dialogs | PASS, scoped | Four cases each for Credential Import/public-key viewer; response access, exact synthetic contents and scrolling. Other secondary dialogs remain unverified. |
+| UI-037 Target Chooser | PASS after correction | Four cases; persistent response outside scroller and stable selection across search. Additional four tall BaseDialog cases pass. |
+| UI-038 recording toolbar | PASS after correction | Four640px cases; complete status tooltip and action access. Real recording execution not exercised. |
+| UI-039 callbacks | PASS, scoped / UNVERIFIED remainder | Four queued layout/SessionStrip teardown cases, RDP timer teardown; broader notification-history listeners remain unverified. |
+| SSH Keys narrow layout | FAIL | Comfortable font10/14 heights706/799 exceed652; two Compact cases pass. |
+| File Transfer narrow pane | PASS, scoped | Four480px disconnected synthetic-pane cases, metadata/filter/viewport and teardown; active transfer/fullscreen behavior not covered here. |
+| RDP narrow toolbar | PASS, scoped | Four640px synthetic cases; controls, status and hide-timer teardown; no remote session. |
+| Quick Connect footer | PASS after correction | Four cases each inspect saved-list, selected card and manual states; Connect/Cancel persist and no connection is submitted. |
+
+Integrated geometry: **46 PASS,10 FAIL,0 skipped**. Initial fixture problems
+(import name, Xvfb input focus, premapped invisible Stack child) and failed layout
+experiments remain in external history; only corrected actual mapped-state evidence
+is summarized above. No meaningful assertion, threshold or mask was relaxed.
+
+The mandatory gate is **FAIL**, separately from owner acceptance. Full-suite,
+security-stage, historical benchmark and visual-reference comparison failures remain
+recorded in development state and the external final report. Do not infer release,
+push or merge readiness from scoped geometry passes or the owner checklist.

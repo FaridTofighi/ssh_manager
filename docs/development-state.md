@@ -1,5 +1,123 @@
 # Ophion development checkpoint
 
+
+## Final UI acceptance and engineering validation — 2026-12-12
+
+Owner reviewed exact clean recovery HEAD `3d26e2b4112e23c535c55ae3625959ffbca5186c`,
+tree `986ce7a7016a1c174ac1364c026479a359b81b6c`: all34 visual/interactive items PASS,
+“No issues found.” [Acceptance checklist](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+No implementation drift existed at mission start. Preserve scoped acceptance and
+historical risk evidence; do not infer accessibility certification or release readiness.
+
+Current authorization supersedes earlier no-GUI restrictions: full applicable gate,
+existing GTK regressions, focused synthetic geometry/lifecycle checks and source-bound
+candidate generation are authorized. Candidate activation, push and merge are not.
+No broad redesign or real owner data/infrastructure. All maintained changes remain
+on `refactor/ui-architecture-recovery`; `feature/environments` is unchanged at
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`.
+
+### Final validation checkpoint — provisional, not integration ready
+
+Local commits after acceptance:
+- `fbb16be` — persistent registered footer branches, Quick Connect footer,
+  bounded saved filters and recording status; additive mapped regressions.
+- `85f10f0` — opt-in64-scene supplement and bounded native snapshot-fixture fixes.
+
+Implementation/testing stay on the recovery branch. The first commit changes
+owner-reviewed surfaces; focused reacceptance is requested and remains pending.
+No Run Command/Keys redesign was adopted merely to silence geometry failures.
+The reviewed source and later fixes are kept distinct in all candidate provenance.
+
+Validation evidence:
+- Exact reviewed full gate (`--snapshots`, plus separate `--phase-end` invocation):
+  **FAIL**. Initial private HOME omitted installed pytest; that environment error
+  was corrected using its existing site-package path, without installation.
+  Corrected monolithic suite:49 failed/1186 passed before a real Quick Connect modal
+  blocked the old PromptDialog-patching test. Interrupted once; not a complete pass.
+- Source attribution:48 failure mechanisms/contracts predate recovery; the remaining
+  ForwardDialog625px-vs560px failure also reproduces in an exact verified06993f6
+  archive. These are still failed mandatory checks, not waived legacy tests.
+- Security batch:91 passed/2 failed in legacy split-terminal setup. Primary PATH
+  assertion passes; failures are missing secondary handler / non-widget Mock.
+  No security-policy regression is established, and the gate remains FAIL.
+- Reviewed phase-end benchmark:14/18 metrics exceed the unchanged historical
+  pre-refactor thresholds in seven alternating rounds. Recovery-specific causality
+  is unverified; no benchmark baseline or performance assertion changed.
+- Current implementation85f10f0 component gate (`--quick --snapshots`): compile,
+  patch targets3, API0, architecture0 plus4 boundary tests, cross-version both
+  directions, smoke and locked Ruff0.14.2/mypy1.18.2 eight modules PASS.
+  Security and active-reference comparison FAIL. Full suite explicitly skipped
+  in this component command; independent bounded file-level execution follows.
+  AppImage smoke skipped: required packaged build/container opt-in unavailable.
+- Final file-isolated diagnostic at85f10f0/tree42c758d: all230 files attempted,
+  3,402 nodes collected, **3,326 PASS/72 FAIL/1 skipped/3 blocked**, zero errors.
+  Repeated cases are deduplicated; empty interruption XML entries are not passes.
+  Three legacy Quick Connect tests block in real modals because their PromptDialog
+  patches no longer intercept the dialog. Other cases in those files were completed
+  separately with unchanged assertions. File isolation is not a passing monolithic
+  gate. All production/test/tool Python hashes remain unchanged during execution.
+  The only effective test skip is missing ShellCheck (bash syntax passes); an RDP
+  sensitive-folder check passed after providing an empty synthetic .ssh directory.
+  Additional failures beyond the original49:9 source-preexisting mechanisms,
+  1 recovery-related Macro tooltip getter incompatibility,3 unverified transport/
+  snapshot causes, and10 geometry failures. Preserve the plain-text tooltip fix;
+  do not restore markup interpretation to satisfy the old getter assertion.
+- Geometry:46 passed/10 failed, zero skips across56 mapped synthetic cases.
+  Run Command8 and Comfortable SSH Keys2 height failures remain. UI-021/024/036/
+  037/038 and scoped039, Quick Connect, FilePane and RDP passes are detailed in
+  [UI/UX baseline §24](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+  Actual display1920x1200 with mocked768px dialog work-area height; physical small
+  monitor/WM, broader callbacks and full assistive coverage remain unverified.
+- Additive candidate fixture suite25 passed;39 focused layout/shell tests passed.
+  These are separate batches, not an aggregate full-suite count.
+
+Candidate product source is exact reviewed3d26e2b/tree986ce7a, with capture-tooling
+bytes bound to85f10f0. The version2 base artifact has118 images; a separate64-image
+supplement covers16 states across Light/Dark and both densities. No approved
+registry/manifest/artifact, mask, threshold or comparator changed. Candidate integrity
+PASS; comparison21 PASS/97 FAIL, including6 dimension changes. Five representative
+structural changes are explained,92 failed comparisons remain unclassified. The
+base capture also emits414 GDK critical diagnostics; complete images do not make
+runtime validation clean. Candidate excludes later product fixes and retains the
+reviewed Quick Connect footer defect; it cannot silently stand for the final branch.
+
+Base artifact SHA256: `6a8dd87edcf4c1a788725014646f663773dfabddd4c121a1c7da32cf9be333e6`.
+Base manifest SHA256: `3e373e80813e29f847672a021b7f54b8caaa11f564f74a237b4a6437ddc58209`.
+Combined182-image review ZIP SHA256: `e85879c142f90f52adc445ebb36ea63cd56fe4b4d768b72736b9f63aa52994be`.
+
+Evidence root: `/home/farid/Documents/ophion-evidence/ui-final-acceptance-20261212/`.
+Candidate review: `candidate-package/candidate-review.md`; portable package:
+`candidate-package/ophion-candidate-review-182.zip`; source/hash manifests and exact
+logs remain alongside it. Final branch identities and file-level test counts are
+recorded in external `final-report.md` / `final-state.json` after this docs checkpoint.
+
+The detached reviewed validation worktree was removed cleanly. A verified external
+06993f6 archive is retained only as failure-attribution evidence; no extra branch.
+Source branch and cached origin source ref remain06993f6. Live remote/CI compatibility
+is UNVERIFIED; no fetch, push, PR, merge, reference activation or history rewrite.
+
+Next: resolve/approve appropriate disposition of failed regressions and benchmark
+criteria without weakening assertions; correct remaining confirmed geometry in a
+bounded follow-up; obtain focused reacceptance; review exact candidate differences
+and decide the appropriate revised source-bound reference. Only after explicit
+reference approval and a green mandatory gate request merge authorization. Candidate
+approval alone does not resolve the engineering blockers. Proposed eventual local
+integration (NOT executed, recheck ancestry/clean state first):
+
+```sh
+git diff --stat feature/environments...refactor/ui-architecture-recovery
+git log --oneline feature/environments..refactor/ui-architecture-recovery
+git merge-base --is-ancestor feature/environments refactor/ui-architecture-recovery
+# Only after outstanding acceptance/gate requirements and explicit merge approval:
+git switch feature/environments
+git merge --ff-only refactor/ui-architecture-recovery
+```
+
+Current delivery: **LOCAL PROVISIONAL CHECKPOINT; NOT MERGE/PUSH/RELEASE READY**.
+Dedicated shared recovery branch: refactor/ui-architecture-recovery.
+Implementation and tests are integrated into the same recovery branch.
+Merge into the existing development branch: DEFERRED TO OWNER APPROVAL.
+
 ## UI architecture recovery — isolated integration, 2026-12-12
 
 Dedicated shared recovery branch: refactor/ui-architecture-recovery.

@@ -21,7 +21,11 @@ oversized fixed chrome: consumers still own meaningful minima and accessible
 responses. Existing compatible private overrides remain available. Simple dialogs
 continue using automatic form scrolling. That fallback now shows only its new
 wrappers, retaining child visibility, packing and focus; it does not call show_all
-on existing content. Never put persistent responses inside a scrollable page.
+on existing content. Retain the direct content branch containing the registered
+response area: GTK may place the ButtonBox inside a wrapper. Comparing only the
+ButtonBox to direct children incorrectly moves that wrapper into the viewport.
+Quick Connect and the form fallback share `content_branch` for this purpose.
+Never put persistent responses inside a scrollable page.
 
 `dialogs.layout_policy` keeps automatic width constraints separate from authored
 label caps, uses actual local allocation when available, and coalesces resize/style
@@ -34,9 +38,11 @@ DetailsInspector remains non-secret and optional; its configuration-card ancestr
 alone is not evidence of a defect. Bounded consumer viewports are preferred over
 placing essential controls inside it.
 
-All family runtime fit, translated text, focus and assistive-technology behavior
-remain UNVERIFIED for this mission. See the source reconciliation and evidence
-classification in [UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12).
+The source-only recovery checkpoint did not establish runtime fit. The later
+scoped owner acceptance and authorized mapped validation, including remaining
+failures and unverified conditions, are recorded in
+[UI/UX baseline §24](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+No general accessibility or all-work-area acceptance is implied.
 
 ### Current presentation dependencies
 
@@ -74,8 +80,9 @@ multi-host commands, public-key deployment, Host moves and Ophion export.
 Relay tokens; domain presenters keep models/actions explicit. Existing controllers,
 registries, engines and persistence remain authoritative. Target selection remains
 distinct from writable destination selection. No generic executor or serializer is
-introduced. The current owner exemption defers GUI/visual acceptance and consolidated
-reference maintenance while retaining focused nonvisual and static checks.
+introduced. Historical GUI exemptions and later owner acceptance/full validation
+authorization are recorded separately in development state; reference activation
+remains an explicit owner decision.
 
 ## Universal session creation and temporary authentication (2026-12-11)
 
