@@ -514,3 +514,14 @@ GUI tests, API/architecture baselines and CI are unchanged. The integrated focus
 selection reports 143 passes and zero failures/skips; visual/interactive acceptance
 is explicitly owner-deferred. Mandatory checks include one transient mypy exit139,
 retained in external evidence, followed by the identical successful invocation.
+
+
+## 2026-12-12 — Quick Connect PyGObject constructor regression
+
+Add one nonvisual regression to `test_credential_picker_state.py`. It source-loads
+the installed TreeViewColumn Python override constructor and uses plain ports to
+reproduce keyword-to-renderer-attribute dispatch. The old cell_area keyword fails
+with the owner's exact missing-renderer TypeError; `new_with_area` passes and
+preserves vertical renderer bindings. No widgets or GTK initialization. Existing
+assertions remain unchanged; 144 integrated focused tests pass. Typelib method
+existence alone does not validate PyGObject's overridden constructor signatures.

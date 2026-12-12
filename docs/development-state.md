@@ -1,5 +1,33 @@
 # Ophion development checkpoint
 
+## Quick Connect constructor failure correction, 2026-12-12
+
+Owner runtime traceback invalidated the preceding source-only opening assumption.
+Starting clean at `de8dd85` on `feature/environments`, the picker passed a
+`cell_area` keyword to PyGObject's TreeViewColumn constructor. That Python override
+interprets extra keywords as renderer attribute mappings and called add_attribute
+with a missing renderer. GTK typelib method-existence checks did not cover this
+Python constructor behavior. The prior nonvisual pass did not establish UI startup.
+
+Use GTK's `TreeViewColumn.new_with_area(area)` factory to retain the intended
+vertical primary/secondary renderers without entering that constructor wrapper.
+No layout, selection, authentication or service behavior otherwise changes. One
+additive nonvisual regression executes the installed override's exact constructor
+body against plain ports: it reproduces the reported TypeError before the fix and
+passes afterward, checking retained area and name/username bindings. No GTK objects
+or initialization. Integrated focused tests: **144 passed, zero final failures/skips**.
+Mandatory Ruff0.14.2/mypy1.18.2 eight modules, API0, architecture0, Python3.10 syntax/
+compilation and whitespace PASS. The one pre-fix regression failure is intentional
+and retained in `ophion-evidence/quick-connect-column-fix-20261212/before.log`.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+No app launch, GUI tests, real credentials, screenshots, full gate or remote push.
+Reference governance and pending owner review remain unchanged. Local follow-up
+fix commit authorized by the ongoing corrective mission; next action is owner
+reopening Quick Connect and continuing the picker review.
+
+
 ## Corrective checkpoint — Quick Connect credential picker, 2026-12-12
 
 Previous Credential Picker UI: REJECTED BY OWNER.

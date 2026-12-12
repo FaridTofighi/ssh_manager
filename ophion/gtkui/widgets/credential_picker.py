@@ -176,7 +176,9 @@ def build_columns(view: Gtk.TreeView) -> tuple[Gtk.CellRendererText, ...]:
     view.append_column(icon_column)
     area = Gtk.CellAreaBox()
     area.set_orientation(Gtk.Orientation.VERTICAL)
-    column = Gtk.TreeViewColumn(cell_area=area)
+    # The PyGObject constructor treats keywords as renderer attribute mappings.
+    # Use GTK's factory to install the vertical cell area at construction time.
+    column = Gtk.TreeViewColumn.new_with_area(area)
     column.set_expand(True)
     column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
     cells = []

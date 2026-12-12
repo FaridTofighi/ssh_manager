@@ -321,3 +321,59 @@ def test_picker_member_calls_are_supported_gtk3(attribute, gtk_type):
     calls -= {"connect", "set_property", "insert_with_valuesv"}  # PyGObject ListStore override
     assert calls
     assert not calls - methods(gtk_type)
+
+
+def test_column_factory_preserves_vertical_area_without_constructor_keyword_binding():
+    """Exercise the installed Python override with plain ports, not GTK objects.
+
+    Typelib method-existence checks alone miss constructor keyword rewriting.
+    This deliberately uses the actual TreeViewColumn override's __init__ body.
+    """
+    import importlib.util
+
+    override_path = Path(importlib.util.find_spec("gi.overrides").origin).with_name("Gtk.py")
+    override_tree = ast.parse(override_path.read_text())
+    column_class = next(node for node in override_tree.body if isinstance(node, ast.ClassDef)
+                        and node.name == "TreeViewColumn")
+    init = next(node for node in column_class.body if isinstance(node, ast.FunctionDef) and node.name == "__init__")
+    native_init = Mock(return_value=None)
+    namespace = {"Gtk": SimpleNamespace(TreeViewColumn=SimpleNamespace(__init__=native_init))}
+    exec(compile(ast.Module(body=[init], type_ignores=[]), str(override_path), "exec"), namespace)
+
+    class Column:
+        __init__ = namespace["__init__"]
+
+        def pack_start(self, renderer, expand):
+            assert renderer is not None
+
+        def add_attribute(self, renderer, name, index):
+            if renderer is None:
+                raise TypeError("Argument 1 does not allow None as a value")
+            bindings.append((renderer, name, index))
+
+        @classmethod
+        def new_with_area(cls, area):
+            result = cls()
+            result.area = area
+            return result
+
+        set_cell_data_func = Mock()
+        set_expand = Mock()
+        set_sizing = Mock()
+
+    assert "new_with_area" in methods("TreeViewColumn")
+    bindings = []
+    area = Mock()
+    primary, secondary = Mock(), Mock()
+    gtk = SimpleNamespace(TreeViewColumn=Column, CellRendererPixbuf=Mock(), CellAreaBox=lambda: area,
+                          CellRendererText=Mock(side_effect=[primary, secondary]),
+                          Orientation=SimpleNamespace(VERTICAL="vertical"),
+                          TreeViewColumnSizing=SimpleNamespace(FIXED="fixed"))
+    pango = SimpleNamespace(EllipsizeMode=SimpleNamespace(END="end"),
+                            Weight=SimpleNamespace(SEMIBOLD=600, NORMAL=400))
+    view = Mock()
+    assert function(PICKER, "build_columns", Gtk=gtk, Pango=pango)(view) == (primary, secondary)
+    column = view.append_column.call_args_list[1].args[0]
+    assert column.area is area
+    area.set_orientation.assert_called_once_with("vertical")
+    assert bindings == [(primary, "text", 1), (secondary, "text", 2)]
