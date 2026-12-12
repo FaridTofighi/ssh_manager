@@ -5,6 +5,36 @@ extends these components to existing resource managers and operations tools.
 Settings action-group compatibility functions delegate to shared native helpers;
 the accepted Settings composition and behavior remain unchanged.
 
+## Saved credential selection (corrective standard, 2026-12-12)
+
+Use `widgets.credential_picker.CredentialPicker` for compatible single-credential
+selection, supplied with authoritative non-secret `CredentialChoice` metadata.
+Quick Connect is the first consumer; existing Host selectors are not redesigned.
+Native model/filter rows contain a credential icon and separate primary name and
+secondary username cells. Search matches names/usernames, never IDs or secrets.
+No authentication type is inferred from absent metadata. Native arrow navigation
+is distinct from click/Enter commitment. Search/population never choose a credential.
+
+The selected card replaces the list, names the effective ID's metadata and exposes
+an explicit selected label/checkmark. Its trailing Clear selection icon reserves
+space, remains visible without hover, strengthens on hover/focus and returns focus
+to search. Clear is not deletion. A single pure selection state is authoritative
+for both card and form; refresh updates renamed records by ID and invalidates
+missing/ineligible ones without selecting a replacement. The owner supplies registry
+refreshes and performs final secure validation; the widget cannot resolve secrets.
+
+Use a bounded independent list scroller, density-derived row padding, ellipsis and
+full plain-text metadata tooltips. Manage credentials is a compact secondary action.
+Quick Connect keeps its semantic description/header and response/footer outside an
+explicit scrolling form, with initial Address section reveal and destroy-safe idle
+cleanup. The opt-in compact management shell is reused; do not change generic
+Settings cards, SearchableList or BaseDialog sizing for unrelated consumers.
+
+Previous Credential Picker UI: REJECTED BY OWNER.
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+Intentional picker and Quick Connect geometry changes await consolidated owner
+inspection and reference maintenance. No approved artifacts or CI rules change.
+
 ## Inventory destination selection
 
 `GroupPickerDialog` is the reusable Choose destination surface. Its public

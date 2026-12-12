@@ -18,7 +18,11 @@ reference maintenance while retaining focused nonvisual and static checks.
 selection-independent Workspace header and SessionStrip. Window actions remain
 `new-local-tab` and `quick-connect`; no connection code lives in the widget.
 `dialogs/quick_connect.py` reuses SettingsSection, ChoiceCards, SecretEntry and
-SearchableList. A pure request value excludes inactive authentication fields and
+the metadata-only `widgets.credential_picker.CredentialPicker`. Its pure
+`CredentialSelection` owns the effective ID independently of native row navigation
+and filtering. Click/Enter commits selection; Clear removes only that form reference.
+The explicit QuickConnectLayout retains fields in one form scroller, with header,
+feedback and response actions outside it. A pure request value excludes inactive authentication fields and
 secret-bearing repr output. `controllers/quick_connect.py` owns parsing, modal
 reentrancy, owner/context revalidation and the synchronous request handoff.
 

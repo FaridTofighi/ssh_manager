@@ -501,3 +501,16 @@ or initializing a display. Parent/interface traversal avoids confusing inherited
 methods with missing APIs. The new check fails for the owner's reported
 `set_enable_grid_lines` error and passes with GTK3 `set_grid_lines`. Existing
 assertions and GUI tests remain unchanged. This check is not UI acceptance.
+
+
+## 2026-12-12 — Quick Connect credential picker correction
+
+Add `test_credential_picker_state.py`: metadata-only selection/search/clear/rename/
+removal/compatibility transitions, duplicate names and invalid IDs, synthetic large
+collections, exact source-isolated dialog/picker callbacks, submission eligibility,
+closed-owner and idle cleanup, native GTK3 typelib methods and scoped-style contracts.
+No GTK widgets/init or owner credentials. Existing assertions, fixtures, exclusions,
+GUI tests, API/architecture baselines and CI are unchanged. The integrated focused
+selection reports 143 passes and zero failures/skips; visual/interactive acceptance
+is explicitly owner-deferred. Mandatory checks include one transient mypy exit139,
+retained in external evidence, followed by the identical successful invocation.

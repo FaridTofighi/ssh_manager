@@ -30,7 +30,7 @@ names and native keyboard/Escape behavior; the tab strip reuses that menu.
 This is session creation, not an Add Host or Inventory overflow replacement.
 
 Quick Connect uses existing configuration cards, choice cards, field validation,
-SecretEntry and SearchableList in a bounded native dialog with the normal Cancel/
+SecretEntry and the reusable CredentialPicker in a bounded native dialog with the normal Cancel/
 Connect footer. Authentication source is distinct from protocol/method. Saved
 credential rows contain names/usernames only; source switching excludes inactive
 values and clears the manual secret when selecting saved credentials. No separate

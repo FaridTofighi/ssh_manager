@@ -1,5 +1,61 @@
 # Ophion development checkpoint
 
+## Corrective checkpoint — Quick Connect credential picker, 2026-12-12
+
+Previous Credential Picker UI: REJECTED BY OWNER.
+
+Owner-authorized focused correction starts from clean `02fd120` on
+`feature/environments`; one local commit is authorized, no remote push.
+Source inspection found one combined metadata string per generic list row,
+a selection tied to the visible filtered row, a full-width Manage action and
+implicit whole-body scroll wrapping after natural-height measurement. Initial
+Address focus could scroll its section heading partially out of view. This is
+source-based diagnosis; no screenshot measurement or UI launch was performed.
+
+The new reusable native `CredentialPicker` uses a ListStore/TreeModelFilter and
+separate vertically arranged name/username renderers, a semantic icon, density
+padding, bounded ellipsis and complete plain-text tooltips. No per-record widget
+hierarchy, secret reads or invented authentication types. Click/Enter commits an
+ID; native cursor navigation and search never commit an identity automatically.
+One metadata-only selection state backs both the card and form submission. The
+selected card replaces search/list, uses an explicit label/checkmark and reserved
+Clear selection icon. Clear is always visible, stronger on hover/focus, restores
+search focus and removes only this form's selection. Rename refresh retains the
+same ID; deletion/unavailability/incompatibility invalidate without substitution.
+
+Quick Connect now owns an explicit scrollable form between its compact semantic
+header and persistent feedback/Cancel/Connect footer. Initial scroll is reset once
+after Address focus; its idle callback is removed on destruction. Existing work-area
+clamping remains, with no second automatic outer scroller. Manage credentials is
+start-aligned. The existing compact management shell is reused unchanged; all new
+picker CSS is scoped. Shared SearchableList, Settings fields, BaseDialog and other
+tool layouts are unchanged. Retained selection is revalidated when returning from
+Manual or credential management. Manual/saved branch exclusion, secret lifetime,
+URL/alias/protocol/port parsing and final secure validation remain authoritative.
+
+Validation: **143 passed, zero final failures/skips** across new metadata/clear/
+selection/GTK-typelib/lifecycle cases and existing Quick Connect form/controller,
+temporary-credential and shared GTK-contract regressions. No GTK initialization,
+widget construction, real credentials, remote connections, screenshots or full gate.
+Mandatory Ruff0.14.2 and mypy1.18.2/eight modules PASS. API and architecture checks
+PASS with zero regressions; Python 3.10 syntax/in-memory compilation and whitespace
+PASS. Initial Ruff reported two obsolete unused imports, corrected as compatibility
+re-exports. One later mypy process crashed with exit139; the identical unchanged
+mandatory command reran successfully. Its failure log is retained, not counted as
+a pass. Evidence: sibling `ophion-evidence/quick-connect-correction-20261212/`.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Actual geometry, hover/focus, accessibility and theme/density rendering remain
+unverified pending owner inspection. Authentication type is omitted because the
+existing choice DTO exposes only ID/name/username. Registry synchronization retains
+the existing focus/Manage/submission refresh points, not a new subscription service.
+Intentional Quick Connect scenes await consolidated reference maintenance; active
+`a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, comparators, masks and CI are
+unchanged. Implementation completion is not visual acceptance or full merge readiness.
+Next action: owner checks unselected/search/selected/clear and both auth sources.
+
+
 ## Corrective checkpoint — Credentials full-width list, 2026-12-12
 
 Previous UI implementation: REJECTED BY OWNER.

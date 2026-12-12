@@ -11,30 +11,21 @@ from gi.repository import Gtk  # type: ignore  # noqa: E402
 
 from ... import protocols  # noqa: E402
 from ...secure_store import SecureStoreError  # noqa: E402
-from ..constants import Icons  # noqa: E402
-from ..i18n import _, ngettext  # noqa: E402
+from ..constants import Icons as Icons  # noqa: E402
+from ..i18n import _, ngettext as ngettext  # noqa: E402
 from ..quick_connect import CredentialChoice, QuickConnectRequest, form_request  # noqa: E402
-from ..theme.tokens import Size, Space  # noqa: E402
+from ..theme.tokens import Size as Size, Space  # noqa: E402
 from ..validation import validate_port, validate_required  # noqa: E402
 from ..widgets.forms import entry, wrapped_label  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
-from ..widgets.icons import make_icon  # noqa: E402
-from ..widgets.searchable_list import SearchableList  # noqa: E402
+from ..widgets.icons import make_icon as make_icon  # noqa: E402
+from ..widgets.searchable_list import SearchableList as SearchableList  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
 from ..widgets.settings_forms import ChoiceCards, SettingsSection  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
 from .files import choose_open_file  # noqa: E402
-
-
-class _CredentialList(SearchableList):
-    """Searching may retain a selected ID, but never chooses a replacement."""
-
-    def refilter(self, select: Optional[str] = None) -> None:
-        selected = self.selected()
-        wanted = select if select is not None else selected[0] if selected else None
-        super().refilter(select=wanted)
-        if wanted is None or not self.select_value(wanted):
-            self.view.get_selection().unselect_all()
+from ..widgets.credential_picker import CredentialPicker as _CredentialList  # noqa: E402
+from .quick_connect_layout import QuickConnectLayout, update_connect  # noqa: E402
 
 
 class QuickConnectDialog(BaseDialog):
@@ -66,16 +57,21 @@ class QuickConnectDialog(BaseDialog):
         self.add_body(self.feedback)
         self.add_cancel()
         self.add_primary(_("_Connect"))
+        self.layout = QuickConnectLayout(self)
         self.set_response_validator(self._accept)
         self.set_initial_focus(self.target)
         self.connect("destroy", self._destroyed)
         self.connect("focus-in-event", self._focused)
+        self.port.connect("changed", lambda *_: update_connect(self))
         self.protocol.connect("changed", self._configuration_changed)
         self.target.connect("changed", self._configuration_changed)
         for button in self.auth_source.buttons.values():
             button.connect("toggled", self._configuration_changed)
         self.show_all()
         self._configuration_changed()
+
+    def _fit_to_screen(self) -> None:
+        self.layout.fit()
 
     def _configuration_changed(self, *_args) -> None:
         if self._closed:
@@ -95,10 +91,11 @@ class QuickConnectDialog(BaseDialog):
         kind = protocols.get(protocol)
         keys = protocol == "auto" or bool(kind and kind.supports_keys)
         self.key_section.set_visible(not saved and keys)
-        self.credential_list.set_sensitive(protocol == "auto" or bool(kind and kind.supports_credentials))
+        self.credential_list.set_eligible(protocol == "auto" or bool(kind and kind.supports_credentials))
+        update_connect(self)
 
     def refresh_credentials(self) -> None:
-        """Refresh metadata only; keep a still-visible ID and never pick another."""
+        """Refresh metadata only; keep an available ID independent of search and never pick another."""
         if self._closed or self._refreshing or self._managing:
             return
         self._refreshing = True
@@ -108,18 +105,12 @@ class QuickConnectDialog(BaseDialog):
                 return
             if choices == self._choices:
                 return
-            previous = self.credential_list.selected()
             self._choices = choices
-            self.credential_list.set_items(
-                [(c.id, _("{name} — {user} · Username and password").format(name=c.name, user=c.username))
-                 for c in choices], initial=previous[0] if previous else None,
-            )
-            if previous and not self.credential_list.selected():
-                self.set_error(_("The selected credential is no longer available. Select a credential to continue."))
+            self.credential_list.set_choices(choices)
         except SecureStoreError:
             if not self._closed:
                 self._choices = ()
-                self.credential_list.set_items(())
+                self.credential_list.set_choices(())
                 self.set_error(_("Credentials are unavailable. Open Manage credentials to review or unlock the store."))
         finally:
             self._refreshing = False
@@ -200,11 +191,6 @@ class QuickConnectDialog(BaseDialog):
 
 
 def _connection_fields(dialog: QuickConnectDialog) -> None:
-    identity = Gtk.Box(spacing=Space.S)
-    identity.pack_start(make_icon(Icons.CONNECT, Size.ICON), False, False, 0)
-    identity.pack_start(wrapped_label(_("Open a temporary remote session using manual details or a saved credential.")),
-                        True, True, 0)
-    dialog.add_body(identity)
     section = SettingsSection(_("Connection details"))
     dialog.target = entry(placeholder=_("[user@]host[:port], connection URL, or saved alias"))
     dialog.target_row = section.add(
@@ -235,19 +221,11 @@ def _authentication_fields(dialog: QuickConnectDialog) -> None:
     dialog.auth_source.buttons["manual"].set_tooltip_text(_("Provide authentication details for this session."))
     dialog.add_body(source)
     dialog.saved_section = SettingsSection(_("Saved credential"), _("Only names and usernames are shown. Passwords are resolved securely when connecting."))
-    dialog.credential_list = _CredentialList(
-        search_label=_("Search credentials"), list_label=_("Saved credentials"),
-        placeholder=_("Search credential names or usernames…"),
-        min_height=Size.ICON_BUTTON * 4,
-        count_text=lambda shown, total, filtered: (
-            _("No matching credentials") if filtered and not shown else
-            _("No saved credentials") if not total else
-            ngettext("{n} credential", "{n} credentials", shown).format(n=shown)),
-    )
-    dialog.credential_list.entry.set_activates_default(False)
-    dialog.credential_list.view.set_tooltip_column(0)
+    dialog.credential_list = _CredentialList()
+    dialog.credential_list.on_changed = lambda: update_connect(dialog)
     dialog.saved_section.add_widget(dialog.credential_list)
     manage = Gtk.Button.new_with_mnemonic(_("_Manage credentials…"))
+    manage.set_halign(Gtk.Align.START)
     manage.connect("clicked", dialog._manage)
     dialog.saved_section.add_widget(manage)
     dialog.manual_section = SettingsSection(
