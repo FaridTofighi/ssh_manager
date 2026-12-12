@@ -17,6 +17,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore  # noqa: E402
 from ..constants import Icons  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..menu_spec import MenuItemSpec, MenuSection  # noqa: E402
+from ..shell_presentation import fit_tab_label  # noqa: E402
 from ..theme.loader import get_theme_manager  # noqa: E402
 from ..theme.tokens import ConnectionStatus, Motion, Size, Space  # noqa: E402
 from ..view_models import status_text  # noqa: E402
@@ -176,6 +177,7 @@ class SessionTab(Gtk.EventBox):
         box.pack_start(self.close_button, False, False, 0)
         self.add(box)
         self._fit_label_width()
+        self.label.connect("style-updated", lambda *_: self._fit_label_width())
         self.set_has_tooltip(True)
         self.connect("query-tooltip", self._on_query_tooltip)
         self.add_events(
@@ -193,10 +195,7 @@ class SessionTab(Gtk.EventBox):
     def _fit_label_width(self) -> None:
         """Ellipsize between ``Size.TAB_LABEL_MIN`` and ``Size.TAB_LABEL_MAX`` px."""
 
-        metrics = self.label.get_pango_context().get_metrics(None, None)
-        char = max(1.0, metrics.get_approximate_char_width() / Pango.SCALE)
-        self.label.set_max_width_chars(max(4, int(Size.TAB_LABEL_MAX / char)))
-        self.label.set_size_request(Size.TAB_LABEL_MIN, -1)
+        fit_tab_label(self.label)
 
     # ------------------------------------------------------------- api
     @property

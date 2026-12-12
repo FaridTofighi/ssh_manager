@@ -18,6 +18,7 @@ from gi.repository import Gtk, Pango  # type: ignore  # noqa: E402
 
 from ..constants import Icons  # noqa: E402
 from ..i18n import _  # noqa: E402
+from ..shell_presentation import set_full_text  # noqa: E402
 from ..theme.tokens import ConnectionStatus, Size, Space  # noqa: E402
 from ..view_models import status_text  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
@@ -119,7 +120,7 @@ class SessionStatusBar(Gtk.Box):
     def set_status(self, status: object, message: str = "") -> None:
         state = ConnectionStatus.coerce(status)
         self.dot.set_status(state)
-        self.status_label.set_text(message or status_text(state))
+        set_full_text(self.status_label, message or status_text(state))
 
     def set_size(self, columns: int, rows: int) -> None:
         self.size_label.set_text(f"{columns}×{rows}" if columns and rows else "")
