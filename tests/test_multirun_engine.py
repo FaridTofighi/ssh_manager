@@ -1,11 +1,15 @@
 """Run Command on hosts: the engine (no GTK) against an in-process SSH server that really runs ``exec``."""
 
 import logging
+import subprocess
+import sys
+import textwrap
 import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import paramiko
 
@@ -52,12 +56,82 @@ class EngineCase(unittest.TestCase):
         return {r.alias: r for r in run.results()}
 
 
+class ColdImportTests(unittest.TestCase):
+    def test_concurrent_cold_socket_setup_uses_completed_patchable_alias(self):
+        script = r"""
+            import builtins
+            import importlib._bootstrap as bootstrap
+            import json
+            import threading
+            from unittest import mock
+            from ophion.transfer.sftp import SftpBackend
+
+            entered, release, all_waiters = threading.Event(), threading.Event(), threading.Event()
+            seen, failures, values = set(), [], []
+            lock = threading.Lock()
+            original_import, original_acquire = builtins.__import__, bootstrap._ModuleLock.acquire
+
+            def held_import(name, globals=None, locals=None, fromlist=(), level=0):
+                if name == 'ophion.gtkui' and globals and globals.get('__name__') == 'ophion.connector':
+                    entered.set()
+                    if not release.wait(5):
+                        raise AssertionError('shim release was not signalled')
+                return original_import(name, globals, locals, fromlist, level)
+
+            def observed_acquire(self):
+                if self.name == 'ophion.connector':
+                    with lock:
+                        seen.add(threading.get_ident())
+                        if len(seen) == 3:
+                            all_waiters.set()
+                return original_acquire(self)
+
+            def worker():
+                try:
+                    values.append(SftpBackend('synthetic.invalid', allow_agent=False)._socket())
+                except Exception as exc:
+                    failures.append(type(exc).__name__ + ': ' + str(exc))
+
+            with mock.patch.object(builtins, '__import__', held_import), mock.patch.object(bootstrap._ModuleLock, 'acquire', observed_acquire), mock.patch('socket.create_connection', return_value='synthetic-socket'):
+                workers = [threading.Thread(target=worker) for _ in range(3)]
+                workers[0].start()
+                assert entered.wait(5), 'first worker did not reach shim'
+                for thread in workers[1:]:
+                    thread.start()
+                ready = all_waiters.wait(5)
+                release.set()
+                for thread in workers:
+                    thread.join(5)
+                assert ready, 'not all workers contended on cold shim'
+                assert all(not thread.is_alive() for thread in workers)
+            print(json.dumps({'values': values, 'failures': failures}))
+            assert failures == [], failures
+            assert values == ['synthetic-socket'] * 3, values
+        """
+        result = subprocess.run([sys.executable, "-c", textwrap.dedent(script)],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_socket_reads_proxy_function_through_the_original_alias(self):
+        from ophion import connector
+        from ophion.transfer.sftp import SftpBackend
+
+        backend = SftpBackend("synthetic.invalid", 2222, "alice", options={"proxyjump": "jump.invalid"})
+        with mock.patch.object(connector, "_proxy_command_for", return_value="synthetic-proxy") as proxy, \
+                mock.patch("paramiko.ProxyCommand", return_value="synthetic-socket") as command, \
+                mock.patch("socket.create_connection") as direct:
+            self.assertEqual(backend._socket(), "synthetic-socket")
+        proxy.assert_called_once_with(backend.options, "synthetic.invalid", 2222, "alice")
+        command.assert_called_once_with("synthetic-proxy")
+        direct.assert_not_called()
+
+
 class BasicTests(EngineCase):
     def test_all_succeed_with_variables_and_lang(self) -> None:
         run = self.run_all('echo "{alias} on {host}:{port} as {user} {unknown}"; echo $LANG; echo err >&2')
         for index, result in sorted(self.by_alias(run).items()):
             with self.subTest(host=index):
-                self.assertEqual(result.status, R.SUCCESS)
+                self.assertEqual(result.status, R.SUCCESS, result.message)
                 self.assertEqual(result.exit_code, 0)
                 lines = result.stdout.splitlines()
                 self.assertEqual(lines[0], f"{index} on 127.0.0.1:{self.server.port} as alice {{unknown}}")
@@ -66,6 +140,38 @@ class BasicTests(EngineCase):
                 self.assertGreaterEqual(result.duration, 0.0)
                 self.assertEqual(result.first_line, lines[0])
         self.assertEqual(run.summary(), (3, 3, 0))
+
+    def test_accepted_session_remains_open_before_delayed_exec(self) -> None:
+        accepted, timed_out_twice = threading.Event(), threading.Event()
+        accept = paramiko.Transport.accept
+        timeouts = 0
+
+        def observed_accept(server_transport, timeout=None):
+            nonlocal timeouts
+            channel = accept(server_transport, timeout)
+            if server_transport in self.server._transports:
+                if channel is not None:
+                    accepted.set()
+                elif accepted.is_set():
+                    timeouts += 1
+                    if timeouts >= 2:
+                        timed_out_twice.set()
+            return channel
+
+        # Observe two actual accept timeouts after this channel was handed off.
+        # A weak registry must not let that handoff collect a live session.
+        with mock.patch.object(paramiko.Transport, "accept", observed_accept):
+            transport = self.connect(self.targets(1)[0], 2)
+            self.addCleanup(transport.close)
+            channel = transport.open_session(timeout=2)
+            self.addCleanup(channel.close)
+            self.assertTrue(timed_out_twice.wait(3), "server did not finish two accept timeouts")
+            self.assertFalse(channel.closed)
+            channel.settimeout(2)
+            channel.exec_command("printf retained")
+            channel.shutdown_write()
+            self.assertEqual(channel.makefile("rb").read(), b"retained")
+            self.assertEqual(channel.recv_exit_status(), 0)
 
     def test_mixed_exit_codes_and_script_with_heredoc(self) -> None:
         script = 'cat <<\'EOF\'\nquoted "text" and $NOT_EXPANDED\nEOF\ncase {alias} in host1) exit 3;; esac\n'

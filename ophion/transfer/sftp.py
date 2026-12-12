@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import errno
+from importlib import import_module
 import os
 import socket
 import stat as statmod
@@ -143,9 +144,9 @@ class SftpBackend(RemoteFileBackend):
 
     # ---------------------------------------------------------- connect
     def _socket(self) -> Any:
-        from ..connector import _proxy_command_for
-
-        proxy = _proxy_command_for(self.options, self.hostname, self.port, self.user)
+        # Re-read the completed alias under the import lock on concurrent cold starts.
+        connector = import_module("ophion.connector")
+        proxy = connector._proxy_command_for(self.options, self.hostname, self.port, self.user)
         if proxy:
             return paramiko.ProxyCommand(proxy)
         return socket.create_connection((self.hostname, self.port), timeout=self.settings.timeout_connect)

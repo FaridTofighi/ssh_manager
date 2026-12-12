@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tests.gtk_window_fixture import display_available
+from tests.refactor.test_task_sites import pump
 
 
 @unittest.skipUnless(display_available(), "needs a display")
@@ -17,7 +18,16 @@ class SpawnCloseSafetyTests(unittest.TestCase):
         from ophion.gtk_terminal import TerminalTab
 
         self.tab = TerminalTab(HostEntry("synthetic-spawn"), lambda *_args: None, autostart=False)
-        self.addCleanup(self.tab.destroy)
+        from gi.repository import Gtk
+
+        self.window = Gtk.OffscreenWindow()
+        self.window.add(self.tab)
+        self.addCleanup(self.window.destroy)
+        self.window.show_all()
+        # No authentication probe or external command runs during these callback tests.
+        which = mock.patch("ophion.gtk_terminal.shutil.which", return_value=None)
+        which.start()
+        self.addCleanup(which.stop)
         watcher = mock.patch.object(self.tab, "_watch_authentication")
         self.watch = watcher.start()
         self.addCleanup(watcher.stop)
@@ -28,7 +38,11 @@ class SpawnCloseSafetyTests(unittest.TestCase):
         return spawn.call_args.args[9]
 
     def secondary(self):
-        self.tab._duplicate_pane_once()  # called only with VTE spawn patched by each caller
+        self.tab._duplicate_pane_once()  # VTE spawn is patched by each caller.
+        connection = self.tab._secondary_connection
+        self.assertTrue(pump(lambda: connection._start_source == 0, timeout=2), "split start stayed queued")
+        self.assertTrue(self.tab._secondary_terminal.get_mapped())
+        self.assertIs(connection._terminal, self.tab._secondary_terminal)
         return self.tab._secondary_terminal
 
     def test_live_primary_completion_is_published_once(self):
@@ -123,16 +137,25 @@ class SpawnCloseSafetyTests(unittest.TestCase):
         self.assertTrue(self.tab._secondary_active)
         self.assertEqual(self.tab._secondary_pid, 42425)
         with mock.patch("ophion.gtk_terminal.GLib.idle_add"):
-            self.tab._on_secondary_child_exited(term, 0)
+            term.emit("child-exited", 0)
         self.assertFalse(self.tab._secondary_active)
         self.assertIsNone(self.tab._secondary_pid)
 
     def test_secondary_error_and_negative_pid_are_not_live(self):
         with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
             term = self.secondary()
-        spawn.call_args.args[9](term, -1, SimpleNamespace(message="synthetic failure"), None)
+        callback = spawn.call_args.args[9]
+        callback(term, -1, SimpleNamespace(message="synthetic failure"), None)
         self.assertFalse(self.tab._secondary_active)
         self.assertIsNone(self.tab._secondary_pid)
+        self.tab._close_duplicate_pane()
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
+            term = self.secondary()
+        with mock.patch("ophion.gtk_terminal.os.kill") as kill:
+            spawn.call_args.args[9](term, -1, None, None)
+        self.assertFalse(self.tab._secondary_active)
+        self.assertIsNone(self.tab._secondary_pid)
+        kill.assert_not_called()
 
     def test_removed_secondary_completion_cannot_bind_to_replacement(self):
         with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
@@ -167,6 +190,51 @@ class SpawnCloseSafetyTests(unittest.TestCase):
             self.tab._on_secondary_child_exited(old, 0)
         idle.assert_not_called()
         self.assertTrue(self.tab._secondary_active)
+
+    def test_authenticated_secondary_deferred_close_cannot_remove_replacement(self):
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
+            old = self.secondary()
+        connection = self.tab._secondary_connection
+        spawn.call_args.args[9](old, 42431, None, None)
+        connection._authenticated = True
+        # Deliver the real child signal, then the two queued lifecycle stages.
+        with mock.patch("ophion.gtk_terminal.GLib.idle_add", return_value=0) as idle:
+            old.emit("child-exited", 0)
+            emit, *args = idle.call_args.args
+            emit(*args)
+            deferred_close = idle.call_args.args[0]
+        self.tab._close_duplicate_pane()
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
+            new = self.secondary()
+        spawn.call_args.args[9](new, 42432, None, None)
+        deferred_close()
+        self.assertIs(self.tab._secondary_terminal, new)
+        self.assertEqual(self.tab._secondary_pid, 42432)
+        self.assertTrue(self.tab._secondary_active)
+
+    def test_secondary_child_exit_before_completion_does_not_resurrect_or_kill_reaped_pid(self):
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
+            term = self.secondary()
+        callback = spawn.call_args.args[9]
+        term.emit("child-exited", 0)
+        with mock.patch("ophion.gtk_terminal.os.kill") as kill:
+            callback(term, 42429, None, None)
+        kill.assert_not_called()
+        self.assertFalse(self.tab._secondary_active)
+        self.assertIsNone(self.tab._secondary_pid)
+        self.assertIsNone(self.tab._secondary_connection._child_pid)
+
+    def test_destroyed_secondary_before_idle_start_never_spawns(self):
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
+            self.tab._duplicate_pane_once()
+            connection = self.tab._secondary_connection
+            self.assertNotEqual(connection._start_source, 0)
+            self.tab._close_duplicate_pane()
+            self.assertEqual(connection._start_source, 0)
+            self.assertTrue(pump(lambda: not connection._start_source, timeout=2))
+        spawn.assert_not_called()
+        self.assertIsNone(self.tab._secondary_terminal)
+        self.assertFalse(self.tab._secondary_active)
 
     def test_destroyed_completion_stops_real_harmless_local_child(self):
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])

@@ -388,9 +388,14 @@ class FakeSftpServer:
 
         import select
 
+        sessions = []  # Paramiko's channel registry is weak; retain sessions until closed.
         while transport.is_active() and not self._stop.is_set():
+            sessions = [channel for channel in sessions if not channel.closed]
             channel = transport.accept(0.2)
-            if channel is None or channel.get_id() not in self.forwards:
+            if channel is None:
+                continue
+            if channel.get_id() not in self.forwards:
+                sessions.append(channel)
                 continue
             host, port = self.forwards[channel.get_id()]
             try:

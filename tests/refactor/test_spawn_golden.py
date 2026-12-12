@@ -9,6 +9,7 @@ environment is a fixture value and stays visible). R8 is asserted for every case
 with ``sshpass -e``.
 """
 
+import json
 import os
 import unittest
 from pathlib import Path
@@ -17,6 +18,7 @@ from unittest import mock
 from ophion.config import HostEntry
 from tests.gtk_window_fixture import display_available
 from tests.refactor import golden
+from tests.refactor.test_task_sites import pump
 
 ENVIRON = {
     "HOME": "/tmp", "USER": "tester", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "PATH": "/usr/bin:/bin",
@@ -117,21 +119,36 @@ class SpawnGoldenTests(unittest.TestCase):
                 golden.check(self, f"spawn_{name}", golden.mask(record, SECRETS))
 
     def test_secondary_pane(self) -> None:
-        """A split pane spawns the same ssh (no password) with the same flags."""
-
+        """The mounted split retains spawn invariants and adds shared authentication."""
+        from gi.repository import Gtk
         from ophion import gtk_terminal as GT
 
         with mock.patch.dict(os.environ, ENVIRON, clear=True), \
+                mock.patch("ophion.gtk_terminal.shutil.which", return_value=None), \
+                mock.patch("ophion.gtk_terminal.new_marker_path", return_value=MARKER), \
                 mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
             tab = GT.TerminalTab(host(hostname="10.0.0.5", user="deploy", port="2200"), lambda *a: None,
                                  autostart=False)
-            self.addCleanup(tab._terminal.destroy)
-            self.addCleanup(tab.destroy)
-            tab._spawn_secondary(tab._terminal)
+            window = Gtk.OffscreenWindow()
+            window.add(tab)
+            self.addCleanup(window.destroy)
+            window.show_all()
+            tab._duplicate_pane_once()
+            self.assertTrue(pump(lambda: spawn.called, timeout=2), "mounted split never spawned")
+            self.assertIsNot(tab._secondary_terminal, tab._terminal)
+            self.assertIs(tab._secondary_connection._terminal, tab._secondary_terminal)
+            self.assertTrue(tab._secondary_terminal.get_mapped())
+            self.assertEqual(spawn.call_count, 1)
+            self.assertEqual(tab._secondary_connection._auth_method, "sentinel")
         args = spawn.call_args[0]
         record = {"pty_flags": int(args[0]), "workdir": args[1], "argv": list(args[2]), "env": list(args[3]),
                   "spawn_flags": int(args[4])}
-        golden.check(self, "spawn_secondary_pane", golden.mask(record, SECRETS))
+        # Keep the original artifact and every field. The approved split auth owner
+        # now inserts the same explicit success sentinel as the primary session.
+        expected = json.loads((golden.GOLDEN / "spawn_secondary_pane.json").read_text(encoding="utf-8"))
+        expected["argv"][1:1] = ["-o", "PermitLocalCommand=yes", "-o", f"LocalCommand=touch -- {MARKER}"]
+        self.assertEqual(expected, golden.mask(record, SECRETS))
+        self.assert_r8(dict(record, path="spawn"), None)
 
     def test_local_shell(self) -> None:
         from ophion.gtkui.local_terminal import LocalTerminalTab

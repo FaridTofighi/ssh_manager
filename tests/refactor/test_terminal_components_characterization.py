@@ -144,14 +144,55 @@ class SpawnTests(TabTestCase):
         self.assertIsNone(self.tab._bridge)
 
     def test_secondary_child_exited(self) -> None:
+        from tests.refactor.test_task_sites import pump as until
+
         with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async"):
             self.tab._duplicate_pane_once()
+            self.assertTrue(until(lambda: self.tab._secondary_connection._start_source == 0, timeout=2))
         with mock.patch.object(self.tab, "_close_duplicate_pane", return_value=False) as close:
             self.tab._on_secondary_child_exited(self.tab._secondary_terminal, 0)
             self.assertEqual(self.logs[-1], ("web: Secondary session ended.", "info"))
             close.assert_not_called()  # on the idle queue
             pump()
         close.assert_called_once_with()
+
+    def test_authenticated_secondary_exit_uses_its_owner_and_defers_close(self) -> None:
+        from gi.repository import Gtk
+        from tests.refactor.test_task_sites import pump as until
+
+        window = Gtk.OffscreenWindow()
+        window.add(self.tab)
+        self.addCleanup(window.destroy)
+        window.show_all()
+        self.tab._duplicate_pane_once()  # _spawn is already patched by TabTestCase.
+        connection = self.tab._secondary_connection
+        self.assertTrue(until(lambda: connection._start_source == 0, timeout=2))
+        self.assertTrue(connection._terminal.get_mapped())
+        connection._authenticated = True
+        connection._child_pid = 42430
+        connection._set_status("Connected", True)
+        with mock.patch.object(self.tab, "_close_duplicate_pane", return_value=False) as close:
+            connection._terminal.emit("child-exited", 0)
+            self.assertIsNone(connection._child_pid)
+            self.assertIsNone(self.tab._secondary_pid)
+            self.assertFalse(self.tab._secondary_active)
+            close.assert_not_called()
+            self.assertTrue(until(lambda: close.called, timeout=2))
+        close.assert_called_once_with()
+
+    def test_unverified_secondary_exit_keeps_recovery_pane(self) -> None:
+        from tests.refactor.test_task_sites import pump as until
+
+        self.tab._duplicate_pane_once()
+        connection = self.tab._secondary_connection
+        self.assertTrue(until(lambda: connection._start_source == 0, timeout=2))
+        with mock.patch.object(self.tab, "_close_duplicate_pane") as close:
+            connection._terminal.emit("child-exited", 0)
+            pump()
+        self.assertFalse(connection._authenticated)
+        self.assertFalse(self.tab._secondary_active)
+        self.assertIs(self.tab._secondary_terminal, connection._terminal)
+        close.assert_not_called()
 
 
 class AuthTests(TabTestCase):
