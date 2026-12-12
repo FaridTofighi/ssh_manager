@@ -364,7 +364,7 @@ def capture_window(window: Gtk.Window, path: Path, width: int = 1280, height: in
     finally:
         if child is not None:
             holder.remove(child)
-            window.add(child)
+            Gtk.Container.add(window, child)
         if titlebar is not None:
             holder.remove(titlebar)
             window.set_titlebar(titlebar)
@@ -899,11 +899,27 @@ def _tree_icons_extent(window) -> int:
 def _wait_sidebar_scrollbar(window) -> None:
     """Capture the real overlay thumb after fade-in, before GTK's later fade-out."""
 
-    bar = window._sidebar._scroller.get_vscrollbar()
-    _wait_snapshot_ready(
-        lambda: bar.get_mapped() and bar.get_opacity() == 1.0,
-        "Sidebar overlay scrollbar fully visible",
-    )
+    scroller = window._sidebar._scroller
+    bar = scroller.get_vscrollbar()
+    adjustment = scroller.get_vadjustment()
+    original = adjustment.get_value()
+    lower = adjustment.get_lower()
+    upper = adjustment.get_upper() - adjustment.get_page_size()
+    # Offscreen windows receive no pointer motion to reveal an overlay thumb.
+    # Trigger GTK's own fade-in through a real scroll, restoring the exact view.
+    trigger = upper > lower and bar.get_opacity() == 0.0
+    ready = lambda: bar.get_mapped() and bar.get_opacity() == 1.0
+    try:
+        if trigger:
+            adjustment.set_value(min(original + 1, upper) if original < upper else max(lower, original - 1))
+            _pump()
+        _wait_snapshot_ready(ready, "Sidebar overlay scrollbar fully visible")
+    finally:
+        if trigger:
+            adjustment.set_value(original)
+            _pump()
+    if trigger:
+        _wait_snapshot_ready(ready, "Sidebar overlay scrollbar fully visible")
 
 
 def snapshot_density(default: str = "compact") -> str:
@@ -1074,7 +1090,7 @@ def sidebar_surface_child(out_dir: Path, theme: str) -> None:
         _pump()
 
 
-def run(out_dir: Path) -> None:
+def run(out_dir: Path, *, recovery: bool = False) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     _pin_resolution()
     _patch_toplevel_mapping()
@@ -2034,6 +2050,11 @@ def run(out_dir: Path) -> None:
             widget = menu_capture(window)
             _render(widget, out_dir / "context-menu-host.png", 300, 420)
             window.destroy()
+
+    if recovery:
+        from tools.recovery_snapshot_scenes import register
+
+        register(app, base, out_dir, scenario, sys.modules[__name__])
 
     only = set(sys.argv[2:])
     for name, fn in scenarios:
