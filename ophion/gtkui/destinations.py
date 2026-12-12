@@ -111,17 +111,21 @@ def snapshot(manager: InventoryBackend) -> DestinationSnapshot:
         except (InventoryError, sqlite3.Error) as exc:
             raise DestinationError("The inventory is unavailable. Choose a destination again.") from exc
         by_id = {row.id: row for row in rows}
+        paths_by_id: dict[str, tuple[str, ...]] = {}
         for row in rows:
             chain, current, seen = [], row, set()
-            while current is not None:
+            while current is not None and current.id not in paths_by_id:
                 if current.id in seen:
                     raise DestinationError("The group hierarchy is unavailable.")
                 seen.add(current.id)
-                chain.append(current.name)
+                chain.append(current)
                 if current.parent_id and current.parent_id not in by_id:
                     raise DestinationError("The group hierarchy is unavailable.")
                 current = by_id.get(current.parent_id or "")
-            path = tuple(reversed(chain))
+            path = paths_by_id[current.id] if current is not None else ()
+            for ancestor in reversed(chain):
+                path += (ancestor.name,)
+                paths_by_id[ancestor.id] = path
             shared = path[0].startswith("[Shared] ")
             enabled = not readonly and not shared
             reason = "This inventory is read-only." if not enabled else ""

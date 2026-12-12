@@ -725,3 +725,29 @@ to 166.1/224.6/339.6/523.0/819.1ms for rebuild, refresh/rebuild, add, move and s
 These are focused measurements, not paired-threshold acceptance. Final full-gate
 performance and integration remain pending. Evidence:
 `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/inventory/`.
+
+## Targeted closure: configuration construction and capture work — 2026-12-13
+
+Configuration pages now construct their final shared-header presentation directly;
+plain SettingsPage retains its inline heading. Navigation creates its final row
+with grouping metadata before insertion and reuses unchanged category headers.
+New construction tests preserve first selection, dynamic ordering/filtering, draft
+values, descriptions, accessibility and page visibility. The exact class-growth
+allowance tightens SettingsPageLayout from98 to96; no limit expands.
+
+Destination snapshot ancestry is reused only within one fresh snapshot. Tests
+retain UUID/source/connection identity, direct Host counts, arbitrary row order,
+all-branch cycle/orphan rejection, changed destination rejection and Folder
+semantics. Existing select-in-place, pending-search and ancestor-only expansion
+corrections remain unchanged. The source still performs required authority reads.
+
+Store Environment capture avoids intermediate plain HostValue allocations while
+retaining complete key/value extraction before permission callbacks. Connection
+identity, raw metadata, ownership and permission guards still evaluate for each
+Host in the same order. The snapshot import alias remains patchable; Folder
+capture retains its existing path. New tests exercise callback-induced mutation,
+reconnection, permission changes, foreign identity and stale writes. Public
+signatures, serialization and mutation policies are unchanged. Exact focused
+checks, fault controls and construction measurements are retained under
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/dialogs/`.
+Final paired performance and uninterrupted integrated validation remain pending.

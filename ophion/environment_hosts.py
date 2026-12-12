@@ -8,7 +8,7 @@ run in a worker (``run_task``) without touching ``manager.tree``. The writes are
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 from .environments import EnvironmentRegistry, fold
 
@@ -51,11 +51,17 @@ def value_of(host: object) -> str:
     return str(value or "").strip()
 
 
+def _snapshot_pairs(hosts: Iterable[object]) -> Iterator[Tuple[HostKey, str]]:
+    """Extract the same immutable values for plain and guarded snapshots."""
+    for host in hosts:
+        yield ((str(getattr(host, "parent_group", "")), str(getattr(host, "child_group", "")),
+                str(getattr(host, "alias", ""))), value_of(host))
+
+
 def snapshot(hosts: Iterable[object]) -> List[HostValue]:
     """The pairs to hand to a worker (call on the main thread)."""
 
-    return [HostValue((str(getattr(h, "parent_group", "")), str(getattr(h, "child_group", "")),
-                       str(getattr(h, "alias", ""))), value_of(h)) for h in hosts]
+    return [HostValue(key, value) for key, value in _snapshot_pairs(hosts)]
 
 
 def counts(values: Sequence[HostValue], registry: EnvironmentRegistry) -> Dict[str, int]:
