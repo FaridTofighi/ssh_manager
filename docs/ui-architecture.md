@@ -1,5 +1,43 @@
 # Ophion GTK UI architecture
 
+## Presentation families and scroll ownership
+
+The recovery branch introduces an additive allocation policy, not another window
+hierarchy. Native widgets and existing Relay components remain shared. A family
+chooses its expanding region, scroll owner and response placement explicitly:
+
+| Family | Expands / scrolls | Header and footer | Width, resize and focus contract |
+|---|---|---|---|
+| Application Shell | Workspace and session panes; Sidebar tree and tabs have independent navigation | Existing header/Activity Rail/status stay in shell | Preserve approved Sidebar minima and terminal grids; bounded labels expose full values; retain widgets through density changes. |
+| Configuration | Retained Settings/Host pages, Quick Connect form, export/import configuration | Page identity and response controls outside the owned scroller | Height-for-width labels and native work-area clamp; page/draft state survives selection and resizing. Simple short dialogs retain automatic body fallback. |
+| Management | Native resource list/table; optional bounded metadata inspector | Compact contextual actions and persistent Close | Main list owns expansion; essential actions stay outside narrow inspectors. No permanent Credentials inspector. |
+| Operations | Command editor/results splits, deployment results or transfer panes | Operation controls remain adjacent to configuration; responses stay outside results | Native splitters preserve user allocation; independent viewports retain models/output/jobs. Minimum-size tradeoffs require mapped evidence. |
+| Selection | Destination or Host target tree/list | Search/context and selected summary/actions remain distinct | Stable IDs, own expansion/search state, no persistence from generic selector; direct parent selection and eligibility stay domain-owned. |
+
+`BaseDialog.use_owned_scrolling()` is an opt-in before mapping for compositions
+that already own viewports. It prevents generic outer-body reparenting while
+retaining the established 85% work-area height clamp. It does not magically solve
+oversized fixed chrome: consumers still own meaningful minima and accessible
+responses. Existing compatible private overrides remain available. Simple dialogs
+continue using automatic form scrolling. That fallback now shows only its new
+wrappers, retaining child visibility, packing and focus; it does not call show_all
+on existing content. Never put persistent responses inside a scrollable page.
+
+`dialogs.layout_policy` keeps automatic width constraints separate from authored
+label caps, uses actual local allocation when available, and coalesces resize/style
+updates with destroy cleanup. Enlarging/re-scaling may restore an automatic cap;
+explicit caller changes replace it. This is native request negotiation, not geometry
+acceptance or a substitute for local container design. Ordinary action labels wrap
+at word boundaries, including labels nested in native image buttons. Technical paths
+and metadata may retain WORD_CHAR wrapping for full-value access. Shared
+DetailsInspector remains non-secret and optional; its configuration-card ancestry
+alone is not evidence of a defect. Bounded consumer viewports are preferred over
+placing essential controls inside it.
+
+All family runtime fit, translated text, focus and assistive-technology behavior
+remain UNVERIFIED for this mission. See the source reconciliation and evidence
+classification in [UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12).
+
 ## Management and operations tools
 
 The [Management and Operations Workspace standard](management-design-system.md)

@@ -31,6 +31,7 @@ from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Size, Space  # noqa: E402
+from .layout_policy import clamp_owned_height, fit_labels, scroll_form_body, watch_layout  # noqa: E402
 
 
 class DialogSize(IntEnum):
@@ -63,6 +64,8 @@ LOGGER = logging.getLogger(__name__)
 
 class BaseDialog(Gtk.Dialog):
     """``Gtk.Dialog`` with the application's layout and button conventions."""
+
+    _fitted: bool  # Compatibility attribute assigned by the form fallback.
 
     def __init__(
         self,
@@ -106,6 +109,7 @@ class BaseDialog(Gtk.Dialog):
         self.primary_button: Optional[Gtk.Button] = None
         self.connect("response", self._on_response)
         self.connect("map", self._on_map)
+        watch_layout(self)
 
     # ------------------------------------------------------- fit the screen
     def do_show(self) -> None:  # type: ignore[override]
@@ -145,53 +149,17 @@ class BaseDialog(Gtk.Dialog):
                 limit = parent_width
         return max(MIN_DIALOG_WIDTH, limit)
 
-    def fit_wrapping_labels(self) -> int:
-        """Keep every wrapping label of the body within the dialog's text width (in the label's own font).
+    def use_owned_scrolling(self) -> None:
+        """Opt in before mapping when the caller owns content viewports/splits.
 
-        A wrapping label without ``max_width_chars`` asks for its unwrapped width, so a long message made
-        the dialog as wide as the text; a limit in characters can still be wider than the dialog in a
-        wide font. Labels without a limit, or with a wider one, get the dialog's text width (never a
-        wider one; ``widgets.forms.wrapped_label`` does the same for the labels that use it). Returns how
-        many labels changed.
+        Header/footer and retained content stay parented; work-area clamping
+        remains active. Simple forms retain the automatic body fallback.
         """
+        self._owns_content_scroll = True
 
-        from gi.repository import Pango
-
-        limit = self.width_limit()
-        budget = limit - 2 * (Size.DIALOG_PADDING + self.get_content_area().get_border_width())
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            action_area = self.get_action_area()
-        labels = []
-
-        def collect(widget) -> None:
-            if isinstance(widget, Gtk.Label) and widget.get_line_wrap():
-                labels.append(widget)
-            if isinstance(widget, Gtk.Container):
-                widget.forall(collect)
-
-        for child in self.get_content_area().get_children():
-            if child is not action_area:
-                collect(child)
-        changed = set()
-        for _round in range(3):  # an icon or a second column beside a label: shrink by what is still over
-            for label in labels:
-                metrics = label.get_pango_context().get_metrics(None, None)
-                char = max(metrics.get_approximate_char_width(), metrics.get_approximate_digit_width()) / Pango.SCALE
-                fitting = max(8, int(budget / char)) if char > 0 else 0
-                current = label.get_max_width_chars()
-                if fitting and (current < 0 or current > fitting):  # none, or wider than the dialog's text
-                    label.set_max_width_chars(fitting)
-                    if label.get_width_chars() > fitting:
-                        label.set_width_chars(fitting)
-                    changed.add(label)
-            overflow = self.get_preferred_width()[1] - limit
-            if overflow <= 0 or not labels:
-                break
-            budget -= overflow
-        if changed:
-            LOGGER.debug("%s: %d wrapping label(s) fitted to the dialog's width", type(self).__name__, len(changed))
-        return len(changed)
+    def fit_wrapping_labels(self) -> int:
+        """Fit local label requests, retaining caller caps across resize/style changes."""
+        return fit_labels(self)
 
     def _fit_width_to_screen(self) -> None:
         """Never wider than :meth:`width_limit`; large screens keep the standard width (no stretching)."""
@@ -213,6 +181,9 @@ class BaseDialog(Gtk.Dialog):
     def _fit_to_screen(self) -> None:
         """Never taller than 85 % of the work area: the body scrolls, the buttons stay on screen."""
 
+        if getattr(self, "_owns_content_scroll", False):
+            clamp_owned_height(self, MAX_SCREEN_FRACTION)
+            return
         if getattr(self, "_fitted", False):
             return
         limit = int(self._work_area_height() * MAX_SCREEN_FRACTION)
@@ -230,6 +201,9 @@ class BaseDialog(Gtk.Dialog):
 
         if not self.get_mapped():  # closed meanwhile
             return False
+        if getattr(self, "_owns_content_scroll", False):
+            clamp_owned_height(self, MAX_SCREEN_FRACTION)
+            return False
         limit = int(self._work_area_height() * MAX_SCREEN_FRACTION)
         if limit and not getattr(self, "_fitted", False) and self.get_allocated_height() > limit:
             self._scroll_body(limit)
@@ -239,27 +213,8 @@ class BaseDialog(Gtk.Dialog):
         return False
 
     def _scroll_body(self, limit: int) -> None:
-        """Move the body into a scrolled window and open ``limit`` px tall (the buttons stay visible)."""
-
-        self._fitted = True
-        content = self.get_content_area()
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            action_area = self.get_action_area()
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=content.get_spacing())
-        for child in [c for c in content.get_children() if c is not action_area]:
-            expand, fill, padding, _pack = content.query_child_packing(child)
-            content.remove(child)
-            body.pack_start(child, expand, fill, padding)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_vexpand(True)
-        scroller.add(body)
-        scroller.show_all()
-        content.pack_start(scroller, True, True, 0)
-        content.reorder_child(scroller, 0)
-        width, _height = self.get_default_size()
-        self.set_default_size(width, limit)
+        """Form fallback only; retained controls keep visibility and focus."""
+        scroll_form_body(self, limit)
 
     # --------------------------------------------------------------- content
     @property

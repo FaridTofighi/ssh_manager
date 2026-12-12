@@ -3034,3 +3034,23 @@ dialogs need consolidated owner inspection and subsequent reference maintenance;
 local implementation completion is not visual acceptance or full merge readiness.
 See the [management standard](../management-design-system.md) and current
 [development state](../development-state.md).
+
+
+## Owner mission amendment — UI architecture recovery, 2026-12-12
+
+The owner authorizes source-driven reconciliation of UI-001–UI-030 and bounded
+presentation-contract recovery across configuration, management, operations,
+selection and the application shell. Preserve completed corrective work and domain
+services. All implementation/tests/docs/local commits belong on the dedicated
+`refactor/ui-architecture-recovery` branch, created from the verified current
+`feature/environments` checkpoint. No history rewrite, merge, remote push or PR is
+authorized. Keep the source branch unchanged for owner comparison.
+
+Essential nonvisual checks are authorized. The optional mission-specific mapped
+GTK geometry authorization was not supplied: runtime geometry remains UNVERIFIED,
+and no GUI tests, screenshots, full gate or visual-reference regeneration run for
+this milestone. This does not weaken normal CI, approved reference integrity or
+owner acceptance requirements. Record source classifications separately from runtime
+evidence in the [UI/UX baseline](../ui-ux-baseline.md) and exact delivery state in
+[development state](../development-state.md). No speculative redesign, new runtime
+dependency, security/persistence change or new universal window framework.

@@ -1,5 +1,39 @@
 # Ophion development checkpoint
 
+## UI architecture recovery — isolated integration, 2026-12-12
+
+Dedicated shared recovery branch: refactor/ui-architecture-recovery.
+Implementation and tests are integrated into the same recovery branch.
+Merge into the existing development branch: DEFERRED TO OWNER APPROVAL.
+
+Verified clean source branch `feature/environments`, HEAD
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`, tree
+`a6d16fdf178fe6f140f472670aedbe59994029c6`. Created the recovery branch before
+any source/test/documentation edit. The source branch remains unchanged. No temporary
+branches/worktrees, merge, history rewrite or remote write. Local cached origin's
+feature branch matches the source checkpoint; remote freshness has not been queried.
+The historical `/home/farid/Documents/ssh.tgz` checksum was verified as
+`4040a8699eb170606a013612ee9b93f59d0e654aba8a39cadd0db5b8b4cf53f4`; current source
+is authoritative. Active approved visual reference remains
+`a57985e9963def1fbcc515562467ad2307c2aa4c`.
+
+The owner authorizes W0–W7 source reconciliation and justified presentation recovery,
+local commits and focused nonvisual validation. No mission-specific mapped GTK smoke
+authorization was supplied. Runtime geometry/visual/interactive acceptance is
+UNVERIFIED; no GUI initialization/widgets, screenshots, full gate or reference
+regeneration. Existing CI, thresholds, artifacts and security contracts remain.
+
+Foundation checkpoint: additive owned-scroll policy, visibility/focus-preserving form
+fallback, recoverable local label constraints with coalesced/destroy-safe updates,
+and word-boundary action labels including image-button children. Nineteen new pure
+policy tests PASS; mandatory locked Ruff/mypy8 PASS; API0 and architecture0 regressions.
+Initial extraction briefly exposed a missing compatibility attribute and import cycle;
+both were corrected before this checkpoint without changing allowlists. Parallel
+workstreams own disjoint configuration, management and session presentation files.
+Their integrated review, full thirty-item register and final validation follow below.
+External logs: `ophion-evidence/ui-recovery-20261212/`.
+
+
 ## Quick Connect constructor failure correction, 2026-12-12
 
 Owner runtime traceback invalidated the preceding source-only opening assumption.
