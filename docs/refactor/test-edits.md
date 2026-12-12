@@ -1,5 +1,19 @@
 # Test edits (R4)
 
+## 2026-12-12 — Credentials layout recovery
+
+Additive `test_credential_presentation_state.py` contains 23 nonvisual cases covering
+stable-ID selection/action dispatch, stale and read-only eligibility, metadata-only
+search/provider summaries, no-result behavior, full-width composition, existing SSH
+Keys insertion, GTK API metadata and compact-shell idempotence/density updates. A
+synthetic encrypted export/import roundtrip checks existing shared-only export
+behavior. No GTK initialization/widgets, owner data, GUI validation or network.
+Together with unchanged credential-store, metadata and shared GTK-contract tests:
+61 pass, zero failures/skips. No existing tests, assertions, baselines, CI requirements
+or reference artifacts change. The mixed GUI export test module is not collected,
+because its display-check decorator initializes GTK even when only pure nodes are
+selected. Focused pure coverage uses the authoritative export service directly.
+
 ## 2026-12-11 — Run Command structural layout correction
 
 Additive `test_multirun_layout_state.py` supplies 35 nonvisual cases: actual engine

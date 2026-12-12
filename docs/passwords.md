@@ -5,6 +5,23 @@ and how it knows a login worked. Code: `ophion/auth_flow.py` (no GTK),
 `CredentialController.resolve_password` and `TerminalTab` in
 `ophion/gtkui/gtk_terminal.py` (its authentication part in `ophion/gtkui/terminal/auth.py`).
 
+## Managing reusable credentials
+
+The Credentials window has Add Credential, Import, Export and SSH Keys in its top
+action group. Search matches shared credential names and usernames only. The
+full-width list retains Name and Username; select a row to use Edit or Delete in
+the contextual action bar below it. Full selected name/username values remain
+available through its tooltip and the existing editor. Selecting a row does not
+read its password. There is no permanent right-side details inspector.
+
+The compact storage row reports the configured provider and its known availability;
+it does not test authentication or unlock the store. Add/Edit, safe cancellation,
+delete confirmation and reference handling keep their existing behavior. Credential
+Export remains an explicitly requested encrypted credential-file workflow; it is
+separate from Inventory export. Nothing is exported by selection or search.
+
+The 2026-12-12 layout correction awaits owner visual and interactive inspection.
+
 ## Where passwords are stored
 
 Saved passwords live in `passwords.json` (version 3), encrypted with AES-256-GCM

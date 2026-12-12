@@ -1,5 +1,58 @@
 # Ophion development checkpoint
 
+## Corrective checkpoint — Credentials full-width list, 2026-12-12
+
+Previous UI implementation: REJECTED BY OWNER.
+
+The owner authorized a focused Credentials layout recovery, essential nonvisual
+checks and one local commit, starting from clean `91d283e` on
+`feature/environments`. Source inspection found a duplicated large content title,
+a Saved credentials card containing search/Add/count, and a 400px initial split
+with a non-expanding right pane. Edit/Delete lived inside its selection inspector;
+Import/Export and the public SSH Keys toolbar slot lived in its storage inspector.
+These actions were connected but incorrectly allocated, not removed.
+
+The permanent split/inspectors are removed from Credentials only. Native window
+identity and a short description precede a wrapping Add/Import/Export toolbar that
+retains the caller's SSH Keys extension slot. Search sits directly above the native
+full-width list. Existing ID/name/username model, name ordering, single selection,
+row activation and CRUD handlers remain authoritative. The list keeps its original
+expanding body allocation and independent scroller; long metadata is ellipsized with
+full values in the selected summary tooltip and editor. Edit/Delete occupy a compact
+contextual action bar and disable for missing/stale selection or modification denial.
+Provider identity/state use existing non-secret metadata in a concise information row.
+Close stays in the compact persistent footer; default window size is unchanged.
+
+Shared review: configuration-card padding/stacked labels and the full content header
+were the wrong composition for this resource list, not evidence to remove inspectors
+from other tools. New opt-in `configure_compact_dialog` supplies description, density
+spacing and compact footer without changing existing `configure_dialog`, ActionBar,
+DetailsInspector or table contracts. CSS is scoped to this opt-in shell. Known Hosts,
+SSH Keys and Tunnels use bounded vertical inspector scrollers; their sources are
+unchanged. Their rendered geometry remains unverified; avoid placing essential global
+actions inside narrow inspectors in future consumers. No new framework or service.
+
+Validation: **61 passed, zero failures/skips**: 23 additive nonvisual metadata/action/
+layout-contract cases plus 38 existing credential-store, metadata and GTK-typelib
+checks. A synthetic encrypted credential-file roundtrip retains private-credential
+exclusion and the existing format. No owner credentials, GTK initialization/widgets,
+application launch, network, screenshots or full gate. Mandatory Ruff0.14.2 and
+mypy1.18.2/eight modules PASS; API0 and architecture0 regressions; four Python files
+pass 3.10 syntax and in-memory compilation; whitespace PASS. All seven pre-existing
+shared management definitions are AST-identical; ten editor/service/controller/list/
+other-consumer files are byte-identical. No intermediate failed validation checks.
+Evidence: sibling `ophion-evidence/credentials-correction-20261212/`.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Intentional Credentials shell/list/action/footer changes await consolidated owner
+review and visual-reference maintenance. Approved active reference
+`a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, masks, thresholds, CI and integrity
+checks are unchanged. Actual fit, accessibility, focus and theme/density rendering
+remain unverified. Implementation is ready for owner inspection, not full push/merge
+readiness. Local commit authorized; no remote push. Next action: owner opens Credentials
+and checks empty, filtered and selected states and all management actions.
+
 ## Corrective checkpoint — Run Command split workspace, 2026-12-11
 
 Previous UI implementation: REJECTED BY OWNER.

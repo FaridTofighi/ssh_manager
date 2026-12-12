@@ -43,6 +43,41 @@ def configure_dialog(dialog: Gtk.Dialog, title: str, description: str, icon: str
     return header
 
 
+def configure_compact_dialog(dialog: Gtk.Dialog, description: str) -> Gtk.Label:
+    """Opt-in list shell: native title, one description, compact persistent footer.
+
+    Unlike configuration-card headers this adds no repeated content title and no
+    body scroller. The caller owns the expanding list and its native viewport.
+    Existing configure_dialog consumers retain their composition unchanged.
+    """
+    existing = getattr(dialog, "_compact_management_header", None)
+    if existing is not None:
+        return existing
+    for name in ("settings-window", "management-window", "compact-management-window"):
+        dialog.get_style_context().add_class(name)
+    description_label = wrapped_label(description, chars=1, css_class="settings-status")
+    body = dialog.get_content_area()
+    body.pack_start(description_label, False, False, 0)
+    body.reorder_child(description_label, 0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        footer = dialog.get_action_area()
+    footer.get_style_context().add_class("settings-footer")
+
+    def density(_widget: Gtk.Widget) -> None:
+        body.set_spacing(Space.S)
+        for side in ("start", "end", "top", "bottom"):
+            getattr(body, "set_margin_" + side)(Space.S)
+        footer.set_margin_start(0)
+        footer.set_margin_end(0)
+        footer.set_margin_bottom(Space.S)
+
+    dialog.connect("style-updated", density)
+    density(dialog)
+    dialog._compact_management_header = description_label
+    return description_label
+
+
 class ActionBar(Gtk.Box):
     """Accessible existing actions in a responsive, wrapping native group."""
 

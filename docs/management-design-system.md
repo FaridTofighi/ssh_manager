@@ -8,7 +8,8 @@ is not a new executor.
 ## Shared presentation and ownership
 
 `widgets.management` provides `configure_dialog`, `configure_table`, `ActionBar`,
-`DetailsInspector` and `configure_plain_tooltip`. Headers and footers share Settings
+`DetailsInspector`, `configure_plain_tooltip` and opt-in `configure_compact_dialog`.
+Headers and footers share Settings
 surfaces; tables retain native models, columns, sorting, selection and keyboard
 behavior. ActionBar wraps real buttons without replacing their handlers. The
 underlying `widgets.action_groups` helpers are shared with Settings through its
@@ -50,6 +51,37 @@ Associated editors reuse SettingsSection, ChoiceCards, FormRow and SecretEntry.
 Existing validation, confirmations, safe defaults, key algorithms and storage
 formats remain authoritative. Credential-file export and Ophion Inventory export
 remain separate workflows with different secret policies.
+
+### Compact credential management (owner corrective mission, 2026-12-12)
+
+Credentials uses the native window title, a concise description, wrapping global
+actions, full-width search, an expanding native list, compact selection actions,
+provider information and Close. It has no permanent details pane or nested section
+cards. The existing Credential Editor remains the detailed view. Keep the public
+`dialog.toolbar` extension slot in the global action group: AppDialogs inserts SSH
+Keys after construction. Do not move Import/Export or navigation into storage details.
+
+`configure_compact_dialog` is an additive, idempotent shell for this composition.
+It leaves the caller's native list/scroller and BaseDialog lifecycle intact. Its
+scoped density spacing does not alter existing full-header or inspector consumers.
+Cards and DetailsInspector retain their configuration/metadata responsibilities;
+they are not defaults for every list, search field or essential action. Their natural
+height and padding must be accounted for by the containing layout. Known Hosts,
+SSH Keys and Tunnels retain their bounded vertical detail regions unchanged.
+
+The list retains Name/Username, stable IDs and existing selection/ordering semantics.
+Long values cannot reserve action-button width; selection summaries are ellipsized
+and expose full metadata through plain tooltips and the authoritative editor. Only
+existing provider metadata is read for the storage row; selection/search never resolves
+passwords. Empty and no-match states retain the same expandable content region.
+
+Previous UI implementation: REJECTED BY OWNER.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Source/static checks do not establish rendered fit or acceptance. Credentials scenes
+require consolidated owner-approved reference maintenance; other tools are not
+redesigned or claimed visually accepted by this correction.
 
 ## Runtime and multi-host operations
 
