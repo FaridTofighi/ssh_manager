@@ -141,7 +141,8 @@ class PreferencesDraft:
     def rollback_preview(self) -> None:
         get_theme_manager().set_accent(self.dialog.initial_accent)
         colors = self.dialog.initial_tree_colors
-        if colors is not None:
+        if colors is not None and colors != (self.owner.win.colors.default_group_color,
+                                             self.owner.win.colors.default_host_color):
             preview_tree_colors(self.owner.win.colors, group=colors[0], host=colors[1])
 
     def close(self) -> None:
