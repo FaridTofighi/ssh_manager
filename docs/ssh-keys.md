@@ -14,6 +14,12 @@ Shortcuts).
 
 ## The list
 
+Search cached public metadata by name, fingerprint, comment or path. Select a key
+to inspect its full metadata and use its available actions; selection never deploys
+it. Generate/Import remain global actions, while public-key, deployment and file
+maintenance actions are grouped beside the selected-key details. The native table
+retains all metadata. See the [management standard](management-design-system.md).
+
 Every private key in `~/.ssh`, plus keys added by path from elsewhere (their
 paths are listed in `ssh_keys.json` beside the settings; nothing secret is
 stored there). For each key: type and size, SHA256 fingerprint, comment,

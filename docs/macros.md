@@ -8,8 +8,8 @@ menus, shortcuts), `gtkui/dialogs/macros.py` (dialogs).
 ## Recording
 
 1. Open a connected session (SSH or local terminal) and press **Record macro**
-   (the ● button in the session toolbar, *More session actions → Record Macro*,
-   or the *Record macro / stop recording* shortcut, which has no default key).
+   in the Macros Sidebar, or use the ● button in the session toolbar, *More session actions → Record Macro*,
+   or the *Record macro / stop recording* shortcut, which has no default key.
 2. Type. The button turns into **Stop (■)** with the elapsed time and the step
    count, the tab gets a red dot, and the tab shows "Recording in <host>.
    Everything you type is saved, including passwords." Switching tabs keeps
@@ -164,10 +164,28 @@ is also sent to N other sessions."
 
 ## Managing macros
 
-*Manage Macros…* (session toolbar menu, or the *Manage macros* shortcut): the
-list (name, shortcut, steps, last change) with a filter, **Run**, **Edit…**,
-**Duplicate** and **Delete…** (it asks, naming the macro; the macro is removed
-from the file at once and its shortcut is freed).
+**Macros** is the fifth Activity Rail destination, after Tags. Settings stays at
+the bottom. *Manage Macros…* in the session menu and its existing shortcut open
+this retained Sidebar tool. It is not an Inventory grouping and shows no Add Host
+action. The four Inventory views keep their own search, selection and expansion.
+
+The list shows available macro names, effective shortcut labels and step counts.
+Search is case-insensitive by name; command/secret contents are never indexed.
+The encrypted store's alphabetical ordering and creation-time tie order are retained.
+Macros without shortcuts are included; no categories or ownership model is invented.
+Selection and Enter do not execute a macro: choose **Run** explicitly. **New** opens
+the complete existing step editor, **Edit** preserves identity, and **Delete** asks
+for confirmation with Cancel as the safe default. The row context menu also offers
+existing **Duplicate** and **Configure shortcut** (the existing editor). The existing
+multi-session confirmation preference remains available below the list.
+
+A successful mutation synchronizes the list, Quick Launcher, menus and shortcut
+registry. Save errors are explicit: validated changes may remain in this window's
+in-memory catalog under the existing retention contract, but are not reported as
+saved. Failed delete restores the intended macro. Retrying a failed creation or
+duplicate retains its identity instead of creating another copy. Stale edit/delete
+dialogs reject a macro changed while the dialog was open. Running players retain
+their existing frozen step/target snapshots when a stored macro is edited or deleted.
 
 **Edit** is the save dialog plus the step editor: move up / down, edit a text
 step, a pause or a key, delete, insert text / a key (from a list) / a pause,
@@ -254,3 +272,38 @@ error says so and the macro stays in memory; the next change saves it again.
 200 macros; 5000 steps and 1 MiB of text per macro; names up to 80
 characters. Steps of an unknown type (written by a newer version) are kept
 but not played.
+
+
+## Recording lifetime and Sidebar status
+
+The rail shows a recording mark and accessible recording text even while another
+Inventory view is selected. The existing session toolbar/status indicator and Stop
+action remain. The Sidebar displays actual elapsed time and step count from the
+recorder, never captured text. A stopped draft awaiting review is marked **Unsaved
+recording** with **Review recording**, not labelled as active recording.
+
+Recording stays bound to the original terminal and connection resources. Switching
+views, tabs, Broadcast membership or tile isolation does not retarget it. A terminal,
+connection or split-child replacement stops capture before replacement input can be
+recorded. The original recorder still captures source commit events only; it does
+not create extra records for Broadcast delivery. Keep Recording uses the original
+live target and includes subsequently recorded steps.
+
+Stop schedules the existing Save Macro workflow once. Declining unlock, dismissing
+a discard confirmation or a save failure leaves the pending draft available for
+review. Protected application shutdown must finish/save or explicitly discard it;
+Cancel retains the application and recording work. A successful save of the retained
+catalog also resolves an already-saved pending draft. Forced process termination is
+not a recovery guarantee, and recordings are not automatically persisted.
+
+Secret detection remains heuristic: arbitrary passwords/tokens typed or pasted into
+a terminal cannot always be identified reliably. Recording requires explicit action;
+existing warnings, secret masking/reveal checks and encrypted storage remain. No
+credential-service capture, new recorder/executor, parameter substitution or Production
+Safety implementation is introduced. Run uses the existing current-session/Broadcast/
+maximized-isolation policy and revalidation before and after confirmation.
+
+For this mission, **Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY
+AUTHORIZED.** Source/static and pure regression checks do not establish actual UI
+acceptance. Existing GUI tests, CI and immutable references remain unchanged; rail,
+Macro list and recording-status reference maintenance awaits consolidated owner review.

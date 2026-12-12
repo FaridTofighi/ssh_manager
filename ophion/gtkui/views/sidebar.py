@@ -26,6 +26,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # type: ignore  # noqa: E4
 from ..constants import Icons  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..inventory_views import InventoryView  # noqa: E402
+from ..sidebar_views import SidebarViewId  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Layout, Size, Space  # noqa: E402
 from ..widgets.dot import Dot  # noqa: E402
@@ -100,16 +101,29 @@ class SidebarNavigation:
 
     def _build_navigation(self) -> None:
         self.on_view_changed: Callable[[InventoryView], None] = lambda _mode: None
+        self.on_tool_selected: Callable[[SidebarViewId], None] = lambda _mode: None
         self.on_reopen_content: Callable[[], None] = lambda: None
         self.on_collapse_content: Callable[[], None] = lambda: None
         self._inventory_view = InventoryView.FOLDERS
+        self._current_tool: Optional[SidebarViewId] = None
+        self._tools: dict[SidebarViewId, Gtk.Widget] = {}
         self.rail = ActivityRail()
-        self.rail.on_select = self._select_inventory_view
+        self.rail.on_select = self._select_sidebar_view
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.content.set_no_show_all(True)
         self.content.show()
+        self._content_stack = Gtk.Stack()
+        self._content_stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self._content_stack.set_hhomogeneous(False)
+        self._content_stack.set_vhomogeneous(False)
+        self._content_stack.add_named(self.content, "inventory")
+        self._content_shell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._content_shell.set_no_show_all(True)
+        self._content_shell.pack_start(self._content_stack, True, True, 0)
+        self._content_stack.show()
+        self._content_shell.show()
         self.pack_start(self.rail, False, False, 0)
-        self.pack_start(self.content, True, True, 0)
+        self.pack_start(self._content_shell, True, True, 0)
 
     @property
     def rail_width(self) -> int:
@@ -117,21 +131,60 @@ class SidebarNavigation:
 
     @property
     def content_visible(self) -> bool:
-        return self.content.get_visible()
+        return self._content_shell.get_visible()
+
+    @property
+    def current_tool(self) -> Optional[SidebarViewId]:
+        return self._current_tool
+
+    def install_tool(self, view_id: SidebarViewId, widget: Gtk.Widget) -> None:
+        """Install one retained tool; do not reparent or replace a live page."""
+        view_id = SidebarViewId(view_id)
+        if view_id is not SidebarViewId.MACROS:
+            raise ValueError("Inventory views use the existing inventory content")
+        if self._tools.get(view_id) is widget:
+            return
+        if view_id in self._tools or widget.get_parent() is not None:
+            raise ValueError("The tool is already installed or has another parent")
+        self._tools[view_id] = widget
+        self._content_stack.add_named(widget, view_id.value)
+        widget.show()  # The tool owns visibility of its individual controls.
+
+    def show_tool(self, view_id: SidebarViewId) -> None:
+        view_id = SidebarViewId(view_id)
+        if view_id not in self._tools:
+            raise ValueError("The sidebar tool has not been installed")
+        self._current_tool = view_id
+        self._content_stack.set_visible_child_name(view_id.value)
+        self.rail.set_active_view(view_id)
+
+    def show_inventory(self) -> None:
+        self._current_tool = None
+        self._content_stack.set_visible_child_name("inventory")
+        self.rail.set_view(self._inventory_view)
 
     def set_content_visible(self, visible: bool) -> None:
         if not visible:
-            self.rail.buttons[self._inventory_view].grab_focus()
-        self.content.set_visible(bool(visible))
+            self.rail.buttons[self._current_tool or SidebarViewId(self._inventory_view.value)].grab_focus()
+        self._content_shell.set_visible(bool(visible))
         self.set_size_request(self.rail_width + self._content_minimum if visible else self.rail_width, -1)
 
     def _select_inventory_view(self, mode: InventoryView) -> None:
         self.on_reopen_content()
+        self.show_inventory()
         self.on_view_changed(mode)
+
+    def _select_sidebar_view(self, view_id: SidebarViewId) -> None:
+        if view_id is SidebarViewId.MACROS:
+            self.on_reopen_content()
+            self.on_tool_selected(view_id)
+        else:
+            self._select_inventory_view(InventoryView(view_id.value))
 
     def set_inventory_view(self, mode: InventoryView) -> None:
         self._inventory_view = InventoryView(mode)
-        self.rail.set_view(self._inventory_view)
+        if self._current_tool is None:
+            self.rail.set_view(self._inventory_view)
         labels = {InventoryView.FOLDERS: _("Folders"), InventoryView.ENVIRONMENTS: _("Environments"),
                   InventoryView.FAVORITES: _("Favorites"), InventoryView.TAGS: _("Tags")}
         self.title_label.set_text(labels[self._inventory_view])
@@ -170,7 +223,7 @@ class SidebarNavigation:
         side, size = Layout.Sidebar, Size
         single_row = tokens.variant.SINGLE_ROW_SIDEBAR_HEADER
         self._content_minimum = max(density_tokens.MIN_SIDEBAR_PX, size.SIDEBAR_MIN - 80)
-        self.content.set_size_request(self._content_minimum, -1)
+        self._content_shell.set_size_request(self._content_minimum, -1)
         self.rail.apply_density()
         self.set_size_request(self.rail_width + self._content_minimum if self.content_visible else self.rail_width, -1)
 
@@ -293,7 +346,8 @@ class SidebarView(SidebarNavigation, Gtk.Box):
         self.stack.add_named(self.first_run, TreePage.EMPTY.value)
         self._build_view_empty_states()
         self.content.pack_start(self.stack, True, True, 0)
-        self.content.pack_end(self._build_footer(), False, False, 0)
+        self._content_shell.pack_end(self._build_footer(), False, False, 0)
+        self._footer.show_all()
         self.content.pack_end(self._build_bulk_bar(), False, False, 0)
         self.content.set_no_show_all(False)
         self.content.show_all()
@@ -672,6 +726,11 @@ class SidebarView(SidebarNavigation, Gtk.Box):
 
     def focus_search(self) -> None:
         self.on_reopen_content()
+        if self._current_tool is not None:
+            widget = self._tools[self._current_tool]
+            focus = getattr(widget, "focus_search", None)
+            focus() if callable(focus) else widget.grab_focus()
+            return
         self.search_entry.grab_focus()
         self.search_entry.select_region(0, -1)
 

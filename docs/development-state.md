@@ -1,5 +1,363 @@
 # Ophion development checkpoint
 
+## Corrective checkpoint — Credentials full-width list, 2026-12-12
+
+Previous UI implementation: REJECTED BY OWNER.
+
+The owner authorized a focused Credentials layout recovery, essential nonvisual
+checks and one local commit, starting from clean `91d283e` on
+`feature/environments`. Source inspection found a duplicated large content title,
+a Saved credentials card containing search/Add/count, and a 400px initial split
+with a non-expanding right pane. Edit/Delete lived inside its selection inspector;
+Import/Export and the public SSH Keys toolbar slot lived in its storage inspector.
+These actions were connected but incorrectly allocated, not removed.
+
+The permanent split/inspectors are removed from Credentials only. Native window
+identity and a short description precede a wrapping Add/Import/Export toolbar that
+retains the caller's SSH Keys extension slot. Search sits directly above the native
+full-width list. Existing ID/name/username model, name ordering, single selection,
+row activation and CRUD handlers remain authoritative. The list keeps its original
+expanding body allocation and independent scroller; long metadata is ellipsized with
+full values in the selected summary tooltip and editor. Edit/Delete occupy a compact
+contextual action bar and disable for missing/stale selection or modification denial.
+Provider identity/state use existing non-secret metadata in a concise information row.
+Close stays in the compact persistent footer; default window size is unchanged.
+
+Shared review: configuration-card padding/stacked labels and the full content header
+were the wrong composition for this resource list, not evidence to remove inspectors
+from other tools. New opt-in `configure_compact_dialog` supplies description, density
+spacing and compact footer without changing existing `configure_dialog`, ActionBar,
+DetailsInspector or table contracts. CSS is scoped to this opt-in shell. Known Hosts,
+SSH Keys and Tunnels use bounded vertical inspector scrollers; their sources are
+unchanged. Their rendered geometry remains unverified; avoid placing essential global
+actions inside narrow inspectors in future consumers. No new framework or service.
+
+Validation: **61 passed, zero failures/skips**: 23 additive nonvisual metadata/action/
+layout-contract cases plus 38 existing credential-store, metadata and GTK-typelib
+checks. A synthetic encrypted credential-file roundtrip retains private-credential
+exclusion and the existing format. No owner credentials, GTK initialization/widgets,
+application launch, network, screenshots or full gate. Mandatory Ruff0.14.2 and
+mypy1.18.2/eight modules PASS; API0 and architecture0 regressions; four Python files
+pass 3.10 syntax and in-memory compilation; whitespace PASS. All seven pre-existing
+shared management definitions are AST-identical; ten editor/service/controller/list/
+other-consumer files are byte-identical. No intermediate failed validation checks.
+Evidence: sibling `ophion-evidence/credentials-correction-20261212/`.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Intentional Credentials shell/list/action/footer changes await consolidated owner
+review and visual-reference maintenance. Approved active reference
+`a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, masks, thresholds, CI and integrity
+checks are unchanged. Actual fit, accessibility, focus and theme/density rendering
+remain unverified. Implementation is ready for owner inspection, not full push/merge
+readiness. Local commit authorized; no remote push. Next action: owner opens Credentials
+and checks empty, filtered and selected states and all management actions.
+
+## Corrective checkpoint — Run Command split workspace, 2026-12-11
+
+Previous UI implementation: REJECTED BY OWNER.
+
+The owner authorized a focused structural correction, essential nonvisual checks
+and one local commit. Start: clean `feature/environments`, HEAD `3fcfe3d`.
+Source investigation found nested, non-expanding Settings cards inside the setup
+scroller, fixed initial pixel splits, execution controls below results, a second
+large title, oversized result metadata and competing viewport minima. Shell,
+variables, saved commands and History were wired, but placed after the editor
+inside that constrained card; they were not intentionally removed.
+
+Implemented native vertical configuration/results Paned and horizontal table/output
+Paned, with one-time proportional initialization and user-controlled later resizing.
+Configuration now directly owns compact targets, all command tools, flexible editor,
+bounded expandable options and Run/Cancel. Results own actual counts/progress,
+filters, retained six-column table, compact identity, visible stdout/stderr selectors,
+full-width search, expanding output and recovery actions. Expand/Restore Output
+retains the same buffers/model, stream, query, selection and prior split position.
+A compact empty state precedes actual results. Only this operational dialog opts out
+of the generic outer-body scroll wrapper; work-area clamping remains. Scoped CSS
+leaves the other seven tools and shared Settings/management APIs unchanged.
+
+Validation: **108 passed, zero final failures/skips**, including 35 additive
+nonvisual state/source/GTK-typelib cases and 73 existing presentation/target guards,
+report, encrypted command-store and safety-matcher cases. No GTK widgets/init,
+application launch, owner data or remote execution. Mandatory Ruff0.14.2 and
+mypy1.18.2/eight-module scope PASS; API0 and architecture0 regressions; seven Python
+files pass 3.10 syntax and in-memory compilation; whitespace PASS. Source comparison
+finds 56 existing dialog/result methods unchanged, including operation handlers.
+An intermediate one-line class-growth failure was resolved by cohesive toolbar
+extraction. One new test initially expected native methods on a receiver whose only
+call was the PyGObject signal override; its receiver fixture was corrected. No
+existing tests/assertions/allowlists/CI/reference rules were weakened.
+
+Evidence: sibling `ophion-evidence/run-command-correction-20261211/` contains logs
+and the source audit. Existing API imports, test hooks and aliases remain available.
+Full GUI/network engine tests and the complete gate were intentionally not executed.
+No screenshots, visual geometry campaign or reference bundle. Approved active
+reference `a57985e9963def1fbcc515562467ad2307c2aa4c` remains unchanged; intentional
+Run Command shell/editor/results scenes await consolidated owner-approved maintenance.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Implementation is ready for direct owner inspection, not visually accepted or
+claimed fully push/merge ready. Maximize behavior, fit on actual work areas, focus,
+accessibility and theme/density rendering remain unverified. Local commit authorized;
+no remote push. Next action: owner review of the corrected running workspace.
+
+## Follow-up — SSH config viewer binary-file failure, 2026-12-11
+
+Starting from clean `250e92a` on `feature/environments`, the owner reported a
+UnicodeDecodeError while opening the SSH config viewer. Source inspection found
+that the action could select the Store backend's SQLite database through its
+file-valued `base_dir`. Store databases are now excluded from SSH-config routing;
+existing single-file and Folder backend fallback selection remains unchanged.
+
+Strict UTF-8 reads now return a contextual error for invalid encoding or NUL-bearing
+binary data. Read errors remain outside editable/exportable content; existing
+unreadable targets disable editing. Imports retain the draft on read failure.
+Saving rechecks an existing target before backup/write and refuses binary content,
+including a file replaced since loading. Missing SSH configs can still be created.
+No encoding guessing, lossy replacement, database conversion or Inventory mutation.
+
+Focused synthetic regression selection: **23 passed, zero failures/skips** (19 new,
+four existing). Mandatory Ruff/mypy eight-module checks, API and architecture checks
+PASS with zero regressions; Python 3.10 syntax, compilation and whitespace PASS.
+Evidence: `ophion-evidence/eight-tools-20261211/config-viewer-fix/` beside the repo.
+Existing assertions, reference artifacts, CI and ratchets remain unchanged.
+
+Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+No GUI execution, owner-file reads, remote connections or full quality gate. The
+reported `/home/farid/Documents/ssh_manager` runtime checkout is unavailable here;
+apply the local fix from `/home/farid/Documents/ssh` to that checkout if separate.
+Local commit is authorized; no remote push. Owner reopening remains unverified.
+
+## Follow-up — shared GTK table initialization crash, 2026-12-11
+
+Owner runtime traces from `/home/farid/Documents/ssh_manager` establish a real
+startup failure in Credentials, SSH Keys and Tunnels after the modernization.
+The shared helper incorrectly called `TreeView.set_enable_grid_lines`; GTK3 exposes
+`set_grid_lines`. The one-line shared correction covers every management-table
+consumer. The runtime checkout is unavailable in this workspace; the fix is made
+in `/home/farid/Documents/ssh`, starting from clean `6a51b2f` on
+`feature/environments`. Apply the follow-up commit to the running checkout.
+
+A new six-case metadata-only regression checks shared helper method names against
+the installed GTK3 typelib, including inherited classes and interfaces. It imports
+GIRepository only, never initializes GTK or constructs widgets. It reproduced the
+reported invalid call before the fix and passes afterward. Together with existing
+management/key/tunnel metadata cases, 50 checks pass (zero failures/skips).
+The initial test scanner needed interface traversal for valid CellLayout methods;
+that fixture correction retained all assertions. Mandatory lint, API/architecture,
+syntax and whitespace results are recorded in the external table-api-fix evidence.
+
+The earlier nonvisual checkpoint did not establish runtime dialog initialization.
+Actual reopening and visual/interactive acceptance remain deferred to the owner;
+no application launch, GUI tests, screenshots or full gate. Existing references,
+security behavior, table data and selection are unchanged. Local correction commit
+is authorized by the ongoing mission; no remote push.
+
+## Latest checkpoint — Eight-tool Management and Operations modernization, 2026-12-11
+
+Starting state: clean `feature/environments`, HEAD
+`f04b07bbfcaada46a54784cc9490af8d5aaccc8a`. The owner authorized all eight tools,
+associated dialogs, shared presentation, bounded integration fixes, focused
+nonvisual validation, documentation and coherent local commits. No remote push.
+This mission replaces the unsubmitted five-tool proposal and preserves completed
+Settings, Host, Inventory, Macro, File Transfer, Launcher and Destination work.
+
+Implemented: searchable Credentials and Known Hosts management; SSH key metadata
+and contextual actions; actual-state Tunnel management; a command workspace with
+shared hierarchical target selection and output inspection; a public-key deployment
+workspace with independent local IdentityFile outcomes; Move Host through the shared
+destination picker; structured Ophion export scope/metadata/protection/privacy.
+Associated editors, confirmations, reports and native choosers retain their original
+owners and behavior. The [management standard](management-design-system.md) defines
+shared Settings-based headers, action groups, tables, plain-text inspectors and
+scoped Relay surfaces. Existing native models, columns, defaults, menus, shortcuts,
+registries and execution services remain authoritative.
+
+Bounded correctness changes revalidate command/deployment targets and source ownership
+after nested confirmation and before connection; reject closed owners; preserve the
+run's key identity for verified IdentityFile changes; check detached Inventory writes
+and read-only restrictions; validate Move source/destination identities and preserve
+bindings/favorites/colors; reject stale or unavailable export scope rather than
+broadening it. No backend, schema, crypto, authentication, trust or export-format
+replacement. Selecting a row never launches an operation.
+
+Final focused nonvisual validation: **401 passed, zero failures/skips**, across three
+disjoint selections (126 existing in 10.27s; 215 new in 0.67s; 60 new command/target
+cases in 0.28s). Seven additive modules supply 275 cases. Synthetic temporary
+inventories/key/trust fixtures, metadata values, controller doubles and exact-method
+AST harnesses were used; no real infrastructure or owner data. Mandatory Ruff 0.14.2
+and mypy 1.18.2/eight modules PASS; API zero missing/changed and architecture zero
+regressions; 42 changed/new Python files pass Python 3.10 syntax and in-memory
+compilation under Python 3.13.5. Whitespace, aliases and patch targets pass.
+Intermediate unused/missing imports and class-growth findings were corrected by
+bounded extraction; no tests, assertions, strict scope, allowlists or CI were weakened.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No application launch, GTK widget/UI tests, mapped validation, screenshots, geometry
+campaigns, visual comparisons/candidates, full gate or real operations. Actual visual
+hierarchy, geometry, keyboard/focus, accessibility, live theme/density and runtime UX
+remain unverified. All eight primary surfaces and affected associated dialogs require
+one consolidated owner inspection and later approved reference maintenance. Approved
+reference source `a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, thresholds,
+masks and CI policy are unchanged; no replacement activated.
+
+Limits: Folder identities remain path/stat based, and existing multi-file moves can
+partially persist on failure. Submission guards do not add cross-process locking or
+host-plus-credential atomicity. Existing synchronous metadata/export-document assembly
+and operation lifetimes remain; this is not a backend performance rewrite. Closing
+deployment retains its existing non-cancelling behavior. Implementation and local
+validation readiness do not imply visual acceptance, remote CI or full push/merge
+readiness. Next action: direct owner inspection of all eight tools, then consolidated
+reference review. Final commit hashes, exact modified paths, scope matrix and Git state:
+`/home/farid/Documents/ophion-evidence/eight-tools-20261211/integrated-report.md`.
+
+## Latest checkpoint — Inventory Destination Picker, 2026-12-11
+
+This owner-authorized mission supersedes earlier scope statements only for the
+destination picker and directly related Add Host workflow. Starting state: clean
+`feature/environments`, HEAD `1d867b75ef1aa45f9cf39f9bc09aa9214a07916d`.
+Local commits are authorized; no remote push is authorized. Completed Launcher,
+Macro, Inventory, File Transfer, Host and Settings work remains preserved.
+
+The old flat Parent/Child controls are replaced by a native hierarchical picker.
+One metadata snapshot provides actual folders, stable Store UUIDs, Folder path
+destinations, direct Host counts and eligibility. Search retains ancestors and
+separates temporary reveal from ordinary expansion; hidden selections remain in
+the full-path summary. New folder stages a labelled preview, never writes on
+selection or cancellation. Organization exposes Inventory location and Change
+without rebuilding Host fields. Existing real writable contexts bypass the picker;
+templates and Quick Connect Save to Inventory share this flow. Move callers retain
+the existing picker API and their own persistence semantics.
+
+Submission revalidates source identity, UUID/path or Folder source/ancestor identity
+before mutation. Failed Host saves retain the form. The pre-existing separate
+create-group/add-host boundary remains: a group created after acceptance is retained
+and disclosed if the Host write fails; retry does not create it twice. Credentials
+still use the existing separate service and truthful partial-outcome reporting.
+No backend schema, authentication, Environment registry or Edit Host move expansion.
+
+Integrated nonvisual checks: **150 passed in 6.65s, zero failures/skips**. The 72
+additive cases cover hierarchy, search, naming, identity, cancellation, stale-state
+checks, failed writes, retry and invocation. Existing backend/Host, architecture,
+API, alias and patch-target contracts remain. DISPLAY/WAYLAND_DISPLAY were unset;
+tests use synthetic temporary inventories and plain controller doubles, no GTK
+objects or UI initialization. Mandatory Ruff 0.14.2/mypy 1.18.2 eight-module scope,
+API/architecture ratchets, Python 3.10 syntax/compilation and whitespace pass.
+Initial new-test fixture errors were corrected without changing assertions.
+Source review removed an unnecessary failure reload that could recreate a removed
+Folder base; the additive regression proves it remains absent after save failure.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No GUI/manual/mapped tests, screenshots, visual snapshots or full gate. Actual
+geometry, keyboard/focus and accessibility acceptance remain unverified. Existing
+GroupPicker GUI assertions describe the superseded flat controls and remain
+unmodified/unexecuted. Consolidated owner acceptance and destination/Add Host
+reference maintenance are pending. Approved source
+`a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, thresholds and CI are unchanged.
+
+Limits: Folder identities remain paths plus submission-time file checks, not durable
+UUIDs or new atomic cross-process locking. Empty nested filesystem directories not
+represented in the authoritative Inventory tree are not scanned into the picker.
+Empty Inventory needs an existing group-creation action before adding a Host.
+Implementation/local-checkpoint readiness does not imply complete push/merge or
+visual acceptance. Next action: owner inspection, then consolidated reference review.
+
+Final commit, exact changed files, commands and Git state:
+`/home/farid/Documents/ophion-evidence/destination-picker-20261211/destination-picker-report.md`.
+
+## Latest checkpoint — Universal Session Launcher and Quick Connect, 2026-12-11
+
+This mission supersedes previous scope below only as authorized by the owner.
+Starting state: clean `feature/environments` at
+`5fb20d92554403fc8cfee4aa79741763c7ec2382`. Authorized: persistent New Session,
+credential-aware temporary Quick Connect, shared initialization, Split/Reconnect
+compatibility, focused nonvisual regressions, documentation and local commits.
+No remote push is authorized; prior accepted redesigns remain preserved.
+
+Workspace New Session and the tab strip share a native menu and existing actions.
+Header availability is independent of selection, Inventory contents and session
+count; explicit focus-mode chrome hiding remains. Quick Connect reuses Relay
+sections, choice cards, masked inputs and searchable credential metadata. Existing
+aliases, protocols, URL paths, IPv6 and ports remain; aliases with overrides become
+detached connections. Temporary identity/reference fields stay outside persisted
+metadata. Saved references resolve the exact shared credential ID through the
+secure store, with no address/binding fallback. Reconnect/split re-read passwords
+and reject changed accounts/stores, removed or unavailable credentials. Manual
+input seeds only the new session's existing transient auth state; splits do not
+copy it. Temporary entries cannot match Inventory rows, save credentials implicitly
+or join Broadcast on publication. Explicit Save to Inventory retains Add Host and
+prefills the shared credential reference. Existing key/agent/passphrase policy remains.
+
+Integrated nonvisual checks: **131 passed in6.59s, zero failures/skips**, including
+85 new pure form, request/lifecycle, identity and authentication/credential cases.
+Existing credential, protocol, resolution, Macro-target, API, architecture, alias
+and patch-target checks remain. DISPLAY/WAYLAND_DISPLAY unset; no GUI-driven tests,
+remote connections or application initialization. Mandatory Ruff0.14.2/mypy1.18.2
+eight-module scope PASS; architecture zero regressions; API zero missing/changed.
+Syntax/compilation, whitespace and exact commit scope checked before delivery.
+An initial test collection error (reserved pytest parameter name) and intermediate
+RDP class-growth failure were corrected without assertion or allowance changes.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+Live authentication, keyboard/focus, geometry and accessibility remain unverified.
+No full gate, screenshots, snapshots or reference candidates. Approved reference
+source `a57985e9963def1fbcc515562467ad2307c2aa4c` is unchanged; header/menu and Quick
+Connect scenes await consolidated reference maintenance. Existing tests and CI are
+unchanged; no complete push/merge readiness or remote CI success is claimed.
+
+Native split transport retains OpenSSH even for a Paramiko primary. Changed saved
+credential accounts require reopening Quick Connect rather than silent retargeting.
+Manual Paramiko input is consumed once; later authentication retains interactive
+lifetime behavior. Backend/cancellation policies are preserved, not replaced.
+
+Final commit, files, commands, checks and Git state:
+`/home/farid/Documents/ophion-evidence/session-launcher-20261211/session-launcher-report.md`.
+
+## Latest checkpoint — Macro Management Activity Rail, 2026-12-08
+
+This checkpoint supersedes historical scope statements below for this mission only.
+Starting branch `feature/environments`, clean HEAD
+`55a41c4aca668da849cc51d5a2131b154713311b`. Owner authorizes Macro Management/Recorder
+integration, related lifecycle fixes, nonvisual checks, documentation and local
+commits. No remote push is authorized.
+
+The retained Sidebar distinguishes Inventory views from the Macros tool. Existing
+Inventory tree/state, bottom Settings and shared Keys/collapse actions are preserved.
+Macros provides name-only search, metadata-only native rows, New, Record/Stop/Review,
+Run, Edit/configure shortcut, Duplicate, confirmed Delete and the existing multi-session
+confirmation preference. Selection never executes. Operations delegate to the existing
+editor/store/controller, Quick Launcher and shortcut registry. Execution retains
+authoritative target capture, Broadcast/isolation policy and revalidation.
+
+Recording retains its original terminal/connection resources and rejects replacement
+or reconnect input. Active/pending state remains visible in the rail. Failed saves
+retain the same draft ID and show errors; retry avoids duplicate records. Keep
+Recording includes subsequent steps. Protected shutdown requires recording review,
+preserves Cancel and rechecks state after dialogs. Catalog failures retain the existing
+window-local model semantics, not a new cross-window transaction or crash recovery.
+Secret detection remains heuristic; Sidebar metadata contains no command bodies.
+
+Integrated nonvisual validation: **158 passed in16.97s, zero failures/skips**, including
+64 new projection/coordinator/recording-lifecycle cases and existing macro, Inventory,
+API, architecture, patch-target, alias and stylesheet-source contracts. DISPLAY and
+WAYLAND_DISPLAY unset; no GUI initialization/widgets or remote infrastructure used.
+Mandatory Ruff0.14.2 and mypy1.18.2 eight-module scope PASS; API zero missing/changed;
+architecture zero regressions. Python3.10 syntax, compilation and Git whitespace
+verified before commit. Existing tests, skips, allowances, CI and references unchanged.
+Intermediate API/class growth findings were resolved through bounded helpers.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No UI tests, mapped validation, screenshots, geometry campaign, snapshot/full gate
+or reference generation. Actual interaction, accessibility, allocation and performance
+await owner inspection. Approved reference source
+`a57985e9963def1fbcc515562467ad2307c2aa4c` remains unchanged. Rail/list/recording-status
+scenes await consolidated reference maintenance. No full push/merge readiness or
+remote CI success is claimed.
+
+Final commit identity, scoped files, checks and Git status:
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/macro-management/macro-management-integration-report.md`.
+
 Updated: 2026-12-07. Branch `feature/environments`; AAE Mission02 activated the approved source `a57985e9963def1fbcc515562467ad2307c2aa4c` in commit `d9b118707224eef1e78ef7a036dbfbcce3d6e6e6`. The final documentation checkpoint follows that validated technical state; exact final HEAD/tree/status are in the Mission02 report below.
 
 **Current outcome: MISSION COMPLETE — LOCAL VALIDATION PASS, REMOTE COMPATIBILITY UNVERIFIED. Environment Step9 is accepted within its approved local Sidebar/design scope: full mandatory gate passes against the committed owner-approved artifact. PUSH READINESS BLOCKED by unverified Ubuntu24.04 renderer compatibility; actual remote CI and MERGE READY remain unverified. No push, remote write or Steps10–11 implementation.**
@@ -1156,3 +1514,56 @@ performance, Settings/Host visual-reference and other engineering debt remains.
 Actual UI behavior and large-inventory runtime responsiveness await owner testing.
 Exact final checks, commit and clean-tree status are recorded in the integrated report:
 `/home/farid/Documents/ophion-evidence/environment-delivery-20261208/activity-rail/activity-rail-redesign-report.md`.
+
+
+## 2026-12-08 — Shared File Transfer Workspace redesign checkpoint
+
+Owner authorizes the native FTP/SFTP/FTPS presentation refactor, directly related
+helpers, focused nonvisual checks, documentation and local commits. Starting state:
+`feature/environments`, clean HEAD `e22547cbaaa958abf8d752c02beb8f0e1919055d`.
+All preceding Activity Rail, Host/Settings, close-protection and split-authentication
+checkpoints remain preserved. No remote push is authorized for this mission.
+
+One shared workspace now separates protocol/security/tools from Local/Remote pane
+identity, Upload/Download, navigation, editable breadcrumbs/filter, management,
+native metadata table and contextual footer. Relay tokens govern scoped surfaces,
+row padding, metadata, focus and separator styling. Existing native model/sorting,
+selection, shortcuts, DnD, listing batches/cancellation, read-only checks, bookmarks,
+remote-only mode and session lifecycle remain on their established services.
+Compact transfer rows show actual progress/state and retain pause/resume, cancellation,
+retry, reveal, clear and limit callbacks; the collapsed toggle reports active jobs.
+Properties/conflict use shared configuration components. Delayed Properties callbacks
+are guarded after dialog closure; completed chmod retains the pane refresh.
+
+Disconnected SFTP/verified FTPS state now says “Encryption required”; only a connected
+transport says “Encrypted”. FTP/unverified-FTPS warnings remain. No security policy,
+credential resolution, protocol backend, queue, persistence format, dependency,
+Inventory or terminal/Broadcast change. Existing APIs/patch targets are retained
+through presentation extraction, without allowance or baseline expansion.
+
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+No GUI-driven tests, manual walkthrough, mapped validation, screenshots, geometry
+measurement, snapshot candidate or full quality gate is run. Existing CI, tests,
+comparator, thresholds, masks, artifact integrity and approved reference source
+`a57985e9963def1fbcc515562467ad2307c2aa4c` remain unchanged. Intentional file-workspace,
+progress and dialog differences await consolidated owner reference maintenance.
+
+Integrated nonvisual run: **124 passed in7.52s, zero failures/skips**, including46
+new pure presenter/lifetime cases,61 existing transfer/backend/helper cases and17
+source/API/architecture/compatibility/style checks. DISPLAY/WAYLAND_DISPLAY unset;
+no application widgets or remote connections. Mandatory Ruff0.14.2 and mypy1.18.2
+(eight modules) PASS; API zero missing/changed, architecture zero regressions;
+source syntax/compilation and whitespace verified before commit. No existing test
+weakening. Initial implementation integration findings were resolved with bounded
+presentation helpers and preserved patchable surfaces, not expanded allowances.
+
+Known preexisting source limitations remain: clipboard entries record side rather
+than originating tab, so cross-tab clipboard source attribution is not guaranteed;
+a backend close queued behind running work can be cancelled by worker shutdown;
+nonmodal Properties does not provide a reconnect-safe transaction. These are not
+introduced or claimed fixed by this presentation mission. Actual transfer UI,
+large-directory responsiveness, allocation and accessibility remain owner-unverified.
+No full PUSH READY/MERGE READY or remote CI success is claimed.
+
+Exact final checks, coverage, commit and Git status are recorded externally:
+`/home/farid/Documents/ophion-evidence/environment-delivery-20261208/file-transfer/file-transfer-redesign-report.md`.

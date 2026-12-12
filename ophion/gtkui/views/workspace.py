@@ -31,6 +31,7 @@ from ..widgets.icon_button import (  # noqa: E402
 from ..widgets.icons import make_icon  # noqa: E402
 from ..widgets.menus import build_menu  # noqa: E402
 from ..widgets.pane_frame import BroadcastChip, PaneFrame  # noqa: E402
+from ..widgets.session_launcher import session_menu  # noqa: E402
 from ..widgets.status_dot import StatusDot  # noqa: E402
 
 
@@ -307,13 +308,7 @@ class SessionStrip(Gtk.Box):
         set_accel_tooltip(self.new_button, _("New local terminal"), "new-local-tab")
         self._row.pack_start(self.new_button, False, False, 0)
         # The other ways to open a tab: a chevron next to "+" and a right-click on "+".
-        self.new_menu = Gtk.Menu()
-        for label, callback in ((_("New _Local Terminal"), on_new), (_("_Quick Connect…"), on_quick_connect)):
-            if callback is not None:
-                item = Gtk.MenuItem.new_with_mnemonic(label)
-                item.connect("activate", lambda _i, cb=callback: cb())
-                self.new_menu.append(item)
-        self.new_menu.show_all()
+        self.new_menu = session_menu(on_new, on_quick_connect)
         self.new_menu_button = Gtk.MenuButton()
         self.new_menu_button.set_relief(Gtk.ReliefStyle.NONE)
         self.new_menu_button.set_popup(self.new_menu)

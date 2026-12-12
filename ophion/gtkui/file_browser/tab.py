@@ -68,12 +68,17 @@ from ..menu_spec import MenuItemSpec, MenuSection  # noqa: E402
 from ..session_page import SessionPage  # noqa: E402
 from ..theme.tokens import ConnectionStatus, Level, Size, Space  # noqa: E402
 from ..views.statusbar import SessionStatusBar  # noqa: E402
-from ..widgets.icon_button import IconMenuButton, IconToggleButton, set_accessible_name  # noqa: E402
-from ..widgets.icons import make_icon  # noqa: E402
+from ..widgets.icon_button import (  # noqa: E402
+    IconMenuButton as IconMenuButton, IconToggleButton as IconToggleButton, set_accessible_name,
+)
+from ..widgets.icons import make_icon as make_icon  # noqa: E402
 from ..widgets.menus import build_menu  # noqa: E402
 from .pane import FilePane  # noqa: E402
 from .transfers import ConflictDialog, TransferPanel  # noqa: E402
 from .worker import Worker  # noqa: E402
+from .workspace import (  # noqa: E402
+    WorkspaceHeader, bind_presentation, sync_transfer_actions, update_security, update_transfer_summary,
+)
 
 LOGGER = logging.getLogger(__name__)
 _RESPONSE_RECONNECT = 1
@@ -159,25 +164,13 @@ class FileBrowserTab(SessionPage):
         self._banner.set_no_show_all(True)
         self.pack_start(self._banner, False, False, 0)
 
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        header.get_style_context().add_class("file-browser-header")
-        header.set_margin_start(Space.S)
-        header.set_margin_end(Space.S)
-        self.security_icon_box = Gtk.Box()
-        self.security_label = Gtk.Label()
-        self.security_label.set_xalign(0.0)
-        header.pack_start(self.security_icon_box, False, False, 0)
-        header.pack_start(self.security_label, False, False, 0)
-        self.remote_only = IconToggleButton(Icons.SIDEBAR, _("Show only the server's files"), self._set_remote_only)
-        self.bookmarks_button = IconMenuButton("user-bookmarks-symbolic", _("Bookmarks and recent folders"))
-        self.bookmarks_button.connect("toggled", self._on_bookmarks_toggled)
-        header.pack_end(self.remote_only, False, False, 0)
-        self.transfers_toggle = IconToggleButton(Icons.SAVE, _("Transfers"),
-                                                 lambda active: self.panel.set_reveal_child(active))
-        header.pack_end(self.transfers_toggle, False, False, 0)
-        self.log_toggle = IconToggleButton(Icons.ACTIVITY, _("Connection log"), self._set_log_visible)
-        header.pack_end(self.log_toggle, False, False, 0)
-        header.pack_end(self.bookmarks_button, False, False, 0)
+        header = WorkspaceHeader(self)
+        self.security_icon_box = header.security_icon_box
+        self.security_label = header.security_label
+        self.remote_only = header.remote_only
+        self.bookmarks_button = header.bookmarks_button
+        self.transfers_toggle = header.transfers_toggle
+        self.log_toggle = header.log_toggle
         self.pack_start(header, False, False, 0)
         self._update_security_badge()
 
@@ -222,6 +215,7 @@ class FileBrowserTab(SessionPage):
         self._statusbar = SessionStatusBar()
         self._statusbar.size_label.set_tooltip_text("")
         self.pack_start(self._statusbar, False, False, 0)
+        bind_presentation(self)
         self._set_status(ConnectionStatus.CONNECTING, _("Connecting…"))
 
     def _build_log_pane(self) -> Gtk.Widget:
@@ -255,7 +249,7 @@ class FileBrowserTab(SessionPage):
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_min_content_height(6 * Size.TREE_ROW)  # about six lines
-        scroller.set_shadow_type(Gtk.ShadowType.IN)
+        scroller.set_shadow_type(Gtk.ShadowType.NONE)
         scroller.add(self.log_view)
         box.pack_start(scroller, True, True, 0)
         self.log_revealer.add(box)
@@ -330,6 +324,8 @@ class FileBrowserTab(SessionPage):
     def _set_status(self, state: ConnectionStatus, message: str) -> None:
         self._status = state
         self._statusbar.set_status(state, message)
+        self._update_security_badge()
+        sync_transfer_actions(self)
         connected = state is ConnectionStatus.CONNECTED
         if not self._closed:
             reveal = state is ConnectionStatus.FAILED or state is ConnectionStatus.UNKNOWN
@@ -342,26 +338,7 @@ class FileBrowserTab(SessionPage):
             self.emit("status-changed", self._host.alias, connected)
 
     def _update_security_badge(self) -> None:
-        if self.protocol == "ftp":
-            text, icon, tip = _("Not encrypted"), Icons.WARNING, _("Plain FTP: passwords and files travel in clear text.")
-        elif self.protocol == "ftps" and self.settings.tls_verify == "insecure":
-            text, icon, tip = _("Certificate not verified"), Icons.WARNING, _("TLS without certificate verification.")
-        else:
-            detail = ""
-            if self.server is not None:
-                detail = self.server.tls_version or (self.server.host_key.split(" ", 1)[0] if self.server.host_key
-                                                     else "")
-            text = _("Encrypted") + (f" · {detail}" if detail else "")
-            icon, tip = Icons.LOCK, _("The connection is encrypted.")
-        self.security_label.set_text(text)
-        self.security_label.set_tooltip_text(tip)
-        self.security_kind = "plain" if icon == Icons.WARNING else "encrypted"
-        for child in self.security_icon_box.get_children():
-            self.security_icon_box.remove(child)
-        image = make_icon(icon, Size.ICON)
-        self.security_icon_box.pack_start(image, False, False, 0)
-        image.show()
-        set_accessible_name(self.security_label, tip)
+        self.security_kind = update_security(self)
 
     def _on_banner_response(self, _bar, response: int) -> None:
         if response == _RESPONSE_RECONNECT:
@@ -386,12 +363,14 @@ class FileBrowserTab(SessionPage):
         return self._host.option("user") or ""
 
     def _connect(self, typed: Optional[str], origin: str) -> None:
+        from ..session_auth import resolve, validate_reference
+
+        fail = lambda text: self._set_status(ConnectionStatus.FAILED, text)
+        if not validate_reference(self, fail):
+            return
         if typed is None:
-            try:
-                self._resolution = self._password_provider() if self._password_provider else NO_PASSWORD
-            except Exception as exc:  # storage problems never block a connect
-                LOGGER.warning("password resolution failed: %s", type(exc).__name__)
-                self._resolution = NO_PASSWORD
+            if not resolve(self, fail):
+                return
             self._flow.stored = self._resolution.password
             password = self._typed_password or self._resolution.password or ""
             source = "session" if self._typed_password else self._resolution.source
@@ -655,6 +634,7 @@ class FileBrowserTab(SessionPage):
         return bool(getattr(self.prefs, "remember_last_dirs", True))
 
     def _remember_dir(self, pane: FilePane, path: str) -> None:
+        sync_transfer_actions(self)
         if self._remember_dirs():
             self._state.update(self._state_key, **{pane.side: path})
 
@@ -908,6 +888,7 @@ class FileBrowserTab(SessionPage):
         if self._closed:
             return GLib.SOURCE_REMOVE
         self.panel.update(job)
+        update_transfer_summary(self)
         running, rate = summarize(self.queue.jobs)
         summary = self.panel.summary_text() if running else ""
         self._statusbar.size_label.set_text(summary)

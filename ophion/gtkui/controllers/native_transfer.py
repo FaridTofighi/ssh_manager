@@ -11,6 +11,7 @@ saved after the database commit.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import subprocess
 import threading
 from pathlib import Path
@@ -26,7 +27,10 @@ from ...exporters.native_environments import attach_environments  # noqa: E402
 from ..widgets.environment_combo import registry_of  # noqa: E402
 from ...native_format import EXTENSION, default_file_name, dump_document, encrypt_document  # noqa: E402
 from ...persistence import write_bytes_private  # noqa: E402
-from ..constants import RowKind  # noqa: E402
+from ...inventory.store import InventoryError  # noqa: E402
+from ..constants import RowKind, Icons  # noqa: E402
+from ..export_scope import capture_selection, ExportScopeUnavailable  # noqa: E402
+from ..widgets.management import configure_dialog  # noqa: E402
 from ..dialogs.files import choose_save_file  # noqa: E402
 from ..dialogs.native_export import NativeExportDialog  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
@@ -70,6 +74,7 @@ def show_text(parent: Optional[Gtk.Window], title: str, text: str) -> None:
     from ..dialogs.base import BaseDialog, DialogSize
 
     dialog = BaseDialog(parent, title, size=DialogSize.LARGE, height=480)
+    configure_dialog(dialog, title, _("Read or copy the complete operation report."), Icons.INFO)
     view = Gtk.TextView()
     view.set_editable(False)
     view.set_monospace(True)
@@ -113,7 +118,7 @@ class NativeTransferController(ControllerBase):
 
     def _selected_host_ids(self) -> List[str]:
         try:
-            return [host.id for host in self.win.tree.selected_hosts() if getattr(host, "id", "")]
+            return [getattr(host, "id", "") for host in self.win.tree.selected_hosts()]
         except Exception:
             return []
 
@@ -123,8 +128,17 @@ class NativeTransferController(ControllerBase):
         store = self._store()
         if store is None or self.busy:
             return
-        group_id, group_label = self._selected_group_id()
-        host_ids = self._selected_host_ids()
+        try:
+            group_id, group_label = self._selected_group_id()
+            host_ids = self._selected_host_ids()
+            selection = capture_selection(self.win.manager, group_id, host_ids)
+            selection.validate(self.win.manager, scope)
+        except ExportScopeUnavailable as exc:
+            self.notify_error(str(exc))
+            return
+        except (InventoryError, sqlite3.Error, OSError):
+            self.notify_error(_("The inventory is unavailable. Reopen Export and try again."))
+            return
         try:
             from ...smart_groups import load_smart_groups
 
@@ -133,16 +147,17 @@ class NativeTransferController(ControllerBase):
             smart = []
         answer = self.ask_export(group_label=group_label, host_count=len(host_ids), scope=scope,
                                  has_smart_groups=bool(smart))
-        if answer is None:
+        if answer is None or self.busy or getattr(self.win, "closing", False):
             return
         scope, options, passphrase = answer
         path = self.choose_path(default_file_name())
-        if not path:
+        if not path or self.busy or getattr(self.win, "closing", False):
             return
         target = Path(path)
         if not target.suffix:
             target = target.with_suffix(EXTENSION)
         try:
+            selection.validate(self.win.manager, scope)
             document, report = build_export(
                 store, scope=scope, group_id=group_id, host_ids=host_ids, options=options,
                 group_colors=self.win.colors.group_colors, host_colors=self.win.colors.host_colors,
@@ -150,6 +165,9 @@ class NativeTransferController(ControllerBase):
                 smart_groups=[{"name": g.name, "query": g.query} for g in smart], app_version=app_version())
         except LookupError as exc:
             self.notify_error(str(exc))
+            return
+        except (InventoryError, sqlite3.Error, OSError):
+            self.notify_error(_("The export could not be prepared because the inventory is unavailable. Try again."))
             return
         document = attach_environments(document, report, options, registry_of(self.win).items, normalize_color)
         plain = dump_document(document)

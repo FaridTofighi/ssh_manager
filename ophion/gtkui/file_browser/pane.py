@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import posixpath
+import sys
 import uuid
 import weakref
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -25,7 +26,8 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Pango  # type: ignore  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # type: ignore  # noqa: E402
+from gi.repository import GObject as GObject  # noqa: E402
 
 from ...transfer.backend import (  # noqa: E402
     F_CHMOD, BackendError, CancelToken, Cancelled, EntryKind, RemoteEntry, RemoteFileBackend,
@@ -43,11 +45,12 @@ from ..dialogs.confirm import confirm  # noqa: E402
 from ..dialogs.prompt import prompt_text  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..menu_spec import MenuItemSpec, MenuSection  # noqa: E402
-from ..theme.tokens import Space  # noqa: E402
-from ..widgets.empty_state import EmptyState  # noqa: E402
-from ..widgets.icon_button import IconButton, IconToggleButton, set_accessible_name  # noqa: E402
+from ..theme.tokens import Space as Space  # noqa: E402
+from ..widgets.empty_state import EmptyState as EmptyState  # noqa: E402
+from ..widgets.icon_button import IconButton as IconButton, IconToggleButton as IconToggleButton, set_accessible_name  # noqa: E402
 from ..widgets.menus import build_context_menu, popup_menu  # noqa: E402
 from .worker import Worker  # noqa: E402
+from .pane_layout import PanePresentation  # noqa: E402
 
 MAX_ROWS = 20000  # rendered rows; more entries are kept and filterable
 BATCH = 500  # rows delivered to the UI at a time while listing
@@ -61,9 +64,11 @@ PANES: "weakref.WeakValueDictionary[str, FilePane]" = weakref.WeakValueDictionar
 
 def _gicon(entry: RemoteEntry) -> Gio.Icon:
     if entry.kind is EntryKind.DIR:
-        return Gio.ThemedIcon.new("folder-symbolic")
+        return Gio.ThemedIcon.new_from_names([Icons.FOLDER + "-symbolic", "folder-symbolic"])
     if entry.kind is EntryKind.SYMLINK:
         return Gio.ThemedIcon.new_from_names(["emblem-symbolic-link-symbolic", "text-x-generic-symbolic"])
+    if entry.kind is EntryKind.FILE and entry.mode is not None and entry.mode & 0o111:
+        return Gio.ThemedIcon.new_from_names(["application-x-executable-symbolic", "text-x-generic-symbolic"])
     content_type, _uncertain = Gio.content_type_guess(entry.name, None)
     return Gio.content_type_get_symbolic_icon(content_type or "application/octet-stream")
 
@@ -125,145 +130,48 @@ class FilePane(Gtk.Box):
 
     # ---------------------------------------------------------- building
     def _build(self) -> None:
-        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.XS)
-        bar.get_style_context().add_class("file-pane-toolbar")
-        local = self.side == "local"
-        self.back_button = IconButton(Icons.CHEVRON_LEFT, _("Back (Alt+Left)"), self.go_back)
-        self.forward_button = IconButton(Icons.CHEVRON_RIGHT, _("Forward (Alt+Right)"), self.go_forward)
-        self.up_button = IconButton("go-up-symbolic", _("Up one folder (Backspace)"), self.go_up)
-        self.home_button = IconButton("go-home-symbolic", _("Home folder"), self.go_home)
-        self.refresh_button = IconButton(Icons.RECONNECT, _("Refresh (F5)"), self.refresh)
-        self.new_folder_button = IconButton(Icons.NEW, _("New folder (F7)"), self.new_folder)
-        self.rename_button = IconButton(Icons.EDIT, _("Rename (F2)"), self.start_rename)
-        self.delete_button = IconButton(Icons.DELETE, _("Delete (Delete)"), self.delete_selected)
-        self.hidden_toggle = IconToggleButton(Icons.EYE, _("Show hidden files"), self.set_show_hidden)
-        self.hidden_toggle.set_active(self.show_hidden)
-        for widget in (self.back_button, self.forward_button, self.up_button, self.home_button, self.refresh_button):
-            bar.pack_start(widget, False, False, 0)
-        sep = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
-        bar.pack_start(sep, False, False, Space.XS)
-        for widget in (self.new_folder_button, self.rename_button, self.delete_button):
-            bar.pack_start(widget, False, False, 0)
-        bar.pack_end(self.hidden_toggle, False, False, 0)
-        self.side_label = Gtk.Label(label=_("This computer") if local else _("Server"))
-        self.side_label.get_style_context().add_class("section-title")
-        bar.pack_end(self.side_label, False, False, Space.S)
-        self.pack_start(bar, False, False, 0)
+        # PanePresentation constructs these existing patchable/public widgets.
+        self.back_button: IconButton
+        self.forward_button: IconButton
+        self.up_button: IconButton
+        self.home_button: IconButton
+        self.refresh_button: IconButton
+        self.new_folder_button: IconButton
+        self.rename_button: IconButton
+        self.delete_button: IconButton
+        self.hidden_toggle: IconToggleButton
+        self.side_label: Gtk.Label
+        self.path_stack: Gtk.Stack
+        self.crumb_box: Gtk.Box
+        self.path_entry: Gtk.Entry
+        self._completion_store: Gtk.ListStore
+        self.path_error: Gtk.Label
+        self.filter_entry: Gtk.SearchEntry
+        self.store: Gtk.ListStore
+        self.view: Gtk.TreeView
+        self.columns: Dict[str, Gtk.TreeViewColumn]
+        self.state_stack: Gtk.Stack
+        self.empty_state: EmptyState
+        self.error_state: EmptyState
+        self.waiting_state: EmptyState
+        self.spinner: Gtk.Spinner
+        self.cap_hint: Gtk.Label
+        self.footer: Gtk.Label
+        self._presentation = PanePresentation(self, sys.modules[__name__])
+        self._presentation.build()
 
-        # path bar: breadcrumbs, or an entry (Ctrl+L)
-        self.path_stack = Gtk.Stack()
-        self.crumb_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        self.crumb_box.get_style_context().add_class("path-bar")
-        set_accessible_name(self.crumb_box, _("Location"))
-        crumb_scroller = Gtk.ScrolledWindow()
-        crumb_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-        crumb_scroller.add(self.crumb_box)
-        edit_button = IconButton(Icons.EDIT, _("Type a location (Ctrl+L)"), self.start_path_entry)
-        crumbs_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        crumbs_row.pack_start(crumb_scroller, True, True, 0)
-        crumbs_row.pack_start(edit_button, False, False, 0)
-        self.path_entry = Gtk.Entry()
-        set_accessible_name(self.path_entry, _("Location"))
-        self.path_entry.connect("activate", lambda *_: self._path_entry_done())
-        self.path_entry.connect("key-press-event", self._on_path_key)
-        self._completion_store = Gtk.ListStore(str)
-        completion = Gtk.EntryCompletion()
-        completion.set_model(self._completion_store)
-        completion.set_text_column(0)
-        completion.set_inline_completion(True)
-        self.path_entry.set_completion(completion)
-        self.path_stack.add_named(crumbs_row, "crumbs")
-        self.path_stack.add_named(self.path_entry, "entry")
-        self.path_error = Gtk.Label()
-        self.path_error.set_xalign(0.0)
-        self.path_error.get_style_context().add_class("form-error")
-        self.path_error.set_no_show_all(True)
-        path_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        path_box.pack_start(self.path_stack, False, False, 0)
-        path_box.pack_start(self.path_error, False, False, 0)
-        path_box.set_margin_start(Space.S)
-        path_box.set_margin_end(Space.S)
-        self.pack_start(path_box, False, False, 0)
+    def set_identity(self, title: str, subtitle: str = "") -> None:
+        self._presentation.set_identity(title, subtitle)
 
-        self.filter_entry = Gtk.SearchEntry()
-        self.filter_entry.set_placeholder_text(_("Filter by name (Ctrl+F)"))
-        set_accessible_name(self.filter_entry, _("Filter files"))
-        self.filter_entry.connect("search-changed", lambda *_: self.render())
-        self.filter_entry.set_margin_start(Space.S)
-        self.filter_entry.set_margin_end(Space.S)
-        self.filter_entry.set_margin_top(Space.XS)
-        self.pack_start(self.filter_entry, False, False, 0)
+    def set_transfer_available(self, available: bool) -> None:
+        self._presentation.set_transfer_available(available)
 
-        # the list
-        self.store = Gtk.ListStore(Gio.Icon, str, str, str, str, str, GObject.TYPE_PYOBJECT, str)
-        self.view = Gtk.TreeView(model=self.store)
-        self.view.get_style_context().add_class("file-list")
-        set_accessible_name(self.view, _("Files on this computer") if local else _("Files on the server"))
-        self.view.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
-        self.view.set_rubber_banding(True)
-        self.view.set_enable_search(True)
-        self.view.set_search_column(COL_NAME)
-        self.view.set_tooltip_column(COL_TOOLTIP)
-        self.view.connect("row-activated", self._on_row_activated)
-        self.view.connect("key-press-event", self._on_key)
-        self.view.connect("button-press-event", self._on_button)
-        self.view.get_selection().connect("changed", lambda *_: self._update_footer())
-        self.columns: Dict[str, Gtk.TreeViewColumn] = {}
-        self._add_name_column()
-        for column_id, title, index, xalign in (("size", _("Size"), COL_SIZE, 1.0),
-                                                ("mtime", _("Modified"), COL_MTIME, 0.0),
-                                                ("perms", _("Permissions"), COL_PERMS, 0.0),
-                                                ("owner", _("Owner"), COL_OWNER, 0.0)):
-            renderer = Gtk.CellRendererText()
-            renderer.set_property("xalign", xalign)
-            column = Gtk.TreeViewColumn(title, renderer, text=index)
-            column.set_resizable(True)
-            column.set_clickable(True)
-            column.connect("clicked", lambda _c, cid=column_id: self.sort_by(cid))
-            self.view.append_column(column)
-            self.columns[column_id] = column
-        self.columns["owner"].set_visible(self._owner_columns)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_vexpand(True)
-        scroller.add(self.view)
-
-        self.state_stack = Gtk.Stack()
-        self.empty_state = EmptyState(Icons.FOLDER, _("This folder is empty"), compact=True)
-        self.error_state = EmptyState(Icons.WARNING, _("Cannot open this folder"), "", action_label=_("_Retry"),
-                                      on_action=self.refresh, compact=True)
-        self.waiting_state = EmptyState(Icons.TRANSFER, _("Not connected"), compact=True)
-        self.spinner = Gtk.Spinner()
-        loading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.S)
-        loading.set_valign(Gtk.Align.CENTER)
-        loading.pack_start(self.spinner, False, False, 0)
-        loading_label = Gtk.Label(label=_("Loading…"))
-        loading.pack_start(loading_label, False, False, 0)
-        self.state_stack.add_named(scroller, "list")
-        self.state_stack.add_named(self.empty_state, "empty")
-        self.state_stack.add_named(self.error_state, "error")
-        self.state_stack.add_named(self.waiting_state, "waiting")
-        self.state_stack.add_named(loading, "loading")
-        self.pack_start(self.state_stack, True, True, 0)
-
-        self.cap_hint = Gtk.Label()
-        self.cap_hint.get_style_context().add_class("form-help")
-        self.cap_hint.set_no_show_all(True)
-        self.pack_start(self.cap_hint, False, False, 0)
-        self.footer = Gtk.Label()
-        self.footer.set_xalign(0.0)
-        self.footer.get_style_context().add_class("file-pane-footer")
-        self.footer.set_margin_start(Space.S)
-        self.footer.set_margin_top(Space.XS)
-        self.footer.set_margin_bottom(Space.XS)
-        self.pack_start(self.footer, False, False, 0)
-        self.set_read_only(self.read_only)
-        self._sync_nav()
-        if not self.connected:
-            self.state_stack.set_visible_child_name("waiting")
+    def apply_density(self) -> None:
+        self._presentation.apply_density()
 
     def _on_destroy(self) -> None:
         self.destroyed = True
+        self._presentation.destroy()
         self._cancel()
         self._cancel_spring()
         PANES.pop(self.token, None)
@@ -424,6 +332,7 @@ class FilePane(Gtk.Box):
         self.forward_button.set_sensitive(enabled and self.history.can_forward())
         for button in (self.up_button, self.home_button, self.refresh_button):
             button.set_sensitive(self.connected)
+        self._presentation.sync_transfer()
 
     def child_path(self, name: str) -> str:
         base = self.current_path or ("/" if self.side == "remote" else os.sep)
@@ -441,6 +350,8 @@ class FilePane(Gtk.Box):
                 separator.get_style_context().add_class("dim-label")
                 self.crumb_box.pack_start(separator, False, False, 0)
             button = Gtk.Button(label=crumb.label)  # plain text label: never markup
+            button.get_child().set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            button.get_child().set_max_width_chars(20)
             button.set_relief(Gtk.ReliefStyle.NONE)
             button.get_style_context().add_class("flat")
             button.set_tooltip_text(crumb.path)
@@ -524,7 +435,8 @@ class FilePane(Gtk.Box):
             self.cap_hint.set_text(ngettext("{n} more item is not shown; refine the filter.",
                                             "{n} more items are not shown; refine the filter.",
                                             hidden_count).format(n=hidden_count))
-        self.state_stack.set_visible_child_name("list" if entries or self.filter_entry.get_text() else "empty")
+        self.state_stack.set_visible_child_name("list" if entries else
+                                               "no-results" if self.filter_entry.get_text() else "empty")
         if selected:
             selection = self.view.get_selection()
             for row in self.store:
@@ -536,12 +448,17 @@ class FilePane(Gtk.Box):
         selected = self.selected_entries()
         total = len(self.entries)
         text = ngettext("{n} item", "{n} items", total).format(n=total)
+        shown = len(self.store)
+        if shown != total:
+            text += " · " + ngettext("{n} shown", "{n} shown", shown).format(n=shown)
         if selected:
             size = sum(e.size or 0 for e in selected if e.kind is not EntryKind.DIR)
             text += " · " + ngettext("{n} selected", "{n} selected", len(selected)).format(n=len(selected))
             if size:
                 text += f" · {human_size(size)}"
         self.footer.set_text(text)
+        self.footer.set_tooltip_text(text)
+        self._presentation.sync_transfer()
         has_selection = bool(selected)
         self.rename_button.set_sensitive(len(selected) == 1 and not self.read_only and self.connected)
         self.delete_button.set_sensitive(has_selection and not self.read_only and self.connected)

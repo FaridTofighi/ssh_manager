@@ -1,5 +1,49 @@
 # Ophion GTK UI architecture
 
+## Management and operations tools
+
+The [Management and Operations Workspace standard](management-design-system.md)
+defines shared native presentation for Credentials, Known Hosts, SSH Keys, Tunnels,
+multi-host commands, public-key deployment, Host moves and Ophion export.
+`widgets.management` and `widgets.action_groups` reuse Settings components and
+Relay tokens; domain presenters keep models/actions explicit. Existing controllers,
+registries, engines and persistence remain authoritative. Target selection remains
+distinct from writable destination selection. No generic executor or serializer is
+introduced. The current owner exemption defers GUI/visual acceptance and consolidated
+reference maintenance while retaining focused nonvisual and static checks.
+
+## Universal session creation and temporary authentication (2026-12-11)
+
+`widgets/session_launcher.py` shares the native New Session menu between the
+selection-independent Workspace header and SessionStrip. Window actions remain
+`new-local-tab` and `quick-connect`; no connection code lives in the widget.
+`dialogs/quick_connect.py` reuses SettingsSection, ChoiceCards, SecretEntry and
+SearchableList. A pure request value excludes inactive authentication fields and
+secret-bearing repr output. `controllers/quick_connect.py` owns parsing, modal
+reentrancy, owner/context revalidation and the synchronous request handoff.
+
+`temporary_connection.py` holds runtime-only Host identity and a shared credential
+reference outside persisted metadata. CredentialController guards temporary entries
+against Inventory lookup, legacy password fallback and saving. Native SSH, Paramiko,
+file-browser and RDP sessions retain their existing connection engines and receive
+the same deferred credential provider. `session_initialization.py` seeds only a newly
+created session's existing transient manual-password field; Paramiko consumes its
+initial value once. Split preparation creates a fresh provider without copying a
+primary terminal password. `session_auth.py` reuses nonterminal resolution/retry
+guards, and `session_identity.py` prevents temporary/persistent lookup collisions.
+
+Quick Connect does not acquire Inventory identity by matching an address. Saved
+references pin username/store identity; account changes fail closed, password changes
+are re-read, and normal private-key/agent/passphrase policy is retained. No new
+credential cache, auth engine, registry, format, encryption or runtime dependency.
+Explicit Save to Inventory retains the existing Add Host transaction and credential
+binding workflow. Temporary pages are excluded from Broadcast before publication.
+
+The owner waived GUI/visual testing for this mission; focused pure/static checks do
+not establish interactive authentication, geometry or accessibility acceptance.
+Header and Quick Connect visual-reference maintenance remains pending; approved
+artifacts, CI and comparison governance are unchanged.
+
 Layers, the rules the tests enforce and the seams (`InventoryBackend`, `TaskRunner`, `ControllerBase`, the
 terminal components) are in `architecture.md`.
 
@@ -695,3 +739,61 @@ to the owner. Source/static results are not evidence of working authentication o
 runtime interaction. Existing CI, tests, reference artifacts and thresholds remain
 unchanged. No vertical/nested split feature is introduced: the current action
 creates one horizontal two-pane split, while session duplication uses normal open.
+
+
+### Shared File Transfer presentation (2026-12-08)
+
+`file_browser/tab.py` remains the session/connection and transfer composition root.
+`workspace.py` builds shared protocol/security/tools chrome and synchronizes existing
+pane actions and transfer counts. `presentation_state.py` is GTK-free display policy:
+connection-aware security claims and toolbar availability, not authorization.
+`pane.py` retains filesystem navigation, models, selection, operation callbacks and
+DnD; `pane_layout.py::PanePresentation` owns native composition, responsive path
+controls, row styling, theme/density listeners and their teardown. Existing exported
+widget attributes and patchable module names remain available.
+
+`transfers.py` and `properties.py` retain public dialog/panel APIs and operation
+handlers. `transfer_widgets.py` and `property_widgets.py` compose native rows/cards;
+`transfer_presentation.py` computes job action state and guards delayed dialog results.
+Shared Settings form components and wrapping action rows are reused. No transfer
+backend, queue, credential, persistence or session routing implementation is duplicated.
+All remote work stays behind the existing worker/dispatcher and backend boundaries.
+
+`theme/file_transfer.py` contributes scoped rules to the single application CSS
+provider, using existing palette and density tokens. No global TreeView restyling,
+new theme provider or runtime dependency. Theme/density updates do not reconnect or
+reload directories. The unparented desktop-drop pane is explicitly destroyed by the
+existing tab teardown, including its new listener cleanup.
+
+Owner exemption: only focused pure/source/static checks run for this mission;
+interactive behavior, allocation, visuals and accessibility acceptance await owner
+inspection. Existing visual governance and CI remain mandatory and unchanged.
+
+
+### Macro Management Sidebar tool (2026-12-08)
+
+`sidebar_views.SidebarViewId` describes rail destinations; `InventoryView` remains
+strictly the four inventory projections. `SidebarNavigation` retains inventory and
+tool pages in one native stack, sharing rail/Keys/collapse chrome. Switching Macros
+does not rebuild the inventory, reconnect a session or persist another view setting.
+Background inventory updates cannot replace the visible tool. Search shortcut focus
+follows the visible page; full-hide and rail-only collapse retain their prior behavior.
+
+`views/macro_management.py` owns native list/search/selection/scroll and action
+intentions. GTK-free `macro_list.py` restricts list data to stable ID/name/shortcut/
+step count. `controllers/macro_management.py` binds existing MacroController methods,
+settings and effective shortcut information to that view. Catalog notifications
+refresh metadata; session and recorder ticks update availability/status only. Matching
+metadata does not rebuild the list. No command bodies enter row projections.
+
+MacroController remains the owner of store, recorder, players and shortcut extras.
+Focused `macro_lifecycle`, `macro_recording` and `macro_editing` helpers separate
+observer cleanup, original recording connection identity, pending draft/editor
+orchestration and truthful mutation outcomes. Existing shutdown preflight invokes
+recording completion and rechecks session/recording changes before teardown. The
+Quick Launcher and direct shortcuts retain their shared invocation/target engine.
+No new store, recorder, executor, security policy, persistence format or dependency.
+
+The owner explicitly defers GUI/visual testing for this mission; only pure/source/
+static checks run. Runtime interaction, allocation and accessibility await owner
+review; visual CI/reference infrastructure is unchanged.

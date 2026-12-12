@@ -20,6 +20,7 @@ from ..dialogs.confirm import confirm  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from .base import ControllerBase  # noqa: E402
+from . import temporary_connection  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -50,6 +51,8 @@ class CredentialController(ControllerBase):
         return {"can_view": True, "can_connect": True, "can_edit": True}
 
     def host_is_read_only(self, host: HostEntry) -> bool:
+        if temporary_connection.is_temporary(host):
+            return False
         key = self.win.tree.make_host_key(host.parent_group, host.child_group, host.alias)
         perms = self.permissions_for_host(host)
         return key in self.win.tree.read_only_keys or not perms.get("can_edit", True)
@@ -73,7 +76,7 @@ class CredentialController(ControllerBase):
     def credential_key(self, host: HostEntry) -> str:
         """Key of the host's credential binding: its stable id (app store), else the path key."""
 
-        return host.id or host_config_key(host)
+        return temporary_connection.identity_key(host) or host.id or host_config_key(host)
 
     @property
     def _ids_are_stable(self) -> bool:
@@ -143,6 +146,8 @@ class CredentialController(ControllerBase):
             return False
 
     def credential_for_host(self, host: HostEntry) -> Optional[Credential]:
+        if temporary_connection.is_temporary(host):
+            return temporary_connection.credential_for_host(self, host)
         return self.credential_store.credential_for_host(self.credential_key(host))
 
     def profile_for_host(self, host: HostEntry) -> Optional[SessionProfile]:
@@ -161,6 +166,8 @@ class CredentialController(ControllerBase):
         hosts keep the previous behaviour (per-host secret, bound credential).
         """
 
+        if temporary_connection.is_temporary(host):
+            return False
         if self.private_credential_for_host(host) is not None:
             try:
                 return self.credential_store.update_private(self.credential_key(host), password=password)
@@ -194,6 +201,8 @@ class CredentialController(ControllerBase):
         return saved_any and required_sources_ok
 
     def host_with_resolved_identity(self, host: HostEntry) -> HostEntry:
+        if temporary_connection.is_temporary(host):
+            return temporary_connection.prepare_identity(self, host)
         cred = self.credential_for_host(host)
         if not cred:
             return host
@@ -219,31 +228,15 @@ class CredentialController(ControllerBase):
         is ``"host"`` instead of ``"credential"``.
         """
 
-        cred = self.credential_for_host(host)
-        if cred:
-            try:
-                password = self.credential_store.get_password(cred.id)
-            except SecureStoreError as exc:
-                LOGGER.warning("credential password unavailable: %s", type(exc).__name__)
-                self.notify(_("Credential '{name}' is unavailable.").format(name=cred.name), Level.WARNING)
-                password = None
-            if password:
-                return PasswordResolution(password, "host" if cred.private else "credential", cred.id)
-        hostname, port, user = self.host_connection_params(self.host_with_resolved_identity(host))
-        if hostname:
-            try:
-                legacy = self.secure_store.get(hostname, port, user)
-            except SecureStoreError as exc:
-                LOGGER.warning("stored password unavailable: %s", type(exc).__name__)
-                legacy = None
-            if legacy:
-                return PasswordResolution(legacy, "legacy", None)
-        return NO_PASSWORD
+        if temporary_connection.is_temporary(host):
+            return temporary_connection.resolve_password(self, host)
+        return _resolve_saved_host_password(self, host)
 
     def resolve_host_credentials(self, host: HostEntry) -> Tuple[HostEntry, PasswordResolution]:
         """``(host with the credential's username, password resolution)``; nothing is written."""
 
-        return self.host_with_resolved_identity(host), self.resolve_password(host)
+        resolved = self.host_with_resolved_identity(host)
+        return resolved, NO_PASSWORD if temporary_connection.is_temporary(host) else self.resolve_password(host)
 
     def display_username_for_host(self, host: HostEntry) -> str:
         cred = self.credential_for_host(host)
@@ -253,7 +246,7 @@ class CredentialController(ControllerBase):
 
     # ------------------------------------------------ host-specific passwords
     def private_credential_for_host(self, host: HostEntry) -> Optional[Credential]:
-        return self.credential_store.private_for_host(self.credential_key(host))
+        return None if temporary_connection.is_temporary(host) else self.credential_store.private_for_host(self.credential_key(host))
 
     def password_summary(self, host: HostEntry) -> str:
         """``credential ‘X’`` / ``host-specific`` / ``""`` — where the host's password comes from (never the value)."""
@@ -313,6 +306,8 @@ class CredentialController(ControllerBase):
                                 choice: Optional[PasswordChoice]) -> None:
         """:meth:`apply_host_credentials` without the notification (raises :class:`SecureStoreError`)."""
 
+        if temporary_connection.is_temporary(host):
+            raise SecureStoreError("Temporary sessions cannot save credential bindings.")
         store = self.credential_store
         key = self.credential_key(host)
         if choice is None or not choice.host_specific:
@@ -346,6 +341,8 @@ class CredentialController(ControllerBase):
     def find_current_host(self, host: HostEntry) -> Optional[HostEntry]:
         """The host as the inventory has it now (by id, else by group path + alias), or ``None`` when gone."""
 
+        if temporary_connection.is_temporary(host):
+            return None
         for groups in self.win.manager.tree.values():
             for group in groups.values():
                 for candidate in group.hosts:
@@ -360,6 +357,8 @@ class CredentialController(ControllerBase):
     def _save_blocker(self, host: HostEntry) -> str:
         """Why a password cannot be saved for ``host`` ("" = it can)."""
 
+        if temporary_connection.is_temporary(host):
+            return _("Temporary session passwords are not saved. Save the host to inventory explicitly first.")
         if getattr(self.win.manager, "read_only", False):
             return _("The inventory is read-only.")
         if not self.permissions_for_host(host).get("can_edit", True) or self.host_is_read_only(host):
@@ -375,6 +374,8 @@ class CredentialController(ControllerBase):
     def password_save_context(self, host: HostEntry) -> SaveContext:
         """What "Save this password for this host?" would do for ``host`` now."""
 
+        if temporary_connection.is_temporary(host):
+            return SaveContext(can_save=False, reason=self._save_blocker(host))
         current = self.find_current_host(host) or host
         cred = self.credential_for_host(current)
         blocker = self._save_blocker(current)
@@ -501,3 +502,27 @@ class CredentialController(ControllerBase):
             return True
         self.notify(_("Host save cancelled by secrets policy."), Level.WARNING)
         return False
+
+
+def _resolve_saved_host_password(self: CredentialController, host: HostEntry) -> PasswordResolution:
+    """Existing persistent host resolution, kept separate from ad-hoc ID references."""
+    cred = self.credential_for_host(host)
+    if cred:
+        try:
+            password = self.credential_store.get_password(cred.id)
+        except SecureStoreError as exc:
+            LOGGER.warning("credential password unavailable: %s", type(exc).__name__)
+            self.notify(_("Credential '{name}' is unavailable.").format(name=cred.name), Level.WARNING)
+            password = None
+        if password:
+            return PasswordResolution(password, "host" if cred.private else "credential", cred.id)
+    hostname, port, user = self.host_connection_params(self.host_with_resolved_identity(host))
+    if hostname:
+        try:
+            legacy = self.secure_store.get(hostname, port, user)
+        except SecureStoreError as exc:
+            LOGGER.warning("stored password unavailable: %s", type(exc).__name__)
+            legacy = None
+        if legacy:
+            return PasswordResolution(legacy, "legacy", None)
+    return NO_PASSWORD

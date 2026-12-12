@@ -1,5 +1,46 @@
 # Ophion UI design system ("Relay")
 
+## Management and operations tools
+
+Use the [Management and Operations Workspace standard](management-design-system.md)
+for resource tables, metadata inspectors, contextual action groups, operational
+target/results layouts and structured export configuration. Shared management
+styles remain scoped to those windows and use the existing Relay palette/density.
+Do not create tool-specific themes or replace domain engines to share presentation.
+
+## Inventory destination picker
+
+Choose destination uses shared native configuration components: header, search,
+New folder, efficient hierarchy, complete selected-path summary and persistent
+response footer. Organization reuses it through Change without rebuilding Host
+fields. Structural directories, Host destinations and staged rows have truthful
+distinct behavior; readonly/shared states use text as well as styling. See the
+[shared configuration standard](settings-design-system.md#inventory-destination-selection)
+for identity, search, staging, geometry and owner-deferred acceptance. This is the
+preferred pattern for future compatible destination workflows, with no independent
+theme or global Sidebar geometry change.
+
+## Session creation surfaces
+
+The Workspace header retains a selection-independent plus/chevron New Session
+action immediately before its primary Connect action. Compact density reparents
+the same widget with the existing header actions. A shared native menu provides
+Local terminal and Quick connect with semantic icons, descriptions, accessible
+names and native keyboard/Escape behavior; the tab strip reuses that menu.
+This is session creation, not an Add Host or Inventory overflow replacement.
+
+Quick Connect uses existing configuration cards, choice cards, field validation,
+SecretEntry and SearchableList in a bounded native dialog with the normal Cancel/
+Connect footer. Authentication source is distinct from protocol/method. Saved
+credential rows contain names/usernames only; source switching excludes inactive
+values and clears the manual secret when selecting saved credentials. No separate
+theme, global token change or runtime UI dependency is introduced.
+
+For the 2026-12-11 mission, visual and interactive UI testing is deferred explicitly
+to the owner. Actual geometry/accessibility is not claimed verified. Header, menu
+and Quick Connect reference changes await consolidated owner-approved maintenance;
+existing comparison/reference/CI governance is unchanged.
+
 Everything visual in the GTK 3 front-end comes from one place:
 `ophion/gtkui/theme/`. The light theme reproduces the reference design
 `docs/ui-target/relay-reference.png`; the dark theme is derived from it. Two
@@ -445,3 +486,60 @@ Favorites-list and old header allocation tests conflict intentionally with the n
 information architecture; propose replacement assertions for stable rail geometry,
 independent view state and content reachability after owner inspection. Do not weaken
 unrelated row-pitch, terminal-space, focus-clearance or density requirements.
+
+
+## File Transfer Workspace
+
+File Transfer uses the established Relay palette and density, with one shared native
+presentation for FTP, FTPS and SFTP. Keep Local/Remote identity explicit in icons and
+text, with actual Host alias in the remote pane. Protocol and security policy belong
+to workspace tools; connection status stays in the existing session status bar.
+Primary Upload/Download actions delegate to the existing transfer controller.
+
+Separate navigation, location/filter and file-management actions. Long breadcrumbs
+scroll horizontally and remain editable; tooltips expose full values. Preserve
+native efficient TreeView tables, metadata columns, multi-selection, sorting and
+keyboard/context actions. Names are primary; metadata uses secondary palette roles
+except when selected. Mode bits, not extensions, identify executables. No per-file
+card widgets or extra remote metadata requests.
+
+Scope surfaces, header treatment, separators, selection/hover/focus, footer and
+progress styling to file-browser/transfer classes. `Size.TREE_ROW`, `Size.ICON`,
+`Size.TOOLBAR_BUTTON`, `Space` and `Radius` supply density values rather than a
+separate FTP theme. Retain native focus outlines and meaningful accessible names.
+Transfer jobs use compact native rows with wrapping actions; conflict/properties
+reuse Settings cards/fields. Existing 120–220 px transfer-list height bounds remain.
+These are source-level composition decisions, not measured geometry claims.
+
+Visual and interactive UI testing: **DEFERRED TO OWNER — EXPLICITLY AUTHORIZED**
+for this redesign. Intentional reference changes include file-pane surfaces/rows,
+headers, navigation/location/filter spacing, Local/Remote identity and transfer
+buttons, security state, progress panel and properties/conflict dialogs. Consolidate
+reference maintenance after owner inspection; do not change artifacts, thresholds,
+masks, comparator mathematics or CI policy to accept this implementation.
+
+
+## Macros Activity Rail tool
+
+The rail order is Folders, Environments, Favorites, Tags, Macros; Settings remains
+at the bottom. Macros is a productivity tool, not a fifth Inventory projection.
+Use the existing Macro/Record semantic icon, selected toggle state, native focus,
+accessible names and tooltip. An active recording uses a visible recording mark;
+a stopped unsaved recording uses a distinct attention mark and truthful text.
+Do not rely on color or show captured content in indicators.
+
+Retain the existing Sidebar width and content floor. The tool shares the shell and
+Keys/collapse footer, with Macros/count/New, Record or Stop/Review, name search,
+scrollable native metadata list, explicit actions, scope and confirmation preference.
+Keep names primary, metadata secondary, full names accessible, and long content
+bounded. Empty and unavailable states must preserve meaningful actions. Single
+selection never executes. Reuse the complete editor rather than a second form.
+
+Use existing Relay palette/density tokens and scoped `macro-management` rules in
+the single stylesheet provider. Do not restyle unrelated Inventory or File Transfer
+surfaces. No default width increase or persisted UI-state migration is introduced.
+
+Visual and interactive UI testing: **DEFERRED TO OWNER — EXPLICITLY AUTHORIZED**.
+Intentional reference changes cover the fifth rail item, active/pending recording
+indicators and Macro content page. Existing approved artifacts, comparator, masks,
+thresholds and CI policy remain unchanged; maintenance follows owner acceptance.

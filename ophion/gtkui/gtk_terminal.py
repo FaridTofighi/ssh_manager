@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .session_identity import same_host
+
 import functools  # noqa: F401 (components read it as self._g)
 import logging
 import math
@@ -1628,8 +1630,7 @@ class TerminalNotebook(Gtk.Box):
         """Return the first open session for ``host`` (matched by group path and alias)."""
 
         for tab in self._tabs:
-            other = tab.host
-            if (other.parent_group, other.child_group, other.alias) == (host.parent_group, host.child_group, host.alias):
+            if self._same_host(tab.host, host):
                 return tab
         return None
 
@@ -1886,9 +1887,7 @@ class TerminalNotebook(Gtk.Box):
 
     @staticmethod
     def _same_host(a, b) -> bool:
-        if a is None or b is None:
-            return False
-        return (a.parent_group, a.child_group, a.alias) == (b.parent_group, b.child_group, b.alias)
+        return same_host(a, b)
 
     def session_states(self) -> List[ConnectionStatus]:
         return [tab.status for tab in self._tabs]

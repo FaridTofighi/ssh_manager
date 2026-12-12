@@ -64,7 +64,8 @@ from ..theme.tokens import Level  # noqa: E402
 from .shortcut_registry import ExtraEntry  # noqa: E402
 from .shortcuts import G_MACROS, accel_label  # noqa: E402
 from .base import ControllerBase  # noqa: E402
-from . import macro_invocation, macro_launcher  # noqa: E402
+from . import macro_invocation, macro_launcher, macro_recording, macro_editing
+from .macro_lifecycle import MacroLifecycle, RecordingTarget  # noqa: E402
 
 LOGGER = logging.getLogger(__name__)
 
@@ -82,13 +83,13 @@ def macro_action(macro_id: str) -> str:
 
 class _Recording:
     def __init__(self, tab, term: Vte.Terminal, recorder: MacroRecorder) -> None:
-        self.tab = tab
-        self.term = term
-        self.recorder = recorder
+        self.tab, self.term, self.recorder = tab, term, recorder
         self.handlers: List[Tuple[object, int]] = []
         self.timer = 0
         self.bar: Optional[Gtk.InfoBar] = None
         self.last_key = 0.0
+        self.target = RecordingTarget(tab, term)
+        self.draft: Optional[Macro] = None
 
 
 class _Group:
@@ -197,6 +198,31 @@ class MacroController(ControllerBase):
         self.confirm = confirm
         self._after_unlock: List[Callable[[], None]] = []
         self._told_locked = False
+        self._lifecycle = MacroLifecycle()
+        self.management_open: Optional[Callable[[], None]] = None
+
+    def subscribe(self, callback: Callable[[str], None]) -> Callable[[], None]:
+        return self._lifecycle.subscribe(callback)
+
+    @property
+    def pending_recording(self):
+        return self._lifecycle.pending
+
+    @property
+    def last_save_error(self) -> str:
+        return self._lifecycle.save_error
+
+    def save_pending_recording(self) -> bool:
+        pending = self.pending_recording
+        if pending is not None:
+            self._offer_save(pending)
+        return self.pending_recording is None and self.recording is None
+
+    def prepare_shutdown(self) -> bool:
+        return macro_recording.prepare_shutdown(self)
+
+    def create_macro(self) -> bool:
+        return macro_editing.create_macro(self, dialogs)
 
     # =========================================================== set-up
     def bind(self) -> None:
@@ -277,6 +303,7 @@ class MacroController(ControllerBase):
         for playback in list(self.playbacks.values()):
             if playback.player is not None:
                 playback.player.stop()
+        macro_recording.dispose(self)
         self.store.lock()
 
     # ======================================================= presentation
@@ -290,6 +317,8 @@ class MacroController(ControllerBase):
                 macro_key(m.id): ExtraEntry(m.name, G_MACROS, macro_action(m.id), tuple(m.shortcut)) for m in macros})
         self.win.terminal_tabs.refresh_overflow_menu()
         macro_launcher.refresh(self)
+        self._lifecycle.notify("catalog")
+        self._lifecycle.notify("state")
 
     def menu_sections(self) -> List[MenuSection]:
         recording = self.recording is not None
@@ -339,7 +368,7 @@ class MacroController(ControllerBase):
 
     def start_recording(self, *, tab=None, term: Optional[Vte.Terminal] = None,
                         recorder: Optional[MacroRecorder] = None) -> bool:
-        if self.recording is not None:
+        if self.recording is not None or self.pending_recording is not None:
             return False
         if tab is None:
             tab, term = self._current_terminal()
@@ -350,11 +379,16 @@ class MacroController(ControllerBase):
             self._notify(_("Wait until the macro finishes, or stop it."), Level.WARNING)
             return False
         recording = _Recording(tab, term, recorder or MacroRecorder())
+        if not recording.target.valid():
+            self._notify(_("Open a connected session first."), Level.WARNING)
+            return False
         recording.handlers = [
             (term, term.connect("commit", self._on_commit)),
             (term, term.connect("key-press-event", self._on_key_press)),
             (term, term.connect("destroy", lambda *_a: self._recording_target_gone())),
-            (tab, tab.connect("status-changed", self._on_recording_status)),
+            (recording.target.connection, recording.target.connection.connect("status-changed", self._on_recording_status)),
+            (recording.target.connection, recording.target.connection.connect("session-closed",
+                                                                            lambda *_a: self._recording_target_gone())),
             (tab, tab.connect("destroy", lambda *_a: self._recording_target_gone())),
         ]
         text = _("Recording in {host}. Everything you type is saved, including passwords.").format(
@@ -369,6 +403,7 @@ class MacroController(ControllerBase):
         recording.timer = GLib.timeout_add(500, self._tick_recording)
         self.recording = recording
         self._show_recording()
+        self._lifecycle.notify("recording")
         self.win.terminal_tabs.refresh_overflow_menu()
         return True
 
@@ -388,7 +423,11 @@ class MacroController(ControllerBase):
     def _tick_recording(self) -> bool:
         if self.recording is None:
             return False
+        if not self.recording.target.valid():
+            self._recording_target_gone()
+            return False
         self._show_recording()
+        self._lifecycle.notify("recording")
         return True
 
     def _on_key_press(self, _term, _event) -> bool:
@@ -399,6 +438,9 @@ class MacroController(ControllerBase):
     def _on_commit(self, term: Vte.Terminal, text: str, _length: int) -> None:
         recording = self.recording
         if recording is None or term is not recording.term or not text or text in FOCUS_REPORTS:
+            return
+        if not recording.target.valid():
+            self._recording_target_gone()
             return
         if getattr(recording.tab, "_macro_feeding", False):
             return  # a macro playing, not the user
@@ -423,12 +465,15 @@ class MacroController(ControllerBase):
             return False
 
     def _on_recording_status(self, _tab, _alias: str, connected: bool) -> None:
-        if not connected and self.recording is not None:
+        if self.recording is not None:
+            self.recording.target.status_changed(connected)
+        if self.recording is not None and not self.recording.target.valid():
             self._notify(_("The session ended, so the recording stopped."), Level.WARNING)
             self.stop_recording()
 
     def _recording_target_gone(self) -> None:
         if self.recording is not None:
+            self.recording.target.invalidated = True
             self.stop_recording()
 
     def _end_recording(self) -> Optional[_Recording]:
@@ -437,7 +482,7 @@ class MacroController(ControllerBase):
             return None
         for obj, handler in recording.handlers:
             try:
-                obj.disconnect(handler)
+                obj.handler_disconnect(handler)
             except (TypeError, ValueError):
                 pass
         recording.handlers.clear()
@@ -452,50 +497,10 @@ class MacroController(ControllerBase):
         return recording
 
     def stop_recording(self) -> None:
-        recording = self._end_recording()
-        if recording is None:
-            return
-        if getattr(self.win, "closing", False):
-            recording.recorder.clear()
-            return
-        if not recording.recorder.steps():
-            recording.recorder.clear()
-            self._notify(_("Nothing was recorded, so no macro was saved."))
-            return
-        GLib.idle_add(lambda: self._offer_save(recording) and False)  # after the click / key that stopped it
+        macro_recording.stop(self, GLib)
 
     def _offer_save(self, recording: _Recording) -> None:
-        if self.state != "ready":
-            if not self._ensure_unlocked(lambda: self._offer_save(recording)):
-                recording.recorder.clear()
-            return
-        steps = recording.recorder.steps()
-        macro = Macro(name=self._suggest_name(), steps=steps)
-        while True:
-            dialog = dialogs.MacroDialog(self.win, macro, recording=True, name_error=self.name_error(macro.id),
-                                         conflicts=self.conflicts(macro.id), verify_master=self.verify_master)
-            response, values = self.run_dialog(dialog)
-            replace = list(dialog.replace_owners)
-            if response == dialogs.RESPONSE_KEEP_RECORDING:
-                if recording.tab.get_parent() is None or not self.start_recording(
-                        tab=recording.tab, term=recording.term, recorder=recording.recorder):
-                    self._notify(_("The session is gone, so recording cannot go on."), Level.WARNING)
-                    continue
-                return
-            if values is not None:
-                if self._store_new(values, replace):
-                    recording.recorder.clear()
-                    return
-                macro = values
-                continue
-            if response == Gtk.ResponseType.DELETE_EVENT and not self.confirm(
-                    self.win, _("Discard the recording?"), _("The recorded steps are deleted."),
-                    confirm_label=_("_Discard"), destructive=True):
-                continue
-            recording.recorder.clear()
-            for step in steps:
-                step.clear()
-            return
+        macro_recording.offer_save(self, recording, dialogs, Gtk.ResponseType.DELETE_EVENT)
 
     def _suggest_name(self) -> str:
         number = len(self.store) + 1
@@ -574,8 +579,14 @@ class MacroController(ControllerBase):
             else:
                 text = _("The macros could not be saved: the configuration folder cannot be written. "
                          "They are kept until you quit; the next change saves them again.")
+            text += " " + _("Changes remain only in this window until saved.")
+            self._lifecycle.save_error = text
             self.notify_error(text)
+            self._lifecycle.notify("state")
             return False
+        self._lifecycle.save_error = ""
+        macro_recording.saved(self)
+        self._lifecycle.notify("state")
         return True
 
     def name_error(self, macro_id: str) -> Callable[[str], Optional[str]]:
@@ -611,17 +622,7 @@ class MacroController(ControllerBase):
                 registry.set_accels(owner, [a for a in registry.effective_accels(owner) if a != accel])
 
     def _store_new(self, macro: Macro, replace: List[str]) -> bool:
-        try:
-            if replace and macro.shortcut:
-                self._take_shortcut_from(replace, macro.shortcut[0])
-            self.store.add(macro)
-        except MacroError as exc:
-            self.notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
-            return False
-        self._save()  # on failure the macro stays in memory (retried with the next change)
-        self.sync()
-        self._notify(_("Macro “{name}” saved.").format(name=macro.name), Level.SUCCESS)
-        return True
+        return macro_editing.store_new(self, macro, replace, ERROR_TEXT)
 
     # ============================================================ playback
     def run_from_shortcut(self, macro_id: str) -> None:
@@ -655,6 +656,7 @@ class MacroController(ControllerBase):
         for playback in list(group.playbacks):  # all start in the same main-loop iteration
             if playback.player is not None:
                 playback.player.start()
+        self._lifecycle.notify("context")
         return True
 
     def _busy(self, tab) -> bool:
@@ -714,7 +716,7 @@ class MacroController(ControllerBase):
     def _finished(self, playback: _Playback, completed: bool) -> None:
         for obj, handler in playback.handlers:
             try:
-                obj.disconnect(handler)
+                obj.handler_disconnect(handler)
             except (TypeError, ValueError):
                 pass
         playback.handlers.clear()
@@ -733,6 +735,8 @@ class MacroController(ControllerBase):
             self.groups.remove(group)
             if not closing:
                 self._group_finished(group)
+        if not closing:
+            self._lifecycle.notify("context")
 
     def _group_finished(self, group: _Group) -> None:
         """One toast per run (a single session: only when its session ended under it, as before)."""
@@ -761,6 +765,9 @@ class MacroController(ControllerBase):
 
     # ===================================================== manage / edit
     def open_manager(self) -> None:
+        if self.management_open is not None:
+            self.management_open()
+            return
         if self.state != "ready":
             self._ensure_unlocked(self.open_manager)
             return
@@ -785,13 +792,18 @@ class MacroController(ControllerBase):
         macro = self.store.get(macro_id)
         if macro is None:
             return False
+        version = macro.modified
         dialog = dialogs.MacroDialog(parent or self.win, macro, recording=False, name_error=self.name_error(macro_id),
                                      conflicts=self.conflicts(macro_id), verify_master=self.verify_master)
         response, values = self.run_dialog(dialog)
         if values is None:
             return False
+        if self.store.get(macro_id) is not macro or macro.modified != version:
+            self.notify_error(_("The macro changed while editing. Open it again."))
+            return False
         before = macro.copy()
         try:
+            self.store.validate(values)
             if dialog.replace_owners and values.shortcut:
                 self._take_shortcut_from(list(dialog.replace_owners), values.shortcut[0])
             self.store.update(values)
@@ -799,41 +811,32 @@ class MacroController(ControllerBase):
             self.store.restore(before)
             self.notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
             return False
-        self._save()
+        saved = self._save()
         self.sync()
-        return True
+        return saved
 
     def duplicate_macro(self, macro_id: str) -> Optional[Macro]:
         macro = self.store.get(macro_id)
         if macro is None:
             return None
-        copy = Macro.from_dict({**macro.to_dict(), "id": Macro().id, "shortcut": []})
-        name = _("{name} (copy)").format(name=macro.name)[:80]
-        number = 2
-        while self.store.name_taken(name):
-            name = _("{name} (copy {n})").format(name=macro.name, n=number)[:80]
-            number += 1
-        copy.name = name
-        try:
-            self.store.add(copy)
-        except MacroError as exc:
-            self.notify_error(ERROR_TEXT.get(exc.code, _("The macro cannot be saved.")))
-            return None
-        self._save()
-        self.sync()
-        return copy
+        return macro_editing.duplicate(self, macro, ERROR_TEXT)
 
     def delete_macro(self, macro_id: str, parent: Optional[Gtk.Window] = None, *, ask: bool = True) -> bool:
         macro = self.store.get(macro_id)
         if macro is None:
             return False
+        version = macro.modified
         if ask and not self.confirm(parent or self.win, _("Delete the macro “{name}”?").format(name=macro.name),
                                     _("Its steps and its shortcut are removed."), confirm_label=_("_Delete"),
                                     destructive=True):
             return False
+        if self.store.get(macro_id) is not macro or macro.modified != version:
+            self.notify_error(_("The macro changed while confirming. Review it again."))
+            return False
         self.store.delete(macro_id)
         if not self._save():
             self.store.restore(macro)
+            self.sync()
             return False
         self.sync()
         return True

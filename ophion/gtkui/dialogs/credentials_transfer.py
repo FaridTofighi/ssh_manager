@@ -26,9 +26,12 @@ from ...credentials_export import (  # noqa: E402
 )
 from ...secure_store import SecureStoreError  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
-from ..widgets.forms import FormSection  # noqa: E402
+from ..widgets.forms import FormSection as FormSection  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
+from ..constants import Icons  # noqa: E402
+from ..widgets.management import configure_dialog, configure_table  # noqa: E402
+from ..widgets.settings_forms import ChoiceCards, SettingsSection  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
 from .settings_layout import let_shrink  # noqa: E402
 from .files import choose_open_file, choose_save_file  # noqa: E402
@@ -41,7 +44,7 @@ class PassphraseDialog(BaseDialog):
     def __init__(self, parent: Optional[Gtk.Window], title: str, *, confirm: bool, message: str = "") -> None:
         BaseDialog.__init__(self, parent, title, size=DialogSize.SMALL, resizable=False)
         self._confirm = confirm
-        section = FormSection("", message)
+        section = _protection_section(self, title, confirm, message)
         self.first = SecretEntry(_("Passphrase"))
         set_accessible_name(self.first.entry, _("Passphrase"))
         section.add_widget(self.first)
@@ -96,32 +99,23 @@ class CredentialImportDialog(BaseDialog):
     """The credentials of a file, each with a check box, and the name-collision policy."""
 
     def __init__(self, parent: Optional[Gtk.Window], items: Sequence[ExportedCredential]) -> None:
-        BaseDialog.__init__(self, parent, _("Import Credentials"), size=DialogSize.MEDIUM, height=420)
+        BaseDialog.__init__(self, parent, _("Import Credentials"), size=DialogSize.MEDIUM, height=560)
+        configure_dialog(self, _("Import Credentials"),
+                         _("Choose the accounts to import. Passwords remain hidden; nothing is saved until Import."),
+                         Icons.CREDENTIALS)
         self.items = list(items)
         self.model = Gtk.ListStore(bool, str, str, int)
-        for index, item in enumerate(self.items):
-            self.model.append([True, item.name, item.username, index])
-        view = Gtk.TreeView(model=self.model)
-        set_accessible_name(view, _("Credentials in the file"))
-        toggle = Gtk.CellRendererToggle()
-        toggle.connect("toggled", lambda _c, path: self.model.set_value(
-            self.model.get_iter(path), 0, not self.model[path][0]))
-        view.append_column(Gtk.TreeViewColumn("", toggle, active=0))
-        for title, column in ((_("Name"), 1), (_("Username"), 2)):
-            view.append_column(Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=column))
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_vexpand(True)
-        scroller.set_shadow_type(Gtk.ShadowType.IN)
-        scroller.add(view)
-        self.add_body(scroller, expand=True)
-        section = FormSection()
-        self.policy = Gtk.ComboBoxText()
-        for value, label in (("rename", _("Import it with a number (“… (2)”)")), ("skip", _("Skip it")),
-                             ("reuse", _("Keep the existing one when username and password are the same"))):
-            self.policy.append(value, label)
-        self.policy.set_active_id("rename")
-        section.add(_("When the _name is already used"), self.policy)
-        let_shrink(section)  # the longest choice made the dialog 909 px wide for 560
+        _import_table(self)
+        section = SettingsSection(_("Matching credential names"),
+                                  _("Choose what happens when a name is already used."))
+        self.policy = ChoiceCards(
+            (("rename", _("Import with a number (“… (2)”)"), "list-add-symbolic"),
+             ("skip", _("Skip it"), "media-skip-forward-symbolic"),
+             ("reuse", _("Keep existing when username and password match"), "object-select-symbolic")),
+            "rename",
+        )
+        section.add_widget(self.policy)
+        let_shrink(section)
         self.add_body(section)
         self.add_cancel()
         self.add_primary(_("_Import"))
@@ -221,3 +215,28 @@ def _message(parent: Optional[Gtk.Window], text: str, *, error: bool = False) ->
 
 
 __all__ = ["run_export", "run_import", "PassphraseDialog", "CredentialImportDialog"]
+
+
+def _protection_section(dialog: PassphraseDialog, title: str, confirm: bool, message: str) -> SettingsSection:
+    configure_dialog(dialog, title, message or _("Enter the passphrase that protects the credentials file."),
+                     Icons.CREDENTIALS)
+    return SettingsSection(_("Export protection") if confirm else _("Unlock export"))
+
+
+def _import_table(dialog: CredentialImportDialog) -> None:
+    for index, item in enumerate(dialog.items):
+        dialog.model.append([True, item.name, item.username, index])
+    view = Gtk.TreeView(model=dialog.model)
+    set_accessible_name(view, _("Credentials in the file"))
+    toggle = Gtk.CellRendererToggle()
+    toggle.connect("toggled", lambda _c, path: dialog.model.set_value(
+        dialog.model.get_iter(path), 0, not dialog.model[path][0]))
+    view.append_column(Gtk.TreeViewColumn("", toggle, active=0))
+    for title, column in ((_("Name"), 1), (_("Username"), 2)):
+        view.append_column(Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=column))
+    configure_table(view)
+    scroller = Gtk.ScrolledWindow()
+    scroller.set_vexpand(True)
+    scroller.set_shadow_type(Gtk.ShadowType.IN)
+    scroller.add(view)
+    dialog.add_body(scroller, expand=True)

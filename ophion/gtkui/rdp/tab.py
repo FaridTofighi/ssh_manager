@@ -614,6 +614,11 @@ class RdpSessionTab(SessionPage):
         return engine
 
     def _start(self, typed: Optional[str], origin: str) -> None:
+        from ..session_auth import rdp_password, validate_reference
+
+        fail = lambda text: self._fail(text, "credential")
+        if not validate_reference(self, fail):
+            return
         self._banner.set_revealed(False)
         engine = self._choose_engine()
         if engine is None:
@@ -623,22 +628,10 @@ class RdpSessionTab(SessionPage):
         self.engine = engine
         binary = engine.binary
         self.facts["engine"].set_text(engine.label + (f" · {binary.name} {binary.version_text}" if binary else ""))
-        if typed is None:
-            if self.settings.prompt_for_credentials and not self._typed_password:
-                self._ask_password()
-                return
-            try:
-                self._resolution = self._password_provider() if self._password_provider else NO_PASSWORD
-            except Exception as exc:  # storage problems never block a connect
-                LOGGER.warning("password resolution failed: %s", type(exc).__name__)
-                self._resolution = NO_PASSWORD
-            password = self._typed_password or self._resolution.password
-            source = "session" if self._typed_password else self._resolution.source
-            if not password:
-                self._ask_password()
-                return
-        else:
-            password, source = typed, origin
+        chosen = rdp_password(self, typed, origin)
+        if chosen is None:
+            return
+        password, source = chosen
         self._flow.attempt(source, password if source in ("prompt", "retry") else None,
                            stored=self._resolution.password, resolved=True)
         self._attempt_password = password

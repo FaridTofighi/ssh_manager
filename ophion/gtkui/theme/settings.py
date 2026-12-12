@@ -1,4 +1,4 @@
-"""Settings-only Relay geometry and surfaces; no workspace selectors."""
+"""Shared configuration-dialog Relay geometry and surfaces; no workspace selectors."""
 
 from __future__ import annotations
 
@@ -69,6 +69,16 @@ def stylesheet(tokens: DensityTokens) -> str:
     border-radius: RADIUS_INPUTpx; background-color: @sm_bg_input; }
 .settings-window .settings-page-title { font-weight: 600; font-size: 1.15em; }
 .settings-window .settings-status { color: @sm_text_secondary; }
+.settings-window .inventory-destination-scroll {
+    border: 1px solid @sm_border_subtle; border-radius: RADIUS_INPUTpx; }
+.settings-window .inventory-destination-tree.view,
+.settings-window .inventory-destination-tree.view.cell {
+    background-color: @sm_bg_surface; color: @sm_text_primary; }
+.settings-window .inventory-destination-tree.view:hover {
+    background-color: @sm_bg_hover; }
+.settings-window .inventory-destination-tree.view:selected,
+.settings-window .inventory-destination-tree.view:selected:focus {
+    background-color: @sm_accent_tint; color: @sm_accent_text; }
 """.replace("PAGE", str(g.page_padding)).replace("CARD", str(g.section_padding)).replace(
         "CONTROL", str(g.control)).replace("ROW", str(g.row)).replace(
         "RADIUS_MEDIUM", str(tokens.radius.MEDIUM)).replace("RADIUS_LARGE", str(tokens.radius.LARGE)).replace(

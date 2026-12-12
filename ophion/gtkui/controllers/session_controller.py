@@ -32,7 +32,8 @@ from ..dialogs.confirm import confirm  # noqa: E402
 from ..constants import RowKind  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
-from . import details_presenter  # noqa: E402
+from . import details_presenter, session_initialization  # noqa: E402
+from .temporary_connection import is_temporary, connection_provider  # noqa: E402
 from .base import ControllerBase  # noqa: E402
 from .split_connection import bind_split_connection, connection_permitted  # noqa: E402
 
@@ -98,6 +99,8 @@ class SessionController(ControllerBase):
         return self._rdp_runtime
 
     def bind_tab_status(self, tab, host: HostEntry) -> None:
+        if is_temporary(host):
+            return
         host_key = self.win.creds.host_key(host)
         notified = {"connected": False}
 
@@ -168,8 +171,7 @@ class SessionController(ControllerBase):
     def open_ssh_host(self, host_obj: HostEntry) -> Optional[str]:
         """The SSH opener (protocol registry): a terminal tab; returns the alias, or ``None``."""
 
-        resolved, _resolution = self.win.creds.resolve_host_credentials(host_obj)
-        provider = partial(self.win.creds.resolve_password, host_obj)  # re-resolved at every (re)connect
+        resolved, provider = session_initialization.prepare(self, host_obj)
         if not isinstance(resolved, HostEntry):
             self.notify(_("Unable to resolve host entry; skipping."), Level.WARNING)
             return None
@@ -180,6 +182,7 @@ class SessionController(ControllerBase):
             self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
             tab = self.win.terminal_tabs.new_terminal(resolved, profile=profile, password_provider=provider,
                                                       password_service=self.win.creds)
+            session_initialization.seed_manual(self, tab, resolved)
             self.bind_tab_status(tab, resolved)
         bind_split_connection(self, tab, host_obj, provider, confirm)
         self.start_session_tunnels(host_obj, tab)
@@ -188,6 +191,8 @@ class SessionController(ControllerBase):
     def start_session_tunnels(self, host: HostEntry, tab) -> None:
         """Forwards set to start with a session run beside the terminal (the engine, not ``ssh -L``)."""
 
+        if is_temporary(host):
+            return
         tunnels = getattr(self.win, "tunnels", None)
         if tunnels is None or tab is None:
             return
@@ -218,8 +223,9 @@ class SessionController(ControllerBase):
         resolved = creds.host_with_resolved_identity(host_obj)
         read_only = not creds.permissions_for_host(host_obj).get("can_edit", True) or creds.host_is_read_only(host_obj)
         self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
-        tab = FileBrowserTab(resolved, self.win._log_event, password_provider=partial(creds.resolve_password, host_obj),
+        tab = FileBrowserTab(resolved, self.win._log_event, password_provider=connection_provider(creds, host_obj),
                              password_service=creds, app_settings=self.settings, read_only=read_only)
+        session_initialization.seed_manual(self, tab, resolved)
         self.win.terminal_tabs.add_page(tab)
         if bind_status:
             self.bind_tab_status(tab, resolved)
@@ -251,9 +257,10 @@ class SessionController(ControllerBase):
         resolved = creds.host_with_resolved_identity(host_obj)
         self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
         tab = RdpSessionTab(resolved, self.win._log_event, runtime=self.rdp_runtime, app_settings=self.settings,
-                            password_provider=partial(creds.resolve_password, host_obj), password_service=creds,
+                            password_provider=connection_provider(creds, host_obj), password_service=creds,
                             tunnel_factory=self.rdp_tunnel_backend, gateway_password_provider=self.credential_password)
         tab.on_fullscreen = self.win.layout.set_maximized
+        session_initialization.seed_manual(self, tab, resolved)
         self.win.terminal_tabs.add_page(tab)
         self.bind_tab_status(tab, resolved)
         return resolved.alias
@@ -294,6 +301,7 @@ class SessionController(ControllerBase):
                            password_provider=None):
         tab = self.win.terminal_tabs.new_terminal(host, autostart=False, profile=profile,
                                                   password_provider=password_provider, password_service=self.win.creds)
+        session_initialization.seed_manual(self, tab, host)
         self.bind_tab_status(tab, host)
         host_cfg = self.build_host_config(host)
         state_machine = ConnectionStateMachine()
@@ -311,7 +319,9 @@ class SessionController(ControllerBase):
         # A typed password that logged in: the tab asks "Save this password for this host?" (nothing auto-saved).
         connector.add_password_verified_callback(tab.offer_save_password)
         tab.connect("destroy", lambda *_: self.cleanup_paramiko_connector(tab))
-        connector.connect_to_host(host_cfg, password_provider=password_provider,
+        initial_provider = (partial(session_initialization.first_paramiko_password, tab, password_provider)
+                            if is_temporary(host) and tab._session_password else password_provider)
+        connector.connect_to_host(host_cfg, password_provider=initial_provider,
                                   describe_source=self.win.creds.describe_password_source)
         return tab
 
@@ -328,7 +338,8 @@ class SessionController(ControllerBase):
             return
         tab.attach_session(session)
         try:
-            self.win.tree.set_host_status(tab.host, "connected")
+            if not is_temporary(tab.host):
+                self.win.tree.set_host_status(tab.host, "connected")
         except Exception:
             LOGGER.debug("session: the host could not be marked connected", exc_info=True)
 
@@ -336,7 +347,8 @@ class SessionController(ControllerBase):
         self.cleanup_paramiko_connector(tab)
         self.log_event(reason or "Authentication cancelled.", False)
         try:
-            self.win.tree.set_host_status(tab.host, "failed")
+            if not is_temporary(tab.host):
+                self.win.tree.set_host_status(tab.host, "failed")
         except Exception:
             LOGGER.debug("session: the host could not be marked failed", exc_info=True)
         self.win.terminal_tabs.close_tab(tab)
@@ -454,39 +466,9 @@ class SessionController(ControllerBase):
         self.open_hosts([tab.host])
 
     def quick_connect(self) -> None:
-        from ophion.gtkui.dialogs.prompt import PromptDialog
-        from ophion.protocols.urls import looks_like_url, parse_connection_url
+        from .quick_connect import run
 
-        def validate(text: str) -> Optional[str]:
-            if self.win.tree.find_host_by_alias(text.strip()) is not None:
-                return None
-            if looks_like_url(text):
-                _url, reason = parse_connection_url(text)
-                return _(reason) if reason else None
-            if details_presenter.parse_quick_connect(text) is None:
-                return _("Use [user@]host[:port], a URL such as sftp://user@host or rdp://user@host, or the alias "
-                         "of a saved host.")
-            return None
-
-        value = PromptDialog(
-            self.win,
-            _("Quick Connect"),
-            _("Connect to a saved host by alias, to any SSH server as [user@]host[:port], open sftp://, "
-              "ftps:// or ftp:// URLs in a file browser, or rdp:// URLs (and host:3389) as a remote desktop."),
-            placeholder=_("deploy@web-01.example.com:22"),
-            accept_label=_("C_onnect"),
-            validator=validate,
-        ).ask()
-        if not value:
-            return
-        saved = self.win.tree.find_host_by_alias(value)
-        if saved is not None:
-            self.open_hosts([saved])
-            return
-        adhoc = quick_connect_host(value)
-        if adhoc is None:
-            return
-        self.open_unsaved(adhoc)
+        run(self, quick_connect_host)
 
     def open_unsaved(self, adhoc: HostEntry) -> None:
         """Open a host that is not in the inventory (Quick Connect, --rdp) and offer to save it."""

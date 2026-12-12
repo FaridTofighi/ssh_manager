@@ -5,6 +5,23 @@ and how it knows a login worked. Code: `ophion/auth_flow.py` (no GTK),
 `CredentialController.resolve_password` and `TerminalTab` in
 `ophion/gtkui/gtk_terminal.py` (its authentication part in `ophion/gtkui/terminal/auth.py`).
 
+## Managing reusable credentials
+
+The Credentials window has Add Credential, Import, Export and SSH Keys in its top
+action group. Search matches shared credential names and usernames only. The
+full-width list retains Name and Username; select a row to use Edit or Delete in
+the contextual action bar below it. Full selected name/username values remain
+available through its tooltip and the existing editor. Selecting a row does not
+read its password. There is no permanent right-side details inspector.
+
+The compact storage row reports the configured provider and its known availability;
+it does not test authentication or unlock the store. Add/Edit, safe cancellation,
+delete confirmation and reference handling keep their existing behavior. Credential
+Export remains an explicitly requested encrypted credential-file workflow; it is
+separate from Inventory export. Nothing is exported by selection or search.
+
+The 2026-12-12 layout correction awaits owner visual and interactive inspection.
+
 ## Where passwords are stored
 
 Saved passwords live in `passwords.json` (version 3), encrypted with AES-256-GCM
@@ -18,6 +35,15 @@ recovery key, the migration and what this does and does not protect against:
 [`docs/security.md`](security.md).
 
 ## Where the password comes from
+
+The order below describes persistent Inventory hosts. Quick Connect's explicit
+saved-credential source resolves only the selected shared credential ID, with no
+binding/address fallback. A temporary session pins the credential username and store
+identity and checks them on reconnect/split; changed password contents are re-read.
+Removal, locking or account changes produce a safe error. Manual Quick Connect uses
+only submitted details and existing interactive authentication, never unrelated saved
+credentials. No temporary host binding or password is persisted. See
+[Quick Connect](protocols.md#quick-connect-urls).
 
 Each connection resolves its password once per attempt, **read-only**, in this
 order (`PasswordResolution.source`):
@@ -109,8 +135,9 @@ credential's (`credential:<id>` in the encrypted password file).
     remains native OpenSSH even when the original tab uses Paramiko.
     Removed Store IDs and changed Folder endpoints require reopening the Host;
     a Folder path is not a durable UUID. Temporary hosts are not persisted.
-  - **Not affected:** there is no SFTP browser, and broadcast only sends
-    keystrokes.
+  - **File transfer:** FTP, FTPS and SFTP use the existing credential services
+    through their file-browser connection controller; see [file transfer](file-transfer.md).
+    Broadcast only sends keystrokes and does not resolve credentials.
 
 ## Moving credentials to another computer
 

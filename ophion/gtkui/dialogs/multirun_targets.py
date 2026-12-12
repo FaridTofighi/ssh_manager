@@ -14,9 +14,14 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Pango  # type: ignore  # noqa: E402
 
+from ..constants import Icons  # noqa: E402
+from ..multirun_presentation import host_matches  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
-from ..theme.tokens import Space  # noqa: E402
+from ..theme.tokens import Space as Space  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..widgets.management import (ActionBar, configure_dialog, configure_plain_tooltip,
+                                  configure_table)  # noqa: E402
+from .multirun_layout import build_target_filters, populate_targets, reveal_selected_targets  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
 
 COL_CHECKED, COL_LABEL, COL_KIND, COL_KEY, COL_SEARCH, COL_PROTOCOL, COL_TAGS, COL_MIXED, COL_DETAIL = range(9)
@@ -30,24 +35,12 @@ class TargetChooserDialog(BaseDialog):
         self.selected: Set[str] = set(selected)
         self._visible: Optional[Set[str]] = None  # row ids that pass the filters (None: everything)
 
-        filters = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text(_("Search hosts"))
-        set_accessible_name(self.search, _("Search hosts"))
-        self.search.connect("search-changed", lambda *_a: self.refilter())
-        filters.pack_start(self.search, True, True, 0)
-        self.search.set_width_chars(10)  # the entries expand; their default 150 px minimum widened the dialog
-        self.tag = Gtk.Entry()
-        self.tag.set_placeholder_text(_("Tag"))
-        self.tag.set_width_chars(8)
-        set_accessible_name(self.tag, _("Only hosts with this tag"))
-        self.tag.connect("changed", lambda *_a: self.refilter())
-        filters.pack_start(self.tag, False, False, 0)
-        self.ssh_only = Gtk.CheckButton.new_with_mnemonic(_("_SSH hosts only"))
-        self.ssh_only.set_active(True)
-        self.ssh_only.connect("toggled", lambda *_a: self.refilter())
-        filters.pack_start(self.ssh_only, False, False, 0)
-        self.add_body(filters)
+        configure_dialog(self, _("Choose Hosts"),
+                         _("Select individual hosts or the matching hosts in a group."), Icons.HOST)
+        self.search: Gtk.SearchEntry
+        self.tag: Gtk.Entry
+        self.ssh_only: Gtk.CheckButton
+        self.add_body(build_target_filters(self))
 
         self.store = Gtk.TreeStore(bool, str, str, str, str, str, str, bool, str)
         self._build(tree, key)
@@ -69,6 +62,8 @@ class TargetChooserDialog(BaseDialog):
         detail = Gtk.CellRendererText()
         detail.set_property("style", Pango.Style.ITALIC)
         self.view.append_column(Gtk.TreeViewColumn("", detail, text=COL_DETAIL))
+        configure_table(self.view)
+        configure_plain_tooltip(self.view, COL_DETAIL)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_shadow_type(Gtk.ShadowType.IN)
@@ -76,42 +71,28 @@ class TargetChooserDialog(BaseDialog):
         scroller.add(self.view)
         self.add_body(scroller, expand=True)
 
-        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
+        actions = ActionBar()
         select = Gtk.Button.new_with_mnemonic(_("Select _All Matches"))
         select.connect("clicked", lambda *_a: self.select_matches(True))
         clear = Gtk.Button.new_with_mnemonic(_("C_lear Matches"))
         clear.connect("clicked", lambda *_a: self.select_matches(False))
-        actions.pack_start(select, False, False, 0)
-        actions.pack_start(clear, False, False, 0)
+        actions.append(select)
+        actions.append(clear)
         self.count = Gtk.Label()
-        self.count.set_xalign(1.0)
-        actions.pack_end(self.count, False, False, 0)
+        self.count.set_line_wrap(True)
+        self.count.set_xalign(0.0)
         self.add_body(actions)
+        self.add_body(self.count)
+        self.set_initial_focus(self.search)
         self.add_cancel()
         self.add_primary(_("_Use These Hosts"))
         self.refilter()
+        reveal_selected_targets(self)
 
     # ------------------------------------------------------------- model
     def _build(self, tree: Dict[str, Dict[str, object]], key) -> None:
         self._hosts: Dict[str, Gtk.TreeIter] = {}
-        for parent_name in sorted(tree, key=str.casefold):
-            parent = self.store.append(None, [False, parent_name, GROUP, f"g:{parent_name}", parent_name.lower(),
-                                              "", "", False, ""])
-            for child_name in sorted(tree[parent_name], key=str.casefold):
-                group = tree[parent_name][child_name]
-                holder = parent
-                if child_name:
-                    holder = self.store.append(parent, [False, child_name, GROUP, f"g:{parent_name}/{child_name}",
-                                                        child_name.lower(), "", "", False, ""])
-                for host in sorted(getattr(group, "hosts", []), key=lambda h: h.alias.casefold()):
-                    host_key = key(host)
-                    hostname = host.option("hostname") or ""
-                    protocol = getattr(host, "protocol", "ssh") or "ssh"
-                    tags = (host.option("tags") or "").lower()
-                    detail = hostname if protocol == "ssh" else f"{hostname} · {protocol}"
-                    self._hosts[host_key] = self.store.append(holder, [
-                        host_key in self.selected, host.alias, HOST, host_key,
-                        f"{host.alias} {hostname}".lower(), protocol, f",{tags.replace(' ', '')},", False, detail])
+        populate_targets(self, tree, key, GROUP, HOST)
         self._update_groups()
 
     def _update_groups(self) -> None:
@@ -136,13 +117,8 @@ class TargetChooserDialog(BaseDialog):
 
     # ----------------------------------------------------------- filters
     def _host_passes(self, row) -> bool:
-        needle = self.search.get_text().strip().lower()
-        tag = self.tag.get_text().strip().lower()
-        if needle and needle not in row[COL_SEARCH]:
-            return False
-        if tag and f",{tag}," not in row[COL_TAGS]:
-            return False
-        return not (self.ssh_only.get_active() and row[COL_PROTOCOL] != "ssh")
+        return host_matches(row[COL_SEARCH], row[COL_TAGS], row[COL_PROTOCOL],
+                            self.search.get_text(), self.tag.get_text(), self.ssh_only.get_active())
 
     def refilter(self) -> None:
         filtering = bool(self.search.get_text().strip() or self.tag.get_text().strip() or self.ssh_only.get_active())
@@ -219,4 +195,6 @@ class TargetChooserDialog(BaseDialog):
         return set(self.selected) if is_accept(response) else None
 
 
-__all__ = ["TargetChooserDialog"]
+HostSelectionDialog = TargetChooserDialog
+
+__all__ = ["TargetChooserDialog", "HostSelectionDialog"]

@@ -18,7 +18,7 @@ from ...secure_store import SecureStoreError  # noqa: E402
 from ...host_utils import host_option  # noqa: E402
 from ...templates import HostTemplate, built_in_templates  # noqa: E402
 from ..dialogs.base import is_accept  # noqa: E402
-from . import environment_actions  # noqa: E402
+from . import environment_actions, host_destination, host_move  # noqa: E402
 from ..dialogs.bulk_tag import BulkTagDialog  # noqa: E402
 from ..dialogs.group_picker import GroupPickerDialog  # noqa: E402
 from ..dialogs.host_dialog import HostDialog  # noqa: E402
@@ -84,12 +84,19 @@ class HostActions(ControllerBase):
     def pick_group(self, title: str, **kwargs) -> Optional[Tuple[str, str, bool]]:
         """Run a :class:`GroupPickerDialog`; return ``(parent, child, create_child)``."""
 
+        self._picked_destination = None
+        operation = kwargs.pop("operation_context", None)
         colors = getattr(self.win, "colors", None)
         if colors is not None:
             kwargs.setdefault("color_for", colors.item_color_for)  # folder icons as in the tree
-        picker = GroupPickerDialog(self.win, self.win.manager, title, **kwargs)
+        picker = GroupPickerDialog(kwargs.pop("transient_for", self.win), self.win.manager, title, **kwargs)
         try:
-            return picker.selected() if is_accept(picker.run()) else None
+            if operation is not None:
+                picker.configure_operation(operation.fields, operation.destination_error)
+            if not is_accept(picker.run()):
+                return None
+            self._picked_destination = getattr(picker, "destination", None)
+            return picker.selected()
         finally:
             picker.destroy()
 
@@ -97,6 +104,9 @@ class HostActions(ControllerBase):
                         child: str) -> Tuple[Optional[HostEntry], Optional[str], Optional[PasswordChoice]]:
         """Run ``dialog``; return ``(host, shared credential id, password choice)`` (``host`` None = cancelled)."""
 
+        flow = getattr(dialog, "_inventory_destination_flow", None)
+        if isinstance(flow, host_destination.AddDestinationFlow):
+            return flow.run()
         try:
             if not is_accept(dialog.run()):
                 return None, None, None
@@ -113,7 +123,7 @@ class HostActions(ControllerBase):
         if private is not None:
             selected = private.based_on if store.get(private.based_on or "") else None
         elif host:
-            selected = store.shared_for_copy(key)
+            selected = getattr(host, "credential_reference", None) or store.shared_for_copy(key)
         else:
             selected = None
         private_has_password: Optional[bool] = None
@@ -205,45 +215,7 @@ class HostActions(ControllerBase):
         ``prefill`` (an unsaved Quick Connect host) fills the dialog ("Save to Inventory").
         """
 
-        target = self.selected_target()
-        create_child = False
-        if target is not None:
-            parent, child = target
-        else:
-            parent, child = self.win.tree.infer_target_group()  # where the chooser starts
-            if parent and parent.startswith(SHARED_PREFIX):  # a shared inventory is read-only: one of yours
-                parent, child = None, None
-            selection = self.pick_group(
-                _("Choose a Group for the New Host"),
-                allow_new_child=True,
-                initial_parent=parent,
-                initial_child=child or None,
-                accept_label=_("_Continue"),
-            )
-            if not selection:
-                return
-            parent, child, create_child = selection
-
-        if prefill is not None:
-            dialog = self.host_dialog(prefill, for_copy=True)
-            dialog.set_title(_("Save to Inventory"))
-        else:
-            dialog = self.host_dialog(template_defaults=template.defaults if template else None)
-        host, cred_id, choice = self.run_host_dialog(dialog, parent, child)
-        if not host:
-            return
-        if create_child:
-            ok, msg = self.win.manager.create_child_group(parent, child)
-            self.log_event(msg, ok)
-            if not ok:
-                return
-        success, msg = self.win.manager.add_host(parent, child, host)
-        if not success:
-            self.log_event(msg, False)
-        if success:
-            _finish_host_save(self, host, cred_id, choice, msg)
-            self.win.tree.rebuild(refresh=True)
-            self.win.tree.select_host(parent, child, host.alias)
+        host_destination.prompt(self, template, prefill, _finish_host_save)
 
     def save_to_inventory(self, host: HostEntry) -> None:
         """Save an unsaved (Quick Connect) host: the host dialog, filled in, then a group to put it in."""
@@ -341,37 +313,7 @@ class HostActions(ControllerBase):
         host = self.win.tree.selected_host()
         if not host:
             return
-        selection = self.pick_group(
-            _("Move Host “{alias}”").format(alias=host.alias),
-            allow_new_child=True,
-            initial_parent=host.parent_group,
-            initial_child=host.child_group,
-            accept_label=_("_Move"),
-        )
-        if not selection:
-            return
-        target_parent, target_child, create_child = selection
-        binding = self.credential_store.binding_for_host(self.win.creds.credential_key(host))
-        success, msg = self.win.manager.move_hosts(
-            [(host.parent_group, host.child_group, host.alias)],
-            target_parent,
-            target_child,
-            create_child=create_child,
-        )
-        self.log_event(msg, success)
-        if success:
-            self.win.colors.move_host((host.parent_group, host.child_group, host.alias),
-                                      (target_parent, target_child, host.alias))
-            self.win.favorites.rename_host(self.win.creds.credential_key(host),
-                                           f"{target_parent}::{target_child}::{host.alias}")
-            if binding and not host.id:  # folder inventories key bindings by path; app-store ids are stable
-                self.win.creds.bind_credential(
-                    f"{target_parent}::{target_child}::{host.alias}",
-                    binding,
-                )
-                self.win.creds.bind_credential(self.win.creds.credential_key(host), None)
-            self.win.tree.rebuild(refresh=True)
-            self.win.tree.select_host(target_parent, target_child, host.alias)
+        host_move.run(self, [host], bulk=False)
 
     @requires_editable_inventory
     def delete_selected(self) -> None:
@@ -404,22 +346,7 @@ class HostActions(ControllerBase):
         hosts = self.win.tree.selected_hosts()
         if len(hosts) < 2:
             return
-        selection = self.pick_group(_("Move Selected Hosts"), allow_new_child=True, accept_label=_("_Move"))
-        if not selection:
-            return
-        target_parent, target_child, create_child = selection
-        key_list = [(h.parent_group, h.child_group, h.alias) for h in hosts]
-        ok, msg = self.win.manager.move_hosts(key_list, target_parent, target_child, create_child=create_child)
-        self.log_event(msg, ok)
-        if ok:
-            for parent, child, alias in key_list:
-                self.win.creds.rebind_credential(
-                    f"{parent}::{child}::{alias}",
-                    f"{target_parent}::{target_child}::{alias}",
-                )
-                self.win.favorites.rename_host(f"{parent}::{child}::{alias}", f"{target_parent}::{target_child}::{alias}")
-                self.win.colors.move_host((parent, child, alias), (target_parent, target_child, alias))
-            self.win.tree.rebuild(refresh=True)
+        host_move.run(self, hosts, bulk=True)
 
     @requires_editable_inventory
     def bulk_tag_selected(self) -> None:

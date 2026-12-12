@@ -21,12 +21,15 @@ from gi.repository import Gdk, Gtk, Pango  # type: ignore  # noqa: E402
 from ... import ssh_keys as K  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..tasks import run_task  # noqa: E402
-from ..theme.tokens import Level, Space  # noqa: E402
-from ..widgets.forms import FormSection  # noqa: E402
+from ..theme.tokens import Level, Size, Space as Space  # noqa: E402
+from ..widgets.forms import FormRow, FormSection as FormSection, wrapped_label  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from ..widgets.secret_entry import SecretEntry  # noqa: E402
 from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
-from .confirm import confirm, show_message  # noqa: E402
+from ..widgets.management import configure_dialog, configure_plain_tooltip  # noqa: E402
+from .ssh_keys_layout import KeyPresentation, generation_form  # noqa: E402
+from .confirm import show_message  # noqa: E402
+from .ssh_keys_secondary import confirm, rename_key  # noqa: E402
 
 (COL_ICON, COL_NAME, COL_TYPE, COL_FINGERPRINT, COL_COMMENT, COL_PASSPHRASE, COL_PUBLIC, COL_USED, COL_PATH,
  COL_TOOLTIP) = range(10)
@@ -45,10 +48,8 @@ def _mono_view(text: str) -> Gtk.TextView:
 
 def show_public_key(parent: Optional[Gtk.Window], name: str, line: str) -> None:
     dialog = BaseDialog(parent, _("Public Key: {name}").format(name=name), size=DialogSize.MEDIUM)
-    help_text = Gtk.Label(label=_("Add this line to ~/.ssh/authorized_keys on a server to log in with the key."))
-    help_text.set_xalign(0.0)
-    help_text.set_line_wrap(True)
-    dialog.add_body(help_text)
+    configure_dialog(dialog, _("Public key: {name}").format(name=name),
+                     _("Add this public line to ~/.ssh/authorized_keys on a server to log in with the key."), "sshm-key")
     view = _mono_view(line)
     set_accessible_name(view, _("Public key line"))
     scroller = Gtk.ScrolledWindow()
@@ -74,38 +75,17 @@ class GenerateKeyDialog(BaseDialog):
         self.controller = controller
         self.result: Optional[K.KeyInfo] = None
         self._worker_id = 0
-        section = FormSection()
-        self.name = Gtk.Entry(text=controller.suggest("id_ed25519"))
-        self.name_row = section.add(_("File _name"), self.name)
-        self.kind = Gtk.ComboBoxText()
-        for index, (_kind, _bits, label) in enumerate(KINDS):
-            self.kind.append(str(index), label)
-        self.kind.set_active(0)
-        section.add(_("_Type"), self.kind)
-        self.comment = Gtk.Entry(text=controller.default_comment())
-        section.add(_("_Comment"), self.comment)
-        self.passphrase = SecretEntry(_("Passphrase"), show_strength=True)
-        section.add(_("_Passphrase"), self.passphrase)
-        self.confirm = SecretEntry(_("Repeat the passphrase"))
-        self.confirm_row = section.add(_("Con_firm"), self.confirm)
-        self.add_body(section)
-        self.remember = Gtk.CheckButton.new_with_mnemonic(_("_Remember the passphrase in Ophion (encrypted)"))
-        self.add_body(self.remember)
-        self.warning = Gtk.Label()
-        self.warning.set_xalign(0.0)
-        self.warning.set_line_wrap(True)
-        self.add_body(self.warning)
-        detail = Gtk.Label(label=_("Saved in {folder} (the private key 0600). With a passphrase the key is encrypted "
-                                   "in OpenSSH format.").format(folder=controller.ssh_dir)
-                           if K.bcrypt_available() else
-                           _("bcrypt is not installed: RSA and ECDSA keys with a passphrase use the encrypted PEM "
-                             "format; Ed25519 keys need bcrypt for a passphrase."))
-        detail.set_xalign(0.0)
-        detail.set_line_wrap(True)
-        detail.get_style_context().add_class("form-help")
-        self.add_body(detail)
-        self.spinner = Gtk.Spinner()
-        self.add_body(self.spinner)
+        self.name: Gtk.Entry
+        self.name_row: FormRow
+        self.kind: Gtk.ComboBoxText
+        self.comment: Gtk.Entry
+        self.passphrase: SecretEntry
+        self.confirm: SecretEntry
+        self.confirm_row: FormRow
+        self.remember: Gtk.CheckButton
+        self.warning: Gtk.Label
+        self.spinner: Gtk.Spinner
+        generation_form(self, K, KINDS, SecretEntry)
         self.add_cancel()
         self.add_primary(_("_Generate"))
         self._remember_touched = False
@@ -211,13 +191,17 @@ class GenerateKeyDialog(BaseDialog):
 def ask_passphrase(parent: Optional[Gtk.Window], title: str, check: Callable[[str], bool]) -> Optional[str]:
     from .secrets import UnlockDialog
 
-    return UnlockDialog(parent, title, title, _("The passphrase of the key."), check,
-                        error_text=_("The passphrase is not correct.")).ask()
+    dialog = UnlockDialog(parent, title, title, _("The passphrase of the key."), check,
+                          error_text=_("The passphrase is not correct."))
+    from .ssh_keys_secondary import style_secret
+
+    style_secret(dialog)
+    return dialog.ask()
 
 
 class SshKeysDialog(BaseDialog):
     def __init__(self, parent: Optional[Gtk.Window], controller, *, select: str = "") -> None:
-        BaseDialog.__init__(self, parent, _("SSH Keys"), size=DialogSize.LARGE, height=480)
+        BaseDialog.__init__(self, parent, _("SSH Keys"), size=DialogSize.LARGE, height=640)
         self.controller = controller
         self.infos: dict = {}
         # Test hooks.
@@ -232,7 +216,6 @@ class SshKeysDialog(BaseDialog):
         self.show_public: Callable[[str, str], None] = lambda name, line: show_public_key(self, name, line)
         self.deploy: Callable[[K.KeyInfo], None] = lambda info: None  # set by the deploy feature
 
-        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
         self.buttons = {}
         for name, label, callback in (("generate", _("_Generate…"), self.generate),
                                       ("import", _("_Import…"), self.import_key),
@@ -247,20 +230,9 @@ class SshKeysDialog(BaseDialog):
             button = Gtk.Button.new_with_mnemonic(label)
             button.connect("clicked", lambda _b, cb=callback: cb())
             self.buttons[name] = button
-        # Three lines: two of five buttons were wider than the dialog (821 px for 760).
-        rows = (("generate", "import", "deploy"), ("copy", "show", "derive"),
-                ("passphrase", "rename", "delete", "reveal"))
-        for names in rows:
-            line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-            for name in names:
-                line.pack_start(self.buttons[name], False, False, 0)
-            toolbar.pack_start(line, False, False, 0)
-        toolbar.set_orientation(Gtk.Orientation.VERTICAL)
-        self.add_body(toolbar)
-
         self.store = Gtk.ListStore(str, str, str, str, str, str, str, str, str, str)
         self.view = Gtk.TreeView(model=self.store)
-        self.view.set_tooltip_column(COL_TOOLTIP)
+        configure_plain_tooltip(self.view, COL_TOOLTIP)
         set_accessible_name(self.view, _("SSH keys"))
         name_column = Gtk.TreeViewColumn(_("Name"))
         icon = Gtk.CellRendererPixbuf()
@@ -281,15 +253,16 @@ class SshKeysDialog(BaseDialog):
             col.set_resizable(True)
             col.set_expand(column in (COL_FINGERPRINT, COL_COMMENT))
             self.view.append_column(col)
+        self.presentation = KeyPresentation(self)
         self.view.get_selection().connect("changed", lambda *_a: self._sync())
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_shadow_type(Gtk.ShadowType.IN)
+        scroller.set_min_content_height(Size.TREE_ROW * 5)
         scroller.add(self.view)
         self.add_body(scroller, expand=True)
-        self.status = Gtk.Label()
-        self.status.set_xalign(0.0)
-        self.status.get_style_context().add_class("form-help")
+        self.presentation.mount_details()
+        self.status = wrapped_label("", css_class="form-help")
         self.add_body(self.status)
         self.add_primary(_("_Close"), Gtk.ResponseType.CLOSE)
         self.refresh(select=select)
@@ -318,12 +291,14 @@ class SshKeysDialog(BaseDialog):
                                _("{path} does not exist, but hosts still use it as their identity file.").format(
                                    path=path)])
         self.status.set_text(_("Keys in {folder}").format(folder=self.controller.ssh_dir))
-        if select:
+        if select and not self.select(select):
+            self.presentation.search.set_text("")
+            self.presentation.refilter()
             self.select(select)
         self._sync()
 
     def select(self, path: str) -> bool:
-        for row in self.store:
+        for row in self.presentation.filter:
             if row[COL_PATH] == str(path):
                 self.view.get_selection().select_iter(row.iter)
                 return True
@@ -340,6 +315,7 @@ class SshKeysDialog(BaseDialog):
         for name in ("passphrase", "rename", "delete", "reveal"):
             self.buttons[name].set_sensitive(info is not None)
         self.buttons["derive"].set_sensitive(bool(info and not info.public_line and info.encrypted))
+        self.presentation.sync()
 
     # ----------------------------------------------------------- actions
     def generate(self) -> Optional[K.KeyInfo]:
@@ -423,6 +399,9 @@ class SshKeysDialog(BaseDialog):
         dialog = NewSecretDialog(self, _("Change Passphrase"), _("New passphrase for {name}").format(name=info.name),
                                  accept_label=_("_Change"), current_label=_("C_urrent"),
                                  verify_current=check if info.encrypted else None)
+        from .ssh_keys_secondary import style_secret
+
+        style_secret(dialog)
         remember = Gtk.CheckButton.new_with_mnemonic(_("_Remember the passphrase in Ophion (encrypted)"))
         remember.set_active(True)
         dialog.add_body(remember)
@@ -448,8 +427,7 @@ class SshKeysDialog(BaseDialog):
         return True
 
     def _ask_rename(self, current: str) -> Optional[str]:
-        return self.controller.win._prompt_text(_("Rename Key"), _("New file name:"), current,
-                                                accept_label=_("_Rename"))
+        return rename_key(self, current)
 
     def rename(self) -> Optional[K.KeyInfo]:
         info = self.selected()

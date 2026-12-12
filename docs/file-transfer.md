@@ -127,8 +127,11 @@ Double-click an FTP, FTPS or SFTP host to open a **file-browser tab**:
   tab menu hide or disable them.
 - **Layout:** the local pane (this computer) and the remote pane (the
   server) side by side. "Show only the server's files" hides the local side.
-  - **Toolbar:** Back, Forward, Up, Home, Refresh, New folder, Rename,
-    Delete, Show hidden.
+  - **Identity:** Local — This computer and Remote — the actual Host alias.
+    Upload and Download act on the selected entries through the existing transfer controller.
+  - **Navigation row:** Back, Forward, Up, Home, Refresh.
+  - **Management row:** New folder, Rename, Delete, Show hidden; existing capability
+    and read-only checks remain authoritative.
   - **Path bar:** breadcrumbs; Ctrl+L types a location (completing loaded
     folder names). An invalid location shows an error and keeps the old
     folder.
@@ -344,3 +347,43 @@ Stored as `file_transfer` in the settings file.
   checksums.
 - **Integration test servers:** small fakes in `tests/`. `pyftpdlib` is not
   needed, and `SSHM_SKIP_INTEGRATION=1` skips the socket tests.
+
+
+## Shared Relay workspace presentation
+
+FTP, FTPS and SFTP use one native dual-pane composition. The workspace tools show
+protocol, truthful security state, bookmarks/recent directories, connection log,
+Transfers and remote-only mode. The existing session status bar remains authoritative.
+Verified FTPS/SFTP show “Encryption required” until connected; FTP and unverified
+FTPS retain explicit warnings. No authentication or trust policy changes.
+
+Each pane separates identity, navigation, bounded editable breadcrumbs, contextual
+filter, file-management actions, the native table and a contextual footer. Full
+paths/names remain available through editing or tooltips. The footer reports total,
+shown and selected counts and the existing selected-size calculation. Empty,
+filtered-empty, loading, disconnected and error states remain distinct. “No visible
+files” also covers directories containing only hidden entries.
+
+The table retains Name, Size, Modified, Permissions and remote Owner/group, native
+sorting, resizing, selection, keyboard navigation and context actions. Relay folder,
+link and MIME icons use existing infrastructure; executable icons require actual
+mode bits. Secondary metadata yields to selected-row colors. Theme/density updates
+resize or redraw presentation without listing directories again. The resizable
+split and remote-only mode remain; this change adds no pane-width or column-preference
+persistence.
+
+Transfers retain actual progress, speed/ETA, pause/resume, cancellation, retry,
+reveal, clear-finished and speed limits. The collapsed panel's toggle shows the
+active-job count. Compact native job rows and wrapping actions preserve useful
+file-list space. Properties and conflict dialogs reuse shared Settings cards/fields;
+new-folder, rename, delete, trust and error prompts keep their existing native
+shared dialogs and handlers. No unsupported create-file, ownership-edit or transfer
+operation is added. FTP permission support still depends on the server accepting
+SITE CHMOD. Closed Properties dialogs reject delayed UI updates; a completed chmod
+still refreshes the live pane.
+
+For this redesign only, visual and interactive UI testing is **DEFERRED TO OWNER —
+EXPLICITLY AUTHORIZED**. Focused pure checks and static analysis do not establish
+runtime UI acceptance. Existing GUI tests, CI, approved artifacts and visual-reference
+rules are unchanged; affected file-workspace/dialog scenes await consolidated owner
+review. No screenshots, UI tests or full quality gate are run for this mission.

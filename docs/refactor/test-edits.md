@@ -1,5 +1,87 @@
 # Test edits (R4)
 
+## 2026-12-12 — Credentials layout recovery
+
+Additive `test_credential_presentation_state.py` contains 23 nonvisual cases covering
+stable-ID selection/action dispatch, stale and read-only eligibility, metadata-only
+search/provider summaries, no-result behavior, full-width composition, existing SSH
+Keys insertion, GTK API metadata and compact-shell idempotence/density updates. A
+synthetic encrypted export/import roundtrip checks existing shared-only export
+behavior. No GTK initialization/widgets, owner data, GUI validation or network.
+Together with unchanged credential-store, metadata and shared GTK-contract tests:
+61 pass, zero failures/skips. No existing tests, assertions, baselines, CI requirements
+or reference artifacts change. The mixed GUI export test module is not collected,
+because its display-check decorator initializes GTK even when only pure nodes are
+selected. Focused pure coverage uses the authoritative export service directly.
+
+## 2026-12-11 — Run Command structural layout correction
+
+Additive `test_multirun_layout_state.py` supplies 35 nonvisual cases: actual engine
+state counts, empty/results transitions, expansion/restore preserving buffers and
+selection, stream empty hints, density sizing, one-time splitter initialization,
+plain full metadata and source packing invariants. GTK API checks read GIRepository
+metadata without importing/initializing GTK or constructing widgets. Existing test
+modules remain unchanged. Combined focused selection:108 pass, zero failures/skips.
+An initial new receiver fixture covered only PyGObject `connect` and therefore had
+no native methods to check; it was replaced with the actual expand-button receiver.
+No assertion or existing coverage was weakened. UI/snapshot/full-gate testing stays
+deferred under the owner's explicit corrective-mission exemption.
+
+## 2026-12-11 — SSH config viewer binary-file safety follow-up
+
+Additive `test_config_viewer_safety.py` supplies 19 nonvisual cases for strict UTF-8
+and NUL rejection, lossless Unicode, missing/unreadable files, pre-write validation,
+Store database exclusion, single-file/Folder routing, noneditable read failures and
+failed imports retaining drafts. Temporary synthetic files and exact-method AST
+harnesses with plain ports only; no GTK initialization/widgets or owner files.
+Together with four unchanged existing config-viewer tests: 23 pass, no failures or
+skips. No existing assertions, CI selectors, reference artifacts or ratchets change.
+
+## 2026-12-11 — Inventory Destination Picker
+
+No existing assertions, skips, fixtures, CI selectors, baselines, architecture
+allowances or approved artifacts change. Additive pure tests cover destination
+hierarchy/search, stable identity, staged naming and backend revalidation; plain
+controller doubles cover retained drafts, cancellation, template/Quick Connect
+invocation, safe retries and failed-write publication across synthetic backends.
+No GTK objects, application initialization, remote infrastructure or owner inventory
+are used by these new tests.
+
+Existing `GroupPickerTests` in `test_child_group_chooser.py` assert the superseded
+combo/list cutoff and first-item auto-selection. They remain intact and unexecuted
+under the owner's explicit exemption. Future owner-accepted UI maintenance should
+cover the hierarchical model, explicit selection, independent search expansion,
+staged rows and persistent actions, preserving unrelated behavior and thresholds.
+This checkpoint does not claim those old presentation assertions or the full gate
+pass. Destination/Add Host references await consolidated owner approval.
+
+## 2026-12-11 — Universal Session Launcher and credential-aware Quick Connect
+
+No existing test/assertion/skip, fixture, CI selector, API baseline, architecture
+allowance or visual artifact changes. Three additive pure modules cover form-source
+isolation (20), request/lifecycle/protocol/identity/Broadcast publication (32), and
+authoritative credential/Split/Reconnect resolution (33). Fake ports and temporary
+synthetic stores only; no GTK initialization/widgets, GUI execution or network.
+Integrated selection:131 passed, zero failures/skips. A reserved pytest parameter
+name caused initial collection failure and was renamed; no assertion changed.
+RDP auth preparation was extracted to satisfy the unchanged class-growth ratchet.
+Existing UI assertions remain for CI; header and Quick Connect reference changes
+await consolidated owner review under the mission-specific testing exemption.
+
+## 2026-12-08 — Macro Management Activity Rail
+
+No existing test, assertion, skip, fixture, gate, API baseline, architecture allowance
+or visual artifact changes. Three additive modules supply64 pure cases:
+`test_macro_list.py` (13), `test_macro_management_coordinator.py` (15) and
+`test_macro_recording_lifecycle.py` (36). They cover metadata-only projections,
+explicit operation routing, retained view/catalog state, lifecycle cleanup,
+original connection identity, failed-save/retry/discard behavior, encrypted temporary
+store roundtrips and protected shutdown using fake ports rather than application
+widgets. The integrated selection also runs existing macro, Inventory and source
+contracts:158 passed, zero failures/skips. No GUI-driven tests execute under the
+owner exemption. Existing UI/reference assertions remain for normal CI; rail/list/
+recording-status differences await consolidated owner-approved reference maintenance.
+
 Allowed edits of existing tests: (a) deleting tests of code deleted in step 0.1 (the legacy Textual UI),
 (b) mechanical import-path / patch-target updates when a symbol moved and no shim can keep the old path,
 (c) new tests. Every (a) and (b) edit is listed here with its justification and commit.
@@ -372,3 +454,50 @@ under this mission's exemption. A future owner-accepted replacement should asser
 permanent rail navigation, one contextual tree, independent history, unchanged
 content readability/focus clearance and contextual chips. Do not weaken unrelated
 density, terminal-space, renderer or reference-integrity contracts.
+
+
+## 2026-12-08 — File Transfer Workspace redesign
+
+No existing tests, assertions, skips, fixtures, CI selectors, architecture allowances
+or visual artifacts are changed. Two additive GTK-free modules provide 46 cases for
+truthful security/availability presentation, job states/actions, existing conflict
+choices and delayed Properties result cancellation. The focused integration run
+also retains existing in-memory transfer, filesystem helper, settings/parser/log,
+API/architecture/alias/patch-target and stylesheet-source checks. No GUI-driven or
+network-backed tests run under the explicit owner exemption.
+
+Intentional UI changes require future consolidated reference maintenance for file
+panes, tools, table/header surfaces, security wording and transfer/properties/conflict
+presentation. Existing screenshot and interaction assertions remain for normal CI;
+no current visual/full-gate acceptance is implied by the nonvisual checkpoint.
+
+
+## 2026-12-11 — Eight management and operations tools
+
+Seven additive nonvisual modules provide 275 cases: management metadata (22),
+key/tunnel metadata (22), deployment (40), Host moves (56), export scope (47),
+export submission (28), and command/target presentation and lifecycle (60).
+Fixtures use synthetic metadata and temporary inventories or plain service doubles.
+AST harnesses execute exact orchestration methods without constructing GTK objects.
+The disjoint integrated existing selection adds 126 credential/trust/key/tunnel,
+command report/history, export/destination, stylesheet-source and compatibility cases.
+All 401 pass with zero failures/skips. No existing test/assertion, fixture, skip,
+ratchet, baseline, patch target, CI selector or reference artifact is changed.
+
+GUI-bearing modules and network-backed engine/deployment tests were deliberately
+not collected under the explicit owner exemption. This is not a skipped-test pass:
+interactive, rendered, visual and real-operation behavior remains owner-deferred.
+Intentional scene changes cover all eight managers/workspaces and related editors,
+confirmation/configuration/report surfaces. Existing UI/reference assertions remain
+for normal CI and future consolidated owner-approved maintenance. No complete-gate,
+snapshot, visual or remote-CI acceptance is implied.
+
+
+## 2026-12-11 — Management GTK API correction
+
+Add six metadata-only contract cases for the shared management helper's GTK method
+calls. GIRepository reads the GTK3 typelib without importing GTK, creating widgets
+or initializing a display. Parent/interface traversal avoids confusing inherited
+methods with missing APIs. The new check fails for the owner's reported
+`set_enable_grid_lines` error and passes with GTK3 `set_grid_lines`. Existing
+assertions and GUI tests remain unchanged. This check is not UI acceptance.

@@ -280,8 +280,8 @@ class InventoryController(ControllerBase):
         self.refresh_git_watch()
 
     def resolve_config_view_path(self) -> Path:
-        # Prefer explicit config file if base_dir is a file
-        if self.win.manager.base_dir.is_file():
+        # A Store base_dir is its database, never an editable SSH config.
+        if getattr(self.win.manager, "store", None) is None and self.win.manager.base_dir.is_file():
             return self.win.manager.base_dir
         candidates = [
             Path("~/.ssh/config").expanduser(),

@@ -17,6 +17,8 @@ from gi.repository import GLib  # type: ignore
 from ..auth_flow import MAX_ATTEMPTS, PasswordRequest, PasswordResolution, source_phrase
 from ..connection_state import ConnectionState, ConnectionStateMachine
 from ..secure_store import SecureStore, SecureStoreError
+from .controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
+from .i18n import _
 
 LOGGER = logging.getLogger("ophion.connector")  # its name before phase 4.3 moves it
 
@@ -257,19 +259,11 @@ class Connector:
         )
 
         provider = getattr(self, "_password_provider", None)
-        stored_password: Optional[str] = None
-        resolution: Optional[PasswordResolution] = None
-        if provider is not None:  # the same resolution as the terminal (credential → legacy)
-            try:
-                resolution = provider()
-                stored_password = resolution.password
-            except Exception as exc:  # pragma: no cover - provider problems never block a connect
-                LOGGER.warning("Password resolution failed: %s", type(exc).__name__)
-        else:
-            try:
-                stored_password = self.secure_store.get(host, port, username)
-            except SecureStoreError as exc:
-                LOGGER.warning("SecureStore get failed: %s", type(exc).__name__)
+        try:
+            stored_password, resolution = _connector_password(self, provider, host, port, username)
+        except TemporaryConnectionUnavailable:
+            _abort_temporary_connection(self)
+            return
 
         alias = str(getattr(host_cfg, "alias", "") or host)
         target = f"{username}@{host}:{port}"
@@ -303,6 +297,8 @@ class Connector:
                 password = pwd
                 typed = True
 
+            if not _temporary_provider_valid(self, provider):
+                return
             self._set_state(ConnectionState.AUTHENTICATING)
             result = self._try_paramiko(host_cfg, password, timeouts)
 
@@ -545,3 +541,42 @@ class Connector:
 
     def _queue_main(self, callback: Callable[..., None]) -> None:
         self._main_queue(callback, (), {})
+
+
+def _abort_temporary_connection(connector: Connector) -> None:
+    message = _("The selected credential changed or is unavailable. Open Quick Connect again.")
+    connector._notify_error(message)
+    connector._set_state(ConnectionState.ABORTED)
+    connector._cleanup()
+    connector._emit_aborted(message)
+
+
+def _temporary_provider_valid(connector: Connector, provider: object) -> bool:
+    if isinstance(provider, TemporaryPasswordProvider):
+        try:
+            provider.validate()
+        except TemporaryConnectionUnavailable:
+            _abort_temporary_connection(connector)
+            return False
+    return True
+
+
+def _connector_password(self: Connector, provider, host: str, port: int, username: str
+                        ) -> Tuple[Optional[str], Optional[PasswordResolution]]:
+    """Existing initial-password resolution, without any persistence or fallback changes."""
+    stored_password: Optional[str] = None
+    resolution: Optional[PasswordResolution] = None
+    if provider is not None:  # the same resolution as the terminal (credential → legacy)
+        try:
+            resolution = provider()
+            stored_password = resolution.password
+        except TemporaryConnectionUnavailable:
+            raise
+        except Exception as exc:  # pragma: no cover - provider problems never block a connect
+            LOGGER.warning("Password resolution failed: %s", type(exc).__name__)
+    else:
+        try:
+            stored_password = self.secure_store.get(host, port, username)
+        except SecureStoreError as exc:
+            LOGGER.warning("SecureStore get failed: %s", type(exc).__name__)
+    return stored_password, resolution

@@ -1,5 +1,71 @@
 # Native configuration design standard: Settings and Hosts
 
+The [Management and Operations Workspace standard](management-design-system.md)
+extends these components to existing resource managers and operations tools.
+Settings action-group compatibility functions delegate to shared native helpers;
+the accepted Settings composition and behavior remain unchanged.
+
+## Inventory destination selection
+
+`GroupPickerDialog` is the reusable Choose destination surface. Its public
+constructor and `(parent, child, create_child)` result remain compatible with
+existing Move and group-creation callers. `DestinationTree` presents actual
+folders and configuration-file containers through one native TreeStore. Store
+UUIDs identify destinations; Folder paths retain their existing backend semantics.
+Environment, Tag and Favorites grouping labels are not writable destinations.
+
+Reuse BaseDialog response actions, Settings headers/sections/validation, semantic
+icons and `.settings-window` Relay surfaces. Destination-tree surface rules are
+scoped to that component. The resizable Large dialog uses the existing 760px width
+and 600px initial height, density scaling and monitor clamping. Only its tree scrolls;
+header, full-path summary and footer remain outside the scroller. Native focus
+outlines remain enabled. Actual geometry and accessibility require owner inspection.
+
+Search matches case-insensitive names and full paths across collapsed branches.
+Results retain ancestors, labelled as context where they do not match. Ordinary
+expansion is separate from temporary search reveal. Filtering never selects a
+replacement or changes the main Sidebar. Full paths remain accessible in tooltips
+and the selectable, wrapping summary. Counts describe directly contained Hosts,
+excluding descendants, from cached Inventory metadata. Initial selection is explicit
+only; expanding a row never submits the dialog.
+
+New folder opens a temporary name form under the selected writable container.
+Staged rows are labelled **New — not created**. Store parents can hold Hosts directly.
+For Folder inventories, directories are creation/navigation anchors and configuration
+files are Host destinations; files cannot contain new folders. Backend validators,
+duplicate matching and `.conf` normalization remain authoritative. No artificial
+root is created. An empty inventory needs a group through existing Inventory actions;
+empty nested filesystem directories absent from the authoritative tree are not
+discovered by a new filesystem scan.
+
+Add Host uses an unambiguous real writable selection directly, including templates
+and explicit Quick Connect Save to Inventory. Organization contains a retained
+Inventory location card and Change action opening this same picker. Changing or
+cancelling a choice never rebuilds Host fields or changes authentication, protocol,
+Environment, tags or notes. Edit Host retains its existing behavior; Move remains
+a separate existing action using the shared picker.
+
+The GTK-free `destinations` module owns projection, search, staging and authority
+checks. `controllers.host_destination` owns the Add Host write sequence. Presentation
+widgets never persist Inventory. Submission checks Store UUID/path/store identity
+and Folder base/file/ancestor identity before mutation. Removed, moved, replaced
+or unavailable destinations require reselection. Folder inventories have no durable
+UUID: identity checking begins at capture; this does not add cross-process atomic
+locking or change backend transactions.
+
+New folders stay staged until Host acceptance. The existing create-group then
+add-host writes remain separate. If the group saves but Host saving fails, retain
+the form and report the partial outcome. Keep that folder on cancellation and never
+automatically delete it; retry uses the existing created group. Failed Host writes
+retain the backend's existing isolation and do not publish a new Host. Host
+and credential writes remain independent, with existing partial-outcome feedback.
+
+For this 2026-12-11 mission:
+**Visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.**
+Destination and Add Host scenes intentionally change. GUI tests, screenshots,
+snapshots and reference generation/approval are deferred. Approved artifacts,
+comparators, thresholds, masks and normal CI remain unchanged.
+
 The owner-authorized Settings redesign translates `Redesign Settings UI.zip`
 (SHA-256 `a8c52a40e3763f2bf1718c8b511f3d596cf9312f2da45d422016a7d1eba456e5`)
 into native GTK3. The prototype defines visual direction; Ophion defines actual

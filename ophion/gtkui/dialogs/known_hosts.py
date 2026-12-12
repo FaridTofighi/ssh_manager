@@ -17,15 +17,16 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, Pango as Pango  # type: ignore  # noqa: E402
 
 from ... import known_hosts as KH  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..tasks import run_task  # noqa: E402
-from ..theme.tokens import Level, Space  # noqa: E402
-from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..theme.tokens import Level, Space as Space  # noqa: E402
+from ..widgets.icon_button import set_accessible_name as set_accessible_name  # noqa: E402
 from .base import BaseDialog, DialogSize  # noqa: E402
 from .confirm import ConfirmDialog, confirm, show_message  # noqa: E402
+from .known_hosts_presentation import KnownHostsPresentation  # noqa: E402
 
 (COL_HOST, COL_ADDRESS, COL_TYPE, COL_FINGERPRINT, COL_LINE, COL_MARKER, COL_COMMENT, COL_SENSITIVE,
  COL_ENTRY, COL_HOST_KEY, COL_TOOLTIP) = range(11)
@@ -47,7 +48,7 @@ class KnownHostsDialog(BaseDialog):
     def __init__(self, parent: Optional[Gtk.Window], path: Optional[Path] = None,
                  hosts: Sequence[KH.InventoryHost] = (), *, host_key: str = "",
                  notify: Optional[Notify] = None) -> None:
-        BaseDialog.__init__(self, parent, _("Known Hosts"), size=DialogSize.LARGE, height=560)
+        BaseDialog.__init__(self, parent, _("Known Hosts"), size=DialogSize.LARGE, height=720)
         self.file = KH.KnownHostsFile(path)
         self.hosts = list(hosts)
         self.host_key = host_key
@@ -73,90 +74,22 @@ class KnownHostsDialog(BaseDialog):
 
     # ----------------------------------------------------------------- build
     def _build(self) -> None:
-        # The views, then the filter: on one line with unwrapped names they made the dialog 1124 px wide.
-        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.S)
-        group: Optional[Gtk.RadioButton] = None
-        self.view_buttons: Dict[str, Gtk.RadioButton] = {}
-        switcher = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        switcher.get_style_context().add_class("linked")
-        for view, label in _views():
-            button = Gtk.RadioButton.new_with_label_from_widget(group, label)
-            button.set_mode(False)  # a toggle button, not a radio dot
-            text = button.get_child()
-            text.set_line_wrap(True)
-            text.set_max_width_chars(20)
-            text.set_justify(Gtk.Justification.CENTER)
-            button.connect("toggled", self._on_view_toggled, view)
-            switcher.pack_start(button, False, False, 0)
-            self.view_buttons[view] = button
-            group = group or button
-        top.pack_start(switcher, False, False, 0)
-        self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text(_("Filter"))
-        set_accessible_name(self.search, _("Filter known hosts"))
-        self.search.connect("search-changed", lambda *_a: self._refilter())
-        top.pack_start(self.search, False, False, 0)
-        self.add_body(top)
-
-        self.store = Gtk.ListStore(str, str, str, str, int, str, str, bool, int, str, str)
-        self.filtered = self.store.filter_new()
-        self.filtered.set_visible_func(self._visible)
-        self.tree = Gtk.TreeView(model=self.filtered)
-        self.tree.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
-        self.tree.set_tooltip_column(COL_TOOLTIP)
-        set_accessible_name(self.tree, _("Known hosts entries"))
-        for title, column, mono, expand in ((_("Host"), COL_HOST, False, True), (_("Address"), COL_ADDRESS, False, True),
-                                            (_("Key type"), COL_TYPE, False, False),
-                                            (_("SHA256 fingerprint"), COL_FINGERPRINT, True, True),
-                                            (_("Line"), COL_LINE, False, False), (_("Marker"), COL_MARKER, False, False),
-                                            (_("Comment"), COL_COMMENT, False, True)):
-            cell = Gtk.CellRendererText()
-            cell.set_property("ellipsize", Pango.EllipsizeMode.END)
-            if mono:
-                cell.set_property("family", "monospace")
-            col = Gtk.TreeViewColumn(title, cell, text=column, sensitive=COL_SENSITIVE)
-            col.set_resizable(True)
-            col.set_expand(expand)
-            col.set_sort_column_id(column)
-            self.tree.append_column(col)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.add(self.tree)
-        self.add_body(scroller, expand=True)
-
-        self.status = Gtk.Label()
-        self.status.set_xalign(0.0)
-        self.status.get_style_context().add_class("form-help")
-        self.add_body(self.status)
-
-        # Two lines (the selection, then files): seven buttons on one line were wider than the dialog.
-        actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        lines = [Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S) for _line in range(2)]
-        for line in lines:
-            actions.pack_start(line, False, False, 0)
-
-        def button(label: str, callback: Callable[[], object], tooltip: str = "", line: int = 0) -> Gtk.Button:
-            widget = Gtk.Button.new_with_mnemonic(label)
-            if tooltip:
-                widget.set_tooltip_text(tooltip)
-            widget.connect("clicked", lambda *_a: callback())
-            lines[line].pack_start(widget, False, False, 0)
-            return widget
-
-        self.copy_button = button(_("_Copy Fingerprint"), self.copy_fingerprints)
-        self.delete_button = button(_("_Delete Selected…"), self.delete_selected)
-        self.forget_button = button(_("_Forget Key for This Host…"), self.forget_host)
-        self.forget_button.set_no_show_all(not self.host_key)
-        self.verify_button = button(_("_Verify Host Key Now…"), self.verify_selected,
-                                    _("Connect without logging in and compare the server's key with the stored one"),
-                                    line=1)
-        button(_("_Import…"), self.import_file, _("Add the entries of another known_hosts file"), line=1)
-        button(_("E_xport Selected…"), self.export_selected, line=1)
-        button(_("_Backup Folder"), self.show_backup_folder, line=1)
-        self.add_body(actions)
-        self.add_primary(_("_Close"), Gtk.ResponseType.CLOSE)
-        self.tree.get_selection().connect("changed", lambda *_a: self._sync_buttons())
-        self._sync_buttons()
+        self.view_buttons: Dict[str, Gtk.RadioButton]
+        self.search: Gtk.SearchEntry
+        self.store: Gtk.ListStore
+        self.filtered: Gtk.TreeModelFilter
+        self.tree: Gtk.TreeView
+        self.status: Gtk.Label
+        self.copy_button: Gtk.Button
+        self.delete_button: Gtk.Button
+        self.forget_button: Gtk.Button
+        self.verify_button: Gtk.Button
+        columns = ((_("Host"), COL_HOST, False, True), (_("Address"), COL_ADDRESS, False, True),
+                   (_("Key type"), COL_TYPE, False, False),
+                   (_("SHA256 fingerprint"), COL_FINGERPRINT, True, True),
+                   (_("Line"), COL_LINE, False, False), (_("Marker"), COL_MARKER, False, False),
+                   (_("Comment"), COL_COMMENT, False, True))
+        self._presentation = KnownHostsPresentation(self, _views(), columns, COL_SENSITIVE, COL_TOOLTIP)
 
     # -------------------------------------------------------------- loading
     def reload(self) -> None:
@@ -298,6 +231,7 @@ class KnownHostsDialog(BaseDialog):
         shown = len(self.filtered)
         self.status.set_text(ngettext("{n} row · {path}", "{n} rows · {path}", shown).format(
             n=shown, path=self.file.path))
+        self._presentation.refiltered()
 
     def _on_view_toggled(self, button: Gtk.RadioButton, view: str) -> None:
         if button.get_active() and view != self.view:

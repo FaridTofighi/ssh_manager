@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
 
 from . import Component
+from ..controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gtk  # type: ignore
@@ -461,6 +462,8 @@ class TabAuth(Component):
         if self._tab._password_provider is not None:
             try:
                 return self._tab._password_provider()
+            except TemporaryConnectionUnavailable:
+                raise
             except Exception as exc:  # storage problems never block a connect
                 self._g.LOGGER.warning("password resolution failed: %s", type(exc).__name__)
                 return self._g.NO_PASSWORD
@@ -499,6 +502,8 @@ class TabAuth(Component):
         worked in this tab → the resolution (credential → legacy). Nothing is saved.
         """
 
+        if not _temporary_attempt_allowed(self):
+            return False, None
         helper_available = self._g.shutil.which("sshpass") is not None
         alias = self._tab._host.alias
         if override_password is not None:
@@ -511,7 +516,9 @@ class TabAuth(Component):
         if self._tab._session_password and helper_available:
             self._tab._password_source = "session"
             return True, self._tab._session_password
-        resolution = self._tab._resolve_password()
+        resolution = _resolve_attempt_password(self)
+        if resolution is None:
+            return False, None
         self._tab._resolution = resolution
         self._tab._flow.stored = resolution.password  # a typed password equal to it is never offered again
         stored_password = resolution.password
@@ -692,3 +699,31 @@ class TabAuth(Component):
                 marker.unlink()
             except OSError:
                 pass
+
+
+def _temporary_attempt_allowed(auth: TabAuth) -> bool:
+    """Do not send a cached password after a temporary saved reference changes."""
+
+    tab = auth._tab
+    provider = tab._password_provider
+    if not isinstance(provider, TemporaryPasswordProvider):
+        return True
+    tab._session_password = None
+    try:
+        provider.validate()
+    except TemporaryConnectionUnavailable:
+        tab._set_status("Connection failed", False)
+        tab._log(auth._g._("The selected credential changed or is unavailable. Open Quick Connect again."),
+                 auth._g.Level.WARNING)
+        return False
+    return True
+
+
+def _resolve_attempt_password(auth: TabAuth) -> Optional[PasswordResolution]:
+    try:
+        return auth._tab._resolve_password()
+    except TemporaryConnectionUnavailable:
+        auth._tab._set_status("Connection failed", False)
+        auth._tab._log(auth._g._("The selected credential is locked or unavailable. Open Quick Connect again."),
+                       auth._g.Level.WARNING)
+        return None

@@ -18,15 +18,17 @@ from typing import Callable, Dict, Optional, Tuple
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Pango  # type: ignore  # noqa: E402
+from gi.repository import Gtk, Pango as Pango  # type: ignore  # noqa: E402
 
-from ...transfer.browse import format_mtime, human_size  # noqa: E402
+from ...transfer.browse import format_mtime as format_mtime, human_size  # noqa: E402
 from ...transfer.engine import FINISHED, Conflict, ConflictInfo, Direction, State, TransferJob  # noqa: E402
-from ..constants import Icons  # noqa: E402
+from ..constants import Icons as Icons  # noqa: E402
 from ..dialogs.base import BaseDialog, DialogSize  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
-from ..theme.tokens import Space  # noqa: E402
-from ..widgets.icon_button import IconButton, set_accessible_name  # noqa: E402
+from ..theme.tokens import Space as Space  # noqa: E402
+from ..widgets.icon_button import IconButton as IconButton, set_accessible_name  # noqa: E402
+from .transfer_presentation import job_presentation  # noqa: E402
+from .transfer_widgets import action_visible, conflict_widgets, job_state_style, job_widgets, panel_widgets  # noqa: E402
 
 _ARROWS = {Direction.UPLOAD: "↑", Direction.DOWNLOAD: "↓", Direction.REMOTE_COPY: "⇄",
            Direction.LOCAL_COPY: "⇉", Direction.REMOTE_MOVE: "→"}
@@ -76,59 +78,27 @@ class JobRow(Gtk.ListBoxRow):
     def __init__(self, job: TransferJob, panel: "TransferPanel") -> None:
         Gtk.ListBoxRow.__init__(self)
         self.job = job
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        box.set_margin_start(Space.S)
-        box.set_margin_end(Space.S)
-        box.set_margin_top(Space.XS)
-        box.set_margin_bottom(Space.XS)
-        arrow = Gtk.Label(label=_ARROWS.get(job.direction, "→"))
-        arrow.set_tooltip_text({Direction.UPLOAD: _("Upload"), Direction.DOWNLOAD: _("Download")}.get(
-            job.direction, _("Copy")))
-        box.pack_start(arrow, False, False, 0)
-        middle = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        self.title = Gtk.Label(label=job.title)  # remote names: plain text
-        self.title.set_xalign(0.0)
-        self.title.set_ellipsize(Pango.EllipsizeMode.END)
-        self.bar = Gtk.ProgressBar()
-        self.detail = Gtk.Label()
-        self.detail.set_xalign(0.0)
-        self.detail.set_ellipsize(Pango.EllipsizeMode.END)
-        self.detail.get_style_context().add_class("form-help")
-        middle.pack_start(self.title, False, False, 0)
-        middle.pack_start(self.bar, False, False, 0)
-        middle.pack_start(self.detail, False, False, 0)
-        box.pack_start(middle, True, True, 0)
-        self.pause_button = IconButton("media-playback-pause-symbolic", _("Pause"), lambda: panel.toggle_pause(job))
-        self.cancel_button = IconButton(Icons.CLOSE, _("Cancel"), lambda: panel.on_cancel(job))
-        self.retry_button = IconButton(Icons.RECONNECT, _("Retry the failed files"), lambda: panel.on_retry(job))
-        self.reveal_button = IconButton(Icons.OPEN_FOLDER, _("Open the destination folder"),
-                                        lambda: panel.on_reveal(job))
-        self.remove_button = IconButton(Icons.CLEAR, _("Remove from the list"), lambda: panel.remove(job))
-        for button in (self.pause_button, self.cancel_button, self.retry_button, self.reveal_button,
-                       self.remove_button):
-            button.set_no_show_all(True)
-            box.pack_start(button, False, False, 0)
-        self.add(box)
+        (self.title, self.bar, self.detail, self.pause_button, self.cancel_button, self.retry_button,
+         self.reveal_button, self.remove_button) = job_widgets(self, job, panel, _ARROWS.get(job.direction, "→"))
         self._announced = False
         self.update()
 
     def update(self) -> None:
         job = self.job
-        total = job.total
-        fraction = (job.done_bytes / total) if total else (1.0 if job.state is State.DONE else 0.0)
-        self.bar.set_fraction(min(1.0, max(0.0, fraction)))
-        if job.state is State.PLANNING:
+        state = job_presentation(job)
+        self.bar.set_fraction(state.fraction)
+        if state.pulse:
             self.bar.pulse()
         self.detail.set_text(job_detail(job))
+        job_state_style(self, job.state)
         finished = job.state in FINISHED
-        self.pause_button.set_visible(not finished)
-        self.pause_button.set_icon("media-playback-start-symbolic" if job.state is State.PAUSED
-                                   else "media-playback-pause-symbolic")
-        self.pause_button.set_tooltip_text(_("Resume") if job.state is State.PAUSED else _("Pause"))
-        self.cancel_button.set_visible(not finished)
-        self.retry_button.set_visible(job.state is State.FAILED and bool(job.failures()))
-        self.reveal_button.set_visible(job.state is State.DONE and job.target.local)
-        self.remove_button.set_visible(finished)
+        action_visible(self.pause_button, state.pause)
+        self.pause_button.set_icon("media-playback-start-symbolic" if state.resume else "media-playback-pause-symbolic")
+        self.pause_button.set_tooltip_text(_("Resume") if state.resume else _("Pause"))
+        set_accessible_name(self.pause_button, _("Resume") if state.resume else _("Pause"))
+        for button, visible in ((self.cancel_button, state.cancel), (self.retry_button, state.retry),
+                                (self.reveal_button, state.reveal), (self.remove_button, state.remove)):
+            action_visible(button, visible)
         set_accessible_name(self, f"{job.title}: {self.detail.get_text()}")
         if finished and not self._announced:
             self._announced = True
@@ -151,43 +121,13 @@ class TransferPanel(Gtk.Revealer):
         self.on_reveal: Callable[[TransferJob], None] = lambda _j: None
         self.on_clear: Callable[[], None] = lambda: None
         self.on_limit: Callable[[int], None] = lambda _k: None
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        outer.get_style_context().add_class("transfer-panel")
-        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.XS)
-        bar.set_margin_start(Space.S)
-        bar.set_margin_end(Space.S)
-        title = Gtk.Label(label=_("Transfers"))
-        title.get_style_context().add_class("section-title")
-        bar.pack_start(title, False, False, 0)
-        self.summary = Gtk.Label()
-        self.summary.get_style_context().add_class("form-help")
-        bar.pack_start(self.summary, False, False, Space.S)
-        bar.pack_end(IconButton(Icons.CLEAR, _("Clear finished"), self._clear), False, False, 0)
-        bar.pack_end(IconButton("media-playback-start-symbolic", _("Resume all"), self.resume_all), False, False, 0)
-        bar.pack_end(IconButton("media-playback-pause-symbolic", _("Pause all"), self.pause_all), False, False, 0)
-        self.limit = Gtk.SpinButton.new_with_range(0, 10_000_000, 100)
-        self.limit.set_tooltip_text(_("Speed limit in KB/s for this tab (0 = unlimited)"))
-        set_accessible_name(self.limit, _("Speed limit"))
-        self.limit.connect("value-changed", lambda spin: self.on_limit(int(spin.get_value())))
-        bar.pack_end(self.limit, False, False, 0)
-        limit_label = Gtk.Label.new_with_mnemonic(_("_Limit (KB/s)"))
-        limit_label.set_mnemonic_widget(self.limit)
-        limit_label.get_style_context().add_class("dim-label")
-        bar.pack_end(limit_label, False, False, 0)
-        outer.pack_start(bar, False, False, 0)
-        self.list = Gtk.ListBox()
-        self.list.set_selection_mode(Gtk.SelectionMode.NONE)
-        set_accessible_name(self.list, _("Transfers"))
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_min_content_height(120)
-        scroller.set_max_content_height(220)
-        scroller.set_propagate_natural_height(True)
-        scroller.add(self.list)
-        outer.pack_start(scroller, True, True, 0)
-        self.add(outer)
+        self.summary, self.limit, self.list = panel_widgets(self)
+        self._destroyed = False
+        self.connect("destroy", lambda *_: setattr(self, "_destroyed", True))
 
     def update(self, job: TransferJob) -> None:
+        if self._destroyed:
+            return
         row = self.rows.get(job.id)
         if row is None:
             row = JobRow(job, self)
@@ -244,38 +184,7 @@ class ConflictDialog(BaseDialog):
         name = info.item.name
         BaseDialog.__init__(self, parent, _("“{name}” already exists").format(name=name), size=DialogSize.SMALL,
                             resizable=False)
-        heading = Gtk.Label(label=_("“{name}” already exists in the destination.").format(name=name))
-        heading.set_xalign(0.0)
-        heading.set_line_wrap(True)
-        heading.get_style_context().add_class("section-title")
-        self.add_body(heading)
-        grid = Gtk.Grid(column_spacing=Space.M, row_spacing=Space.XS)
-        for column, title in enumerate((_("New"), _("Existing")), start=1):
-            label = Gtk.Label(label=title)
-            label.get_style_context().add_class("dim-label")
-            grid.attach(label, column, 0, 1, 1)
-        rows = ((_("Size"), human_size(info.item.size) or "—", human_size(info.target_size) or "—"),
-                (_("Modified"), format_mtime(info.item.mtime)[1] or "—", format_mtime(info.target_mtime)[1] or "—"))
-        for row, (label, new, old) in enumerate(rows, start=1):
-            key = Gtk.Label(label=label)
-            key.set_xalign(1.0)
-            key.get_style_context().add_class("dim-label")
-            grid.attach(key, 0, row, 1, 1)
-            grid.attach(Gtk.Label(label=new), 1, row, 1, 1)
-            grid.attach(Gtk.Label(label=old), 2, row, 1, 1)
-        self.add_body(grid)
-        self.choice = Gtk.ComboBoxText()
-        for policy, label in ((Conflict.OVERWRITE, _("Overwrite")), (Conflict.OVERWRITE_NEWER, _("Overwrite if newer")),
-                              (Conflict.SKIP, _("Skip")), (Conflict.RENAME, _("Keep both (rename the new one)")),
-                              (Conflict.RESUME, _("Resume the partial file"))):
-            if policy is Conflict.RESUME and not info.can_resume:
-                continue
-            self.choice.append(policy.value, label)
-        self.choice.set_active_id(Conflict.RESUME.value if info.can_resume else Conflict.OVERWRITE.value)
-        set_accessible_name(self.choice, _("What to do"))
-        self.add_body(self.choice)
-        self.apply_all = Gtk.CheckButton.new_with_mnemonic(_("_Apply to all conflicts in this transfer"))
-        self.add_body(self.apply_all)
+        self.choice, self.apply_all = conflict_widgets(self, info)
         self.add_cancel(_("Cancel the _Transfer"))
         self.add_primary(_("C_ontinue"))
         self.show_all()

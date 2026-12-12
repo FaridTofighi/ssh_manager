@@ -22,9 +22,14 @@ from gi.repository import Gtk, Pango  # type: ignore  # noqa: E402
 
 from ...multirun import engine as R  # noqa: E402
 from ...multirun import report as P  # noqa: E402
+from ..constants import Icons  # noqa: E402
+from ..multirun_presentation import result_fields  # noqa: E402
 from ..i18n import _, ngettext  # noqa: E402
 from ..theme.loader import current_palette  # noqa: E402
 from ..theme.tokens import Space  # noqa: E402
+from ..widgets.management import DetailsInspector as DetailsInspector, configure_dialog, configure_table  # noqa: E402
+from .multirun_layout import build_output_identity as build_output_identity, build_results_toolbar
+from .multirun_output import OutputPresentation, ResultIdentity  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 
 (COL_KEY, COL_ICON, COL_STATUS, COL_ALIAS, COL_GROUP, COL_EXIT, COL_DURATION, COL_FIRST, COL_STATE,
@@ -67,27 +72,14 @@ class ResultsView(Gtk.Box):
         self.show_filter = "all"
         self.show_diff: Callable[[str, str], None] = self._show_diff_dialog  # test hook
 
-        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        chips = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        chips.get_style_context().add_class("linked")
-        self.filter_buttons: Dict[str, Gtk.RadioButton] = {}
-        group = None
-        for name, label in FILTERS:
-            button = Gtk.RadioButton.new_with_label_from_widget(group, label)
-            button.set_mode(False)
-            button.connect("toggled", lambda b, n=name: b.get_active() and self.set_filter(n))
-            chips.pack_start(button, False, False, 0)
-            self.filter_buttons[name] = button
-            group = group or button
-        bar.pack_start(chips, False, False, 0)
-        self.group_toggle = Gtk.ToggleButton.new_with_mnemonic(_("_Group by Output"))
-        self.group_toggle.connect("toggled", lambda *_a: self.set_grouped(self.group_toggle.get_active()))
-        bar.pack_start(self.group_toggle, False, False, 0)
-        self.diff_button = Gtk.Button.new_with_mnemonic(_("Show _Differences"))
-        self.diff_button.set_tooltip_text(_("The selected host's output against the output most hosts have"))
-        self.diff_button.connect("clicked", lambda *_a: self.differences())
-        bar.pack_start(self.diff_button, False, False, 0)
-        self.pack_start(bar, False, False, 0)
+        self.filter_buttons: Dict[str, Gtk.RadioButton]
+        self.group_toggle: Gtk.ToggleButton
+        self.diff_button: Gtk.Button
+        self.toolbar = build_results_toolbar(self, FILTERS)
+        self.toolbar.show_all()
+        self.toolbar.set_no_show_all(True)
+        self.toolbar.hide()
+        self.pack_start(self.toolbar, False, False, 0)
 
         # the flat table
         self.store = Gtk.ListStore(str, str, str, str, str, str, str, str, str, int)
@@ -98,16 +90,18 @@ class ResultsView(Gtk.Box):
         set_accessible_name(self.view, _("Results per host"))
         status = Gtk.TreeViewColumn(_("Status"))
         status.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
-        status.set_fixed_width(170)
+        status.set_fixed_width(120)
+        status.set_resizable(True)
         icon = Gtk.CellRendererPixbuf()
         status.pack_start(icon, False)
         status.add_attribute(icon, "icon-name", COL_ICON)
         word = Gtk.CellRendererText()
+        word.set_property("ellipsize", Pango.EllipsizeMode.END)
         status.pack_start(word, True)
         status.add_attribute(word, "text", COL_STATUS)
         self.view.append_column(status)
-        for title, column, width, expand, dim in ((_("Host"), COL_ALIAS, 150, False, False),
-                                                  (_("Group"), COL_GROUP, 130, False, True),
+        for title, column, width, expand, dim in ((_("Host"), COL_ALIAS, 120, False, False),
+                                                  (_("Group"), COL_GROUP, 110, False, True),
                                                   (_("Exit"), COL_EXIT, 50, False, False),
                                                   (_("Time"), COL_DURATION, 60, False, False),
                                                   (_("Output"), COL_FIRST, 200, True, False)):
@@ -139,43 +133,24 @@ class ResultsView(Gtk.Box):
         self.group_view.append_column(gcol)
         self.group_view.get_selection().connect("changed", lambda *_a: self._show_selected())
 
+        configure_table(self.view)
+        configure_table(self.group_view)
         self.tables = Gtk.Stack()
-        self.tables.add_named(_scrolled(self.view, 160), "flat")
-        self.tables.add_named(_scrolled(self.group_view, 160), "grouped")
+        self.tables.add_named(_scrolled(self.view), "flat")
+        self.tables.add_named(_scrolled(self.group_view), "grouped")
 
-        # the output of the selected host
-        output = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        self.output_search = Gtk.SearchEntry()
-        self.output_search.set_placeholder_text(_("Search this host's output"))
-        set_accessible_name(self.output_search, _("Search this host's output"))
-        self.output_search.connect("search-changed", lambda *_a: self.highlight())
-        output.pack_start(self.output_search, False, False, 0)
-        self.notice = Gtk.Label()
-        self.notice.set_xalign(0.0)
-        self.notice.set_line_wrap(True)
-        self.notice.get_style_context().add_class("form-help")
-        output.pack_start(self.notice, False, False, 0)
-        # Host key changed / unknown: the shared host-key dialogs (set by the Run Command dialog).
+        # Keep native output buffers and public patch surfaces; presentation owns allocation only.
+        self.output_heading: Gtk.Label
+        self.inspector: ResultIdentity
+        self.output_search: Gtk.SearchEntry
+        self.notice: Gtk.Label
+        self.details_button: Gtk.Button
+        self.stdout_view: Gtk.TextView
+        self.stderr_view: Gtk.TextView
+        self.output_tabs: Gtk.Notebook
         self.on_host_key_details: Callable[[R.HostResult], None] = lambda result: None
-        self.details_button = Gtk.Button.new_with_mnemonic(_("Deta_ils…"))
-        self.details_button.set_halign(Gtk.Align.START)
-        self.details_button.set_no_show_all(True)
-        self.details_button.connect("clicked", lambda *_a: self._host_key_details())
-        output.pack_start(self.details_button, False, False, 0)
-        self.stdout_view, self.stderr_view = _text_view(), _text_view()
-        set_accessible_name(self.stdout_view, _("Standard output"))
-        set_accessible_name(self.stderr_view, _("Standard error"))
-        self.output_tabs = Gtk.Notebook()
-        self.output_tabs.append_page(_scrolled(self.stdout_view), Gtk.Label(label=_("stdout")))
-        self.output_tabs.append_page(_scrolled(self.stderr_view), Gtk.Label(label=_("stderr")))
-        output.pack_start(self.output_tabs, True, True, 0)
-
-        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
-        paned.pack1(self.tables, resize=True, shrink=False)
-        paned.pack2(output, resize=True, shrink=False)
-        paned.set_position(560)
-        self.pack_start(paned, True, True, 0)
         self.selected: Optional[str] = None
+        self.presentation = OutputPresentation(self, _text_view, _scrolled)
         self._sync()
 
     # -------------------------------------------------------------- data
@@ -214,6 +189,7 @@ class ResultsView(Gtk.Box):
                     self.store[tree_iter][column] = values[column]
             if result.key == self.selected:
                 self._show_selected()
+        self.presentation.sync()
 
     def _visible(self, model, tree_iter, _data=None) -> bool:
         state = model[tree_iter][COL_STATE]
@@ -285,6 +261,7 @@ class ResultsView(Gtk.Box):
 
         dialog = BaseDialog(self.get_toplevel() if isinstance(self.get_toplevel(), Gtk.Window) else None, title,
                             size=DialogSize.LARGE, height=480)
+        configure_dialog(dialog, title, _("Compare the selected output with the majority."), Icons.TERMINAL)
         view = _text_view()
         view.get_buffer().set_text(text)
         dialog.add_body(_scrolled(view), expand=True)
@@ -312,6 +289,12 @@ class ResultsView(Gtk.Box):
     def _show_selected(self) -> None:
         self.selected = self._selected_from_views()
         result = self.results.get(self.selected) if self.selected else None
+        self.output_heading.set_text(result.alias if result else _("Select a host to inspect its output"))
+        self.output_heading.set_tooltip_text(result.alias if result else None)
+        fields = result_fields(result)
+        if fields != getattr(self, "_inspector_fields", None):
+            self.inspector.set_fields(fields)
+            self._inspector_fields = fields
         self.stdout_view.get_buffer().set_text(result.stdout if result else "")
         self.stderr_view.get_buffer().set_text(result.stderr if result else "")
         notes = []
@@ -358,6 +341,7 @@ class ResultsView(Gtk.Box):
 
     def _sync(self) -> None:
         self.diff_button.set_sensitive(self.selected is not None and bool(self.results))
+        self.presentation.sync()
 
 
 __all__ = ["ResultsView", "ICONS"]

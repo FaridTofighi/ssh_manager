@@ -2993,3 +2993,44 @@ Do not interpret Package V0 as authorization to redesign or improve existing UI/
 
 The objective is to preserve the established Ophion product identity while creating reliable evidence against which future changes can be evaluated.
 <!-- END APPROVED AMENDMENT 2026-12-03 -->
+
+
+## Owner mission amendment — Inventory Destination Picker, 2026-12-11
+
+The owner authorizes replacement of the flat group chooser with a reusable native
+hierarchical destination picker, scoped Add Host destination integration, staged
+folder creation, backend identity/persistence checks, focused nonvisual regressions,
+documentation and coherent local commits. Existing backend, security, public API,
+Relay and data-integrity contracts remain binding. No remote push is authorized.
+
+For this mission only, visual and interactive UI testing is explicitly deferred to
+the owner. Do not run GUI/mapped/manual UI tests, screenshots, geometry campaigns,
+visual snapshots, reference recovery or the complete local gate. Mandatory static
+analysis, syntax, focused pure tests and API/architecture/Git verification remain
+required. Existing tests, CI, immutable approved artifacts, comparison thresholds
+and reference governance are not weakened. No replacement reference is activated.
+See [development state](../development-state.md) and the
+[shared configuration standard](../settings-design-system.md#inventory-destination-selection).
+This amendment does not reopen unrelated redesigns or broader Environment steps.
+
+## Owner mission amendment — Eight management and operations tools, 2026-12-11
+
+The owner authorizes one integrated modernization of Credentials, Known Hosts,
+SSH Keys, Tunnels, Run Command on Hosts, Install SSH Key on Hosts, Move Host and
+Export as Ophion File, including directly associated dialogs and shared native
+presentation. Reuse the implemented Settings, Relay and destination-picker
+contracts. Preserve domain engines, security, data formats, stable identities,
+checked persistence and lifecycle ownership. Bounded directly related corrections,
+focused nonvisual regressions, documentation and coherent local commits are
+authorized. This replaces the unsubmitted five-tool proposal. No remote push.
+
+For this mission only, visual and interactive UI testing is deferred to the owner:
+no GUI/manual/mapped tests, application walkthroughs, screenshots, geometry
+campaigns, visual comparisons/candidates/reference recovery or complete local gate.
+Mandatory Ruff/mypy, syntax, focused synthetic nonvisual tests, API/architecture,
+compatibility and Git checks remain required. Existing tests, CI, security and
+immutable-reference rules remain unchanged. All eight tools and their associated
+dialogs need consolidated owner inspection and subsequent reference maintenance;
+local implementation completion is not visual acceptance or full merge readiness.
+See the [management standard](../management-design-system.md) and current
+[development state](../development-state.md).

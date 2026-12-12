@@ -121,7 +121,7 @@ class NotebookPages(Component):
         self._tab._tabs.append(tab)
         self._tab._open_order.append(tab)
         self._tab._tab_status[tab] = False
-        self._tab._broadcast_included[tab] = True
+        self._tab._broadcast_included[tab] = not bool(getattr(tab.host, "temporary_identity", ""))
         self._tab._last_current_tab = tab
 
         if self._tab._tile_mode:

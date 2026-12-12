@@ -5,6 +5,13 @@ Known Hosts manager, and the file browser / tunnel dialog. Code:
 `ophion/known_hosts.py` (no GTK), `ophion/host_key_output.py`,
 `gtkui/dialogs/known_hosts.py`, `gtkui/dialogs/host_key.py`.
 
+The manager uses the shared [management presentation](management-design-system.md):
+search, compact All/Missing key/Multiple keys/Unmatched hashes filters, the existing
+seven-column table and a selection inspector with complete fingerprints. Selected
+record actions remain separate from Import and Backup Folder. Filter labels have
+full accessible descriptions; multiple keys and unmatched hashes are not warnings
+of compromise. Verification still compares keys without silently changing trust.
+
 ## What a host key is
 
 Every SSH server has a key pair of its own, its **host key**. When you connect,

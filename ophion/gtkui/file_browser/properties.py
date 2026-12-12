@@ -16,11 +16,14 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk  # type: ignore  # noqa: E402
 
 from ...transfer.backend import F_CHMOD, BackendError, CancelToken, EntryKind, RemoteEntry  # noqa: E402
-from ...transfer.browse import format_mtime, human_size  # noqa: E402
+from ...transfer.browse import format_mtime as format_mtime, human_size  # noqa: E402
 from ..dialogs.base import BaseDialog, DialogSize  # noqa: E402
 from ..i18n import _  # noqa: E402
-from ..theme.tokens import Space  # noqa: E402
-from ..widgets.icon_button import set_accessible_name  # noqa: E402
+from ..theme.tokens import Space as Space  # noqa: E402
+from ..widgets.icon_button import set_accessible_name as set_accessible_name  # noqa: E402
+
+from .property_widgets import permission_controls, property_details, property_row  # noqa: E402
+from .transfer_presentation import permissions_applied, while_open  # noqa: E402
 
 MAX_SCAN_DEPTH = 64
 MAX_SCAN_ENTRIES = 200_000
@@ -51,59 +54,25 @@ class PropertiesDialog(BaseDialog):
         self.pane = pane
         self.entry = entry
         self._token = CancelToken()
-        grid = Gtk.Grid(column_spacing=Space.M, row_spacing=Space.XS)
-        rows = [(_("Name"), entry.name), (_("Location"), entry.path),
-                (_("Kind"), {EntryKind.DIR: _("Folder"), EntryKind.FILE: _("File"),
-                             EntryKind.SYMLINK: _("Link to {target}").format(target=entry.link_target)}.get(
-                    entry.kind, _("Other"))),
-                (_("Modified"), format_mtime(entry.mtime)[1] or "—")]
-        if entry.owner:
-            rows.append((_("Owner"), entry.owner + (f":{entry.group}" if entry.group else "")))
-        for index, (label, value) in enumerate(rows):
-            self._row(grid, index, label, Gtk.Label(label=value))
-        self.size_label = Gtk.Label(label=human_size(entry.size) if entry.kind is not EntryKind.DIR else "—")
-        size_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
-        size_box.pack_start(self.size_label, False, False, 0)
-        if entry.kind is EntryKind.DIR:
-            self.size_button = Gtk.Button.new_with_mnemonic(_("_Calculate"))
-            self.size_button.connect("clicked", lambda *_: self.calculate())
-            size_box.pack_start(self.size_button, False, False, 0)
-        self._row(grid, len(rows), _("Size"), size_box)
+        self.size_label, size_button = property_details(self, entry, self._row, self.calculate)
+        if size_button is not None:
+            self.size_button = size_button
 
         self.can_chmod = (not pane.read_only and pane.backend() is not None
                           and F_CHMOD in pane.backend().features() and entry.mode is not None)
-        self.mode_entry = Gtk.Entry()
-        self.mode_entry.set_width_chars(5)
-        self.mode_entry.set_max_length(4)
-        set_accessible_name(self.mode_entry, _("Permissions (octal)"))
-        self.checks = []
-        checks = Gtk.Grid(column_spacing=Space.S, row_spacing=0)
-        for column, who in enumerate((_("Owner"), _("Group"), _("Others"))):
-            checks.attach(Gtk.Label(label=who), column + 1, 0, 1, 1)
-        for row, what in enumerate((_("Read"), _("Write"), _("Execute"))):
-            checks.attach(Gtk.Label(label=what), 0, row + 1, 1, 1)
-            for column in range(3):
-                check = Gtk.CheckButton()
-                bit = 1 << (8 - (column * 3 + row))
-                set_accessible_name(check, f"{(_('Owner'), _('Group'), _('Others'))[column]} {what}")
-                check.connect("toggled", lambda *_: self._checks_to_entry())
-                checks.attach(check, column + 1, row + 1, 1, 1)
-                self.checks.append((bit, check))
-        self.mode_entry.connect("changed", lambda *_: self._entry_to_checks())
-        perms_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-        perms_box.pack_start(self.mode_entry, False, False, 0)
-        perms_box.pack_start(checks, False, False, 0)
+        self.mode_entry, self.checks, perms_box = permission_controls(self, self._entry_to_checks, self._checks_to_entry)
         self._syncing = False
         self.mode_entry.set_text(f"{(entry.mode or 0) & 0o7777:o}" if entry.mode is not None else "")
         for widget in [self.mode_entry] + [check for _bit, check in self.checks]:
             widget.set_sensitive(self.can_chmod)
         if not self.can_chmod:
             perms_box.set_tooltip_text(_("Permissions cannot be changed here."))
-        self._row(grid, len(rows) + 1, _("Permissions"), perms_box)
         self.error = Gtk.Label()
+        self.error.set_xalign(0.0)
+        self.error.set_line_wrap(True)
+        self.error.set_max_width_chars(48)
         self.error.get_style_context().add_class("form-error")
         self.error.set_no_show_all(True)
-        self.add_body(grid)
         self.add_body(self.error)
         self.add_cancel(_("_Close"))
         if self.can_chmod:
@@ -114,17 +83,7 @@ class PropertiesDialog(BaseDialog):
 
     @staticmethod
     def _row(grid: Gtk.Grid, row: int, label: str, widget: Gtk.Widget) -> None:
-        key = Gtk.Label(label=label)
-        key.set_xalign(1.0)
-        key.set_valign(Gtk.Align.START)
-        key.get_style_context().add_class("dim-label")
-        if isinstance(widget, Gtk.Label):
-            widget.set_xalign(0.0)
-            widget.set_selectable(True)
-            widget.set_line_wrap(True)
-            widget.set_max_width_chars(48)
-        grid.attach(key, 0, row, 1, 1)
-        grid.attach(widget, 1, row, 1, 1)
+        property_row(grid, row, label, widget)
 
     def mode(self) -> Optional[int]:
         text = self.mode_entry.get_text().strip()
@@ -155,17 +114,21 @@ class PropertiesDialog(BaseDialog):
         self._syncing = False
 
     def calculate(self) -> None:
+        if self._token.cancelled:
+            return
         backend = self.pane.backend()
         if backend is None:
             return
         self.size_button.set_sensitive(False)
         self.size_label.set_text(_("Calculating…"))
         self.pane.worker.submit(lambda: folder_size(backend, self.entry.path, self._token),
-                                lambda total: self.size_label.set_text(human_size(total) or "0 B"),
-                                lambda exc: self.size_label.set_text(
-                                    exc.message if isinstance(exc, BackendError) else _("Unknown")))
+                                while_open(self._token, lambda total: self.size_label.set_text(human_size(total) or "0 B")),
+                                while_open(self._token, lambda exc: self.size_label.set_text(
+                                    exc.message if isinstance(exc, BackendError) else _("Unknown"))))
 
     def _on_response_done(self, _dialog, response: int) -> None:
+        if self._token.cancelled:
+            return
         if response != Gtk.ResponseType.OK:
             self.destroy()
             return
@@ -176,7 +139,8 @@ class PropertiesDialog(BaseDialog):
             return
         backend = self.pane.backend()
         self.pane.worker.submit(lambda: backend.chmod(self.entry.path, mode),
-                                lambda _r: (self.pane.refresh(), self.destroy()),
-                                lambda exc: (self.error.set_text(exc.message if isinstance(exc, BackendError)
-                                                                 else _("Could not change the permissions.")),
-                                             self.error.show()))
+                                lambda _r: permissions_applied(self._token, self.pane.refresh, self.destroy),
+                                while_open(self._token, lambda exc: (
+                                    self.error.set_text(exc.message if isinstance(exc, BackendError)
+                                                        else _("Could not change the permissions.")),
+                                    self.error.show())))
