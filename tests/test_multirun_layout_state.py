@@ -99,15 +99,21 @@ def test_results_transition_uses_data_and_never_rebuilds_output(populated, expan
 @pytest.mark.parametrize("orientation,span,ratio", [("horizontal", 1000, .37), ("vertical", 600, .48)])
 def test_initial_split_disconnects_after_real_allocation(orientation, span, ratio):
     widget = Mock()
-    widget.connect.return_value = 42
+    widget.connect.side_effect = [42, 43]
     widget.get_orientation.return_value = orientation
+    widget.get_mapped.return_value = False
     gtk = SimpleNamespace(Orientation=SimpleNamespace(HORIZONTAL="horizontal"))
     function(OUTPUT, "initial_split", Gtk=gtk)(widget, ratio)
-    callback = widget.connect.call_args.args[1]
+    callback = widget.connect.call_args_list[0].args[1]
     callback(widget, SimpleNamespace(width=1, height=1))
     widget.set_position.assert_not_called()
     callback(widget, SimpleNamespace(width=span, height=span))
-    widget.disconnect.assert_called_once_with(42)
+    widget.set_position.assert_not_called()  # Hidden Stack allocation is not the initial visible width.
+    widget.connect.call_args_list[1].args[1](widget)
+    widget.queue_resize.assert_called_once_with()
+    widget.get_mapped.return_value = True
+    callback(widget, SimpleNamespace(width=span, height=span))
+    assert [call.args for call in widget.disconnect.call_args_list] == [(42,), (43,)]
     widget.set_position.assert_called_once_with(round(span * ratio))
     assert widget.method_calls.index(("disconnect", (42,), {})) < widget.method_calls.index(
         ("set_position", (round(span * ratio),), {}))
@@ -158,17 +164,50 @@ def test_compact_metadata_keeps_full_values_as_plain_text():
 
 def test_density_refresh_adjusts_viewport_bounds_without_replacing_content():
     viewport = Mock()
+    child = object()
+    viewport.get_child.return_value = child
+    bounds = {"minimum": 0, "maximum": -1}
+
+    def minimum(value):
+        assert bounds["maximum"] < 0 or value <= bounds["maximum"]
+        bounds["minimum"] = value
+
+    def maximum(value):
+        assert value < 0 or value >= bounds["minimum"]
+        bounds["maximum"] = value
+
+    viewport.set_min_content_height.side_effect = minimum
+    viewport.set_max_content_height.side_effect = maximum
+    text_type = type("TextView", (), {})
+    gtk, pango = SimpleNamespace(TextView=text_type), SimpleNamespace(SCALE=1024)
     size = SimpleNamespace(BUTTON=28)
-    function(OUTPUT, "size_viewport", Size=size)(viewport, options=True)
-    viewport.set_min_content_height.assert_called_with(28)
+    bind = function(OUTPUT, "size_viewport", Size=size, Gtk=gtk, Pango=pango)
+    bind(viewport, options=True)
+    viewport.set_min_content_height.assert_called_with(84)
     viewport.set_max_content_height.assert_called_with(84)
     callback = viewport.connect.call_args.args[1]
-    size.BUTTON = 40
-    callback(viewport)
-    viewport.set_min_content_height.assert_called_with(40)
-    viewport.set_max_content_height.assert_called_with(120)
+    for button in (40, 64, 20):
+        size.BUTTON = button
+        callback(viewport)
+        viewport.set_min_content_height.assert_called_with(3 * button)
+        viewport.set_max_content_height.assert_called_with(3 * button)
+        assert viewport.get_child() is child
     viewport.add.assert_not_called()
     viewport.remove.assert_not_called()
+
+    text = text_type()
+    text.get_pango_context = Mock()
+    metrics = text.get_pango_context.return_value.get_metrics.return_value
+    output = Mock()
+    output.get_child.return_value = text
+    metrics.get_height.return_value = 22 * 1024
+    bind(output, rows=1)
+    output.set_min_content_height.assert_called_with(44)
+    metrics.get_height.return_value = 30 * 1024 + 1
+    output.connect.call_args.args[1](output)
+    output.set_min_content_height.assert_called_with(62)
+    output.add.assert_not_called()
+    output.remove.assert_not_called()
 
 
 def test_maximize_check_is_a_real_gtk3_window_api():

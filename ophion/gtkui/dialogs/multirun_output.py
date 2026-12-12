@@ -19,17 +19,29 @@ def initial_split(paned: Gtk.Paned, fraction: float) -> None:
     """Set an initial proportion once, leaving later user resizing untouched."""
     def allocated(widget: Gtk.Paned, allocation) -> None:
         span = allocation.width if widget.get_orientation() == Gtk.Orientation.HORIZONTAL else allocation.height
-        if span > 1:
+        if widget.get_mapped() and span > 1:
             widget.disconnect(handler)
+            widget.disconnect(mapped)
             widget.set_position(round(span * fraction))
 
     handler = paned.connect("size-allocate", allocated)
+    # Gtk.Stack can allocate hidden children at a temporary width. Wait for the
+    # first allocation after mapping, then leave every user adjustment intact.
+    mapped = paned.connect("map", lambda widget: widget.queue_resize())
 
 
 def size_viewport(viewport: Gtk.ScrolledWindow, *, options: bool = False, rows: int = 2) -> None:
     """Small density-aware minima, with bounded scrolling only for expanded options."""
     def density(_widget: Gtk.Widget) -> None:
-        viewport.set_min_content_height(Size.BUTTON if options else rows * Size.BUTTON)
+        minimum = 3 * Size.BUTTON if options else rows * Size.BUTTON
+        child = viewport.get_child()
+        if isinstance(child, Gtk.TextView):
+            metrics = child.get_pango_context().get_metrics(None, None)
+            line = (metrics.get_height() + Pango.SCALE - 1) // Pango.SCALE
+            minimum = max(minimum, 2 * line)
+        if options:
+            viewport.set_max_content_height(-1)
+        viewport.set_min_content_height(minimum)
         if options:
             viewport.set_max_content_height(3 * Size.BUTTON)
 

@@ -27,6 +27,9 @@ def forward_form(dialog: ForwardDialog, forward, host_label: str, title: str) ->
     icons = {LOCAL: "go-next-symbolic", REMOTE: "go-previous-symbolic", DYNAMIC: "network-workgroup-symbolic"}
     choices = ChoiceCards([(kind, kind_label(kind), icons[kind]) for kind in KINDS],
                           forward.kind if forward.kind in KINDS else LOCAL)
+    # Three homogeneous natural-width cards exceed this editor's declared width.
+    # Two columns still collapse natively to one; IDs and radio grouping stay intact.
+    choices.set_max_children_per_line(2)
     dialog.kind_buttons = choices.buttons
     route.add_widget(choices)
     dialog.explain = wrapped_label("", css_class="form-help")

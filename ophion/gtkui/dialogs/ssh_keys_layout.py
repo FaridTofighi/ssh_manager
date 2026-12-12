@@ -11,9 +11,11 @@ from ..theme.tokens import Size as Size
 from ..key_tunnel_presentation import key_fields, key_matches
 from ..widgets.forms import wrapped_label
 from ..widgets.icon_button import set_accessible_name
-from ..widgets.management import ActionBar, DetailsInspector, configure_dialog, configure_table
+from ..widgets.management import (ActionBar, DetailsInspector, configure_compact_dialog,
+                                  configure_dialog, configure_table)
 from ..widgets.settings_forms import SettingsSection
 from .management_layout import bind_viewport_height
+from .operation_layout import scroll_actions
 
 if TYPE_CHECKING:
     from .ssh_keys import GenerateKeyDialog, SshKeysDialog
@@ -62,10 +64,10 @@ class KeyPresentation:
         dialog.use_owned_scrolling()
         self._filtering = False
         self._details = None
-        configure_dialog(dialog, _("SSH keys"),
-                         _("Manage key files on this computer and the public keys trusted by your hosts."), "sshm-key")
+        configure_compact_dialog(dialog,
+                                 _("Manage key files on this computer and the public keys trusted by your hosts."))
         dialog.buttons["generate"].get_style_context().add_class("suggested-action")
-        dialog.add_body(ActionBar(dialog.buttons["generate"], dialog.buttons["import"]))
+        dialog.add_body(scroll_actions(ActionBar(dialog.buttons["generate"], dialog.buttons["import"])))
         self.search = Gtk.SearchEntry()
         self.search.set_activates_default(False)
         self.search.set_placeholder_text(_("Search names, fingerprints, comments or paths"))
@@ -87,15 +89,14 @@ class KeyPresentation:
         dialog = self.dialog
         bind_viewport_height(dialog.view.get_parent(), minimum_rows=5)
         dialog.add_body(self.empty)
-        actions = ActionBar(*(dialog.buttons[name] for name in ("copy", "show", "deploy", "derive")))
-        maintenance = ActionBar(*(dialog.buttons[name] for name in ("passphrase", "rename", "delete", "reveal")))
+        actions = ActionBar(*(dialog.buttons[name] for name in
+                              ("copy", "show", "deploy", "derive", "passphrase", "rename", "delete", "reveal")))
         dialog.buttons["delete"].get_style_context().add_class("destructive-action")
-        dialog.add_body(actions)
-        dialog.add_body(maintenance)
+        dialog.add_body(scroll_actions(actions))
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_propagate_natural_height(True)
-        bind_viewport_height(scroll, maximum_rows=5)
+        bind_viewport_height(scroll, minimum_rows=3, maximum_rows=5)
         scroll.add(self.inspector)
         dialog.add_body(scroll)
 
