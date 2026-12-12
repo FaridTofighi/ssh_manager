@@ -256,3 +256,29 @@ The owner's 2026-12-08 mission waives GUI/visual validation only for this redesi
 No GUI tests, screenshots, snapshots or reference candidates were run/generated
 for this mission. Existing CI tests and reference governance remain unchanged;
 intentional Host reference deltas require future consolidated maintenance.
+
+## Stable page ownership — architecture recovery, 2026-12-12
+
+Settings/Host shared footer mounting opts BaseDialog consumers into owned scrolling.
+The retained navigation, page stack and registered response buttons stay outside
+an automatic whole-body wrapper. Host's existing explicit clamp-only override is
+preserved. Page switching and density changes do not reconstruct fields or drafts.
+The existing reversible wide-label policy remains; sixteen characters is a wide
+form-column budget, not a universal window minimum.
+
+Native and MobaXterm import use one small `dialogs.import_layout` composition helper:
+nonhomogeneous stacks consider the current page; ordinary forms own a page scroller,
+while table, mapping and report pages keep their existing viewports. Long complete
+names/mappings can scroll horizontally. Compose wrappers before mapping and never
+show_all retained conditional controls as part of resizing. Import planning,
+credentials, cancellation, checked commits and reports remain authoritative.
+
+Export's passphrase controls already expand through SecretEntry and vertical-box
+fill; no protection/default/encryption change was needed. Quick Connect retains its
+explicit form scroller, selected CredentialPicker card and persistent Connect/Cancel.
+Destination selection retains its tree-owned scroller and operation-specific identity
+validation. HostPicker search Enter now invokes the existing selection action,
+without activating the enclosing dialog's Save response.
+
+See [UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12)
+for source evidence, unchanged intentional dimensions and pending runtime acceptance.

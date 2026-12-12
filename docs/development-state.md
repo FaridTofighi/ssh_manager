@@ -34,6 +34,64 @@ Their integrated review, full thirty-item register and final validation follow b
 External logs: `ophion-evidence/ui-recovery-20261212/`.
 
 
+### Integrated implementation checkpoint
+
+Implementation commits, in dependency order:
+
+- `740dbb7` — shared owned-scroll, local/reversible label and action contracts;
+  corresponding pure tests and authority/family documentation.
+- `ae725e9` — management-owned viewports, live density bounds, credential text
+  measurement, deployment allocation, plain Macro tooltips and output import-cycle fix.
+- `fc071e4` — Settings/footer and import page ownership; HostPicker Enter routing.
+- `3655665` — complete terminal/RDP status access and live session-tab font budgets.
+
+The [complete reconciliation register](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12)
+classifies UI-001–030 and nine additional findings. It covers all eight tools,
+configuration/selection, Application Shell, Terminal/Broadcast, Macros, File Transfer,
+RDP, shared components, density and lifecycle. Intentional fixed dimensions and
+unproven risks are retained rather than treated as observed clipping. Existing
+Credentials, Quick Connect and Run Command corrections remain in place.
+
+Integrated authorized checks at the implementation content: **678 passed,0 failed,
+0 skipped**, including75 new pure cases. Mandatory Ruff0.14.2 and mypy1.18.2/eight
+modules PASS; API0, metrics/class/private-access0, architecture cycle membership,
+alias/patch/security checks PASS. Python3.10 syntax/in-memory compilation:27 changed
+Python files PASS. No existing assertions, allowlists, security or reference gates
+were changed. An earlier integrated run had1 failure/677 passes: the pre-existing
+Run Command runtime cycle. Output composition ownership fixed it; the unchanged
+cycle-membership test and the subsequent integrated run pass. Aggregate metrics
+alone had missed it. Earlier transient foundation extraction issues were fixed
+before its commit; no final nonvisual failure remains.
+
+Final validation is repeated after the documentation commit, against that exact
+HEAD. Its full commit/tree identity, exact commands, results, source hashes and Git
+status are recorded in external `ui-recovery-20261212/final-checks.json`; no generated
+evidence is added to production commits. This record avoids a self-referential Git
+hash in the commit being validated. Additional selected native/MobaXterm commit
+regressions are included in that final batch. No full gate or GUI test is claimed.
+
+Pending owner work: actual supported work areas, both densities, theme/font/locale
+changes, keyboard/assistive interactions, active-session/operation behavior and
+consolidated reference maintenance. Particularly inspect combined Run Command
+minima, Keys/Tunnels chrome, large filter popovers and narrow RDP/transfer controls.
+No speculative layout change was made for those unverified risks. Existing broader
+Environment, performance, Folder concurrency and acceptance debt remains.
+
+No push, PR, merge, temporary branch/worktree, history rewrite or real infrastructure
+operation. Leave `refactor/ui-architecture-recovery` checked out for owner comparison.
+`feature/environments` still names the exact source commit/tree above. Cached origin
+matches that source; live remote/CI compatibility has not been queried and no complete
+merge/release readiness is claimed. Owner review is the next acceptance boundary.
+
+Comparison commands:
+
+```bash
+git log --oneline feature/environments..refactor/ui-architecture-recovery
+git diff --stat feature/environments...refactor/ui-architecture-recovery
+git diff feature/environments...refactor/ui-architecture-recovery
+```
+
+
 ## Quick Connect constructor failure correction, 2026-12-12
 
 Owner runtime traceback invalidated the preceding source-only opening assumption.

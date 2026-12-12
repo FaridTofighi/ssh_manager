@@ -525,3 +525,33 @@ with the owner's exact missing-renderer TypeError; `new_with_area` passes and
 preserves vertical renderer bindings. No widgets or GTK initialization. Existing
 assertions remain unchanged; 144 integrated focused tests pass. Typelib method
 existence alone does not validate PyGObject's overridden constructor signatures.
+
+## UI architecture recovery — 2026-12-12
+
+Four additive pure suites; no existing tests/assertions, architecture allowances,
+CI requirements, security invariants or visual references changed:
+
+- `test_layout_policy.py`:19 cases for authored/local label limits and restoration,
+  owned scrolling/work-area bounds, conditional visibility/focus/packing, coalesced
+  callback teardown and word-boundary native image-button labels.
+- `test_management_recovery.py`:19 cases for live token bounds, safe min/max order,
+  text-aware credential viewport, owned-scroll adoption, deployment expansion,
+  literal Macro tooltips and installed GTK API metadata.
+- `test_configuration_recovery.py`:18 cases for current-page/scroll ownership,
+  retained widget/hidden state, registered footer identity, HostPicker Enter and
+  stable IDs, existing reversible form-label policy and GTK metadata.
+- `test_shell_recovery.py`:19 cases for complete plain status values, RDP text
+  bounds, tab font/density updates and idempotent geometry writes.
+
+Tests execute source-extracted functions against strict/plain ports or inspect
+installed typelibs; no GTK initialization/widgets or mapped allocation. Synthetic
+identity/authentication/persistence/lifecycle/security regressions are reused.
+An integration run exposed the pre-existing forbidden Run Command runtime import
+cycle:1 failure/677 passes. Fixing module ownership made the unchanged architecture
+membership test pass; no baseline relaxation. Subsequent integration:678 passes,
+zero failures/skips. Final revision, exact commands and extra import commit checks
+are recorded in the external recovery evidence and development state.
+
+These passes do not establish UI startup, native allocation, focus/assistive use,
+font/translation fit or visual acceptance. Existing mapped/visual tests remain
+unchanged and unexecuted under the current authorization boundary.

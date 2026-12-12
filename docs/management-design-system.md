@@ -187,3 +187,46 @@ are run for this mission. All eight tools and associated dialogs intentionally c
 appearance. Consolidated owner acceptance and visual-reference maintenance remain
 pending; approved artifacts, comparison thresholds, masks, CI and reference
 approval requirements remain unchanged.
+
+## Recovery layout contract — 2026-12-12
+
+Use the [five presentation families](ui-architecture.md#presentation-families-and-scroll-ownership)
+when composing compatible tools. A modern surface does not require a section card
+around every region. Credentials retains its compact native-title/full-width-list
+correction; Run Command retains configuration/results and list/output splits.
+Their previous owner rejection is historical evidence, not acceptance of the fixes.
+
+Compositions that already own expanding viewports call
+`BaseDialog.use_owned_scrolling()` before mapping: Credentials, Known Hosts, SSH
+Keys, Tunnels and public-key deployment. Header, search, contextual actions and
+response footer are not automatically wrapped when content is tall. Fixed chrome
+still needs a bounded minimum; this policy does not override GTK child minima.
+Quick Connect, Run Command and Destination Picker retain existing compatible
+explicit scrolling/clamping implementations.
+
+`dialogs.management_layout.bind_viewport_height` updates existing token-derived
+SSH Keys/Tunnels bounds on style changes, without replacing content or selection.
+CredentialPicker uses native renderer text-height requests alongside the existing
+density floor. Known Hosts' intentional bounded90–180px metadata region remains.
+Deployment's result grid and table receive the section's expandable allocation;
+its remote installation and local Inventory outcomes remain distinct.
+
+`DetailsInspector` continues to accept explicit non-secret fields. Its reuse of
+SettingsSection alone is not a reason to replace it. Keep optional metadata bounded
+and independently scrollable; essential actions must not depend on a narrow
+inspector. Full values use selectable text/plain tooltips. Ordinary action labels
+wrap at word boundaries, including native image-button labels; technical values
+may retain character wrapping. Native FlowBox grouping preserves action handlers
+and keyboard paths. Do not introduce a second toolbar or secret-preview system.
+
+Search occupies a distinct flexible row, keeps clear behavior and authoritative
+selection independent of the visible filter. Native list models remain preferred.
+A persistent footer contains only necessary status and response actions, with
+native focus and response registration retained. No new universal shell, global
+CSS provider, token values or action dispatch layer was added.
+
+Current evidence and all thirty findings are in
+[UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12).
+Mapped geometry is not authorized for this recovery mission and remains UNVERIFIED;
+previous one-time exemptions are not permanent acceptance. Owner inspection and
+consolidated visual-reference maintenance remain pending.

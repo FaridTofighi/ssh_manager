@@ -118,3 +118,19 @@ cross-version persistence harness, smoke tests, UI snapshots and, at the end of 
 1. Accept an `InventoryBackend`, or a `StoreBackedInventory` when you need ids or transactions, and check
    `has_store(manager)` before using store-only members.
 2. Add the operation to `tests/test_inventory_backend_contract.py` if both backends support it.
+
+## UI allocation recovery boundary — 2026-12-12
+
+The five presentation families and additive owned-scroll policy are documented in
+[UI architecture](ui-architecture.md#presentation-families-and-scroll-ownership).
+`dialogs.layout_policy`, `dialogs.management_layout`, `dialogs.import_layout` and
+`shell_presentation` own GTK allocation/label behavior only. Existing composition
+roots, controllers, authoritative services, models and task lifetimes remain intact.
+No dependency, core GTK import, data format or persistence/security policy changed.
+
+The recovery found a pre-existing `multirun_layout` / `multirun_output` runtime cycle
+introduced by the prior corrective layout. Output metadata composition now belongs
+to the output module; the old layout function and results reexport remain compatible.
+The existing cycle-membership test caught this even though aggregate metric counts
+passed. Run both architecture checks; neither count-only evidence nor GTK API
+existence establishes full architectural or runtime-layout correctness.

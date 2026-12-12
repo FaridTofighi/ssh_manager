@@ -38,6 +38,33 @@ All family runtime fit, translated text, focus and assistive-technology behavior
 remain UNVERIFIED for this mission. See the source reconciliation and evidence
 classification in [UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12).
 
+### Current presentation dependencies
+
+`BaseDialog` supports simple-form fallback plus the additive owned-scroll policy.
+Settings and Host share `PreferencesLayout`/`SettingsPage`; native/MobaXterm import
+share current-page scroll composition. Generic `configure_dialog` still supplies
+identity styling, not a mandatory scroller. `configure_compact_dialog` remains the
+Credentials/list-specific shell; `configure_command_shell` and `compose_workspace`
+retain Run Command's correction. No common helper chooses or mutates domain targets.
+
+Management presenters own their native table, search and action regions. Optional
+`DetailsInspector` consumers are Known Hosts, SSH Keys, Tunnels and deployment;
+Credentials uses its existing editor instead. Management ActionBar consumes the
+shared wrapping action group; session icon toolbars retain their distinct existing
+icon-button composition. Macro tooltip adapters reuse management's plain-text helper.
+
+Quick Connect's `_CredentialList` compatibility surface derives from CredentialPicker;
+pure CredentialSelection remains the effective identity. Destination consumers share
+GroupPickerDialog/destinations; command and key deployment share TargetChooserDialog.
+A destination is a writable container, a target is an eligible existing Host. These
+selection models are not merged. The output module owns output metadata composition;
+the previous Run Command layout function remains a compatible delegate.
+
+One existing application theme provider owns scoped Settings/management/session CSS.
+New layout helpers introduce no provider or tokens. Source dependency inventory and
+method-preservation manifests are retained externally with recovery evidence;
+name-based call counts are not treated as proof of dynamic runtime ownership.
+
 ## Management and operations tools
 
 The [Management and Operations Workspace standard](management-design-system.md)
