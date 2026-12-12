@@ -1,5 +1,79 @@
 # Ophion development checkpoint
 
+## Targeted engineering closure — partial delivery, 2026-12-13
+
+The latest validated technical revision is
+`7ed6558fd1cb0bbe7e878167719f67658a9f2276`, tree
+`3007445f5231364a084d03ccd954803a65e28e15`, on
+`refactor/ui-architecture-recovery`. Starting HEAD was `6b37c204`, tree
+`e319220915fd782b5fa7b321a3da305ab9f8016d`. The final documentation-only delivery
+identity is recorded in the external `final-state.json`; technical files remain
+byte-identical to the validated revision. `feature/environments` remains
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`. No push, merge, new permanent branch,
+reference activation or full candidate generation occurred.
+
+**PASS:** the unchanged mandatory gate completed an uninterrupted **3,530-test
+suite, zero failures/errors/skips**, with one existing GTK deprecation warning.
+All **75 original failed/blocked nodes** now pass. Its separate security batch has
+**93 PASS**; all **74 preserved geometry cases** pass within the full suite.
+Compile, patch targets, API/architecture/class-growth/shim contracts, locked Ruff
+0.14.2 and mypy 1.18.2/eight modules, cross-version persistence in both directions,
+and applicable smoke checks pass. ShellCheck 0.10.0 is verified and provisioned in
+an isolated external directory; its existing assertion executes without a skip.
+AppImage smoke remains skipped: no current AppImage artifact exists. The Docker executable is
+present; daemon/build readiness was not tested. No container image was pulled or
+release artifact built by this mission.
+
+Both previously failing snapshot fixtures pass their unchanged three-process byte
+comparison. The full 118-image legacy capture has **zero GDK critical diagnostics**;
+the full suite also has zero recorded GTK criticals. The unrealized-tree menu
+fixture now supplies a real mapped native anchor. The owner-authorized crop
+migration derives independent 246×470/350×657 dimensions from approved Sidebar,
+Activity Rail and row geometry, with fault controls. A fixture-local pulse phase
+removes a demonstrated 54-pixel animation difference without disabling animation.
+The 118 legacy and 64 supplemental scenarios and immutable reference remain intact.
+
+**FAIL:** the full gate exits 1 because approved-reference comparison remains
+**21 PASS / 97 FAIL**, and the unchanged seven-round paired benchmark reports
+**5 PASS / 13 FAIL**. Refresh-and-rebuild now passes at 199.4 ms against the current
+204.49 ms ceiling; all four previously passing metrics remain passing. Other
+improved metrics still exceed their actual paired ceilings. No threshold, dataset,
+mask, comparator or baseline was changed. All 18 before/after values and raw paired
+rounds are in `performance-7ed6558.json` and `integrated-gate/benchmark-rounds.json`.
+Historical pre-recovery failures remain recorded; they are not newly attributed
+to UI Recovery or dismissed as environment noise.
+
+**BLOCKED:** the original native RDP BadWindow/request 40 cause remains unresolved.
+The formerly interrupted toolbar/reconnect test passes setup/call/teardown inside
+this uninterrupted run. An earlier original-prefix trace and four bounded native
+lifecycle cases also passed, but captured no failed resource/caller. Installed
+native call-site analysis shows both previously observed foreign-window paths
+already have GTK traps. No global ignore, speculative trap, reconnect removal or
+unproven RDP production fix was applied. A passing current run does not establish
+the historical cause or complete its closure criterion.
+
+Retained performance changes remove repeated projection lookup/allocation,
+redundant final-form construction and call-local ancestry work while preserving
+required metadata, guards, identity, callbacks and native ownership. The exact
+SettingsPageLayout allowance tightens from 98 to 96. A further isolated option-lookup
+candidate passed 287 behavior tests on each side but was slower in the prescribed
+28-child A/B comparison; it was rejected without repository edits. Further
+performance correction still requires measured evidence; no impossibility of the
+historical targets or permission to relax them has been established.
+
+No new material interaction design was introduced. The original 34-item acceptance
+remains scoped to `3d26e2b`; the eight post-review scopes in UI/UX baseline §25 still
+require owner reacceptance. Reference/candidate approval and merge remain pending.
+The branch is **not integration/release ready**. Next action: resolve the remaining
+native cause and measured budgets without weakening contracts, then complete scoped
+owner review and source-bound reference preparation. The preceding checkpoint and
+all failed diagnostic evidence are preserved below and externally.
+
+Evidence root: `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/`.
+Primary delivery: `final-report.md`, `final-state.json`, `validation-7ed6558.json`,
+`original-node-closure.json`, `performance-7ed6558.json`, and `report-index.json`.
+
+
 
 ## Targeted engineering closure — active, 2026-12-13
 

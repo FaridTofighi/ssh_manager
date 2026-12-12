@@ -861,3 +861,31 @@ No replacement candidate is generated or activated while engineering blockers
 remain. The existing 118 scenarios and additive 64 scenarios are preserved.
 
 Evidence root: `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/`.
+
+## 26. Targeted closure evidence — 2026-12-13
+
+Technical revision `7ed6558` completes an uninterrupted 3,530-test suite, including all 74 preserved
+geometry cases and both three-process snapshot fixture checks. This engineering
+result does not transfer the owner's 34-item acceptance from `3d26e2b` or accept the
+eight post-review scopes in §25. No additional interaction redesign was introduced.
+
+The owner explicitly authorized the historical tree-crop contract migration. Total
+Sidebar 284/408, one-pixel paned handle, rail 37/57, row pitch 30/41, top gap 6/20,
+two later-root gaps 3/7 and eight-pixel overlay clearance independently derive
+246×470/350×657 crops for the 15-row fixture. Native allocation, all eight Host
+states, complete topology and both themes must match those inputs. Deliberately
+wrong widths/extents, missing rows and truncated images fail. Exact three-process
+bytes remain required. The existing approved artifact's old dimensions are unchanged.
+
+A local snapshot draw handler fixes only the synthetic connecting badge's phase;
+actual animation remains enabled and mapped paint/timer ownership is checked.
+A delayed-render control reproduces the same bytes; removing the pin fails.
+The full 118-image gate capture records zero GDK criticals, while comparison with
+the immutable approved reference still reports 21 PASS / 97 FAIL, including six dimension
+differences. Those comparisons are not automatically accepted or newly classified
+as intentional. All 118 legacy and 64 supplemental scenarios remain. The older
+182-image candidate remains historical and unapproved; no final candidate was
+regenerated while native-cause and performance blockers remain.
+
+Exact gate, crop, native-diagnostic and performance evidence:
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/`.

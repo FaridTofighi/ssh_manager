@@ -902,3 +902,27 @@ paint-readiness fixes affect capture lifecycle, not application presentation or
 reference approval. Approved artifacts, masks, comparison thresholds and activation
 requirements remain immutable. Optional benchmark evidence records original rounds
 without changing timing methodology or gate verdicts.
+
+## Targeted closure: measured construction work — 2026-12-13
+
+SessionTreeView's lookup index belongs to one completed native model population.
+It preserves first matching scoped/unscoped row identity and invalidates on external
+insert, delete, reorder, row change or model replacement. Native lookup remains the
+fallback. Signal ownership ends with the view; no index survives a fresh population.
+Ungrouped Environment decoration traverses once and returns detached rows while
+retaining original Host objects and all metadata. Immutable icon descriptors contain
+only fixed icon names/roles; protocol resolution and theme colors remain live.
+No secret, permission, mutable Inventory or cross-rebuild authority cache is added.
+
+Configuration pages construct their final shell header/navigation composition
+without first creating disposable labels. Plain SettingsPage keeps its inline
+heading. Dynamic rows, selection, search, descriptions and draft controls retain
+existing ownership. Destination ancestry reuse is local to a fresh snapshot and
+does not replace required Store reads, source validation or submission checks.
+
+Store Environment capture materializes every key/value before callbacks and builds
+only the final guarded values. Connection token, raw metadata, ownership and
+permissions retain their per-Host evaluation order; replaced snapshot aliases and
+Folder file provenance remain supported. No write/persistence/authentication policy
+changes. These optimizations are covered by behavior and fault tests; their measured
+improvements do not waive the still-failed historical performance gate.
