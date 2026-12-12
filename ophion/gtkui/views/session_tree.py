@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import math
 import time
+import weakref
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 import gi
@@ -46,7 +47,7 @@ from gi.repository import Gdk, GLib, GObject, Gtk, Pango, PangoCairo  # type: ig
 from ... import protocols  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..controllers.tree_controller import TreeRow  # noqa: E402
-from ..controllers.env_grouping import remap_view_key, view_key  # noqa: E402
+from ..controllers.env_grouping import inventory_key, remap_view_key, view_key  # noqa: E402
 from .environment_rows import matches_key, model_key, renderer_environment, row_values  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.loader import current_palette  # noqa: E402
@@ -65,6 +66,60 @@ PULSE_INTERVAL_MS = 100
 
 def new_tree_store() -> Gtk.TreeStore:
     return Gtk.TreeStore(*COLUMN_TYPES)
+
+
+def _index_row(index, row: TreeRow, tree_iter) -> None:
+    key = view_key(row)
+    keys = (key, inventory_key(key)) if row.env_scope else (key,)
+    for identity in keys:
+        index.setdefault((*identity, row.alias), tree_iter)
+        if row.alias:
+            index.setdefault((*identity, ""), tree_iter)
+
+
+def _disconnect_row_index(view, *_args) -> None:
+    for model, handler in getattr(view, "_row_index_handlers", ()):
+        model.disconnect(handler)
+    view._row_index_handlers = []
+    view._row_index = {}
+
+
+def _watch_row_index(view, model) -> None:
+    owner = weakref.ref(view)
+
+    def invalidate(*_args):
+        current = owner()
+        if current is not None:
+            _disconnect_row_index(current)
+
+    view._row_index_handlers = [(model, model.connect(signal, invalidate)) for signal in
+                                ("row-inserted", "row-deleted", "rows-reordered", "row-changed")]
+
+
+def _row_index_model_changed(view, *_args) -> None:
+    if view._tracking:
+        _disconnect_row_index(view)
+
+
+def _find_row_path(view, kind, parent, child, alias):
+    target = (kind, parent, child)
+    model = view.store
+    tree_iter = getattr(view, "_row_index", {}).get((*target, alias))
+    if (tree_iter is not None and model.iter_is_valid(tree_iter)
+            and matches_key(view._row_key(tree_iter), target)
+            and (not alias or model.get_value(tree_iter, TreeColumn.ALIAS) == alias)):
+        return model.get_path(tree_iter)
+    # Supplied or externally edited native stores still use their current rows.
+    found: List[Gtk.TreePath] = []
+
+    def visit(model, path, tree_iter) -> bool:
+        if matches_key(view._row_key(tree_iter), target) and (not alias or model.get_value(tree_iter, TreeColumn.ALIAS) == alias):
+            found.append(path.copy())
+            return True
+        return False
+
+    model.foreach(visit)
+    return found[0] if found else None
 
 
 def _font_tokens():
@@ -350,6 +405,8 @@ class SessionTreeView(Gtk.TreeView):
         self.connect("draw", self._before_draw)
         self.connect_after("draw", self._after_draw)
         self.connect("destroy", lambda *_: self._stop_pulse())
+        self.connect("destroy", _disconnect_row_index)
+        self.connect("notify::model", _row_index_model_changed)
 
     @property
     def store(self) -> Gtk.TreeStore:
@@ -398,23 +455,27 @@ class SessionTreeView(Gtk.TreeView):
         """
 
         store = self.store
+        _disconnect_row_index(self)
         self._environment_rows = {}
         self._host_occurrences = {}
         self._environment_styles = {}
         host_iters: Dict[str, Gtk.TreeIter] = {}
         present: Set[RowKey] = set()
         columns = list(range(len(COLUMN_TYPES)))
+        host_value = GObject.Value(GObject.TYPE_PYOBJECT)
 
         def append(parent_iter, row: TreeRow, path: str) -> None:
             # insert_with_values: about half the time of append(), whose override converts each value in
             # Python (0.4 s of a 4,000-host rebuild). The host object needs its GValue type spelled out.
+            host_value.set_value(row.host)  # TreeStore copies the value synchronously.
             tree_iter = store.insert_with_values(
                 parent_iter,
                 -1,
                 columns,
-                row_values(row, GObject.Value(GObject.TYPE_PYOBJECT, row.host)),
+                row_values(row, host_value),
             )
             self._environment_rows[path] = row
+            _index_row(self._row_index, row, tree_iter)
             if row.kind is RowKind.HOST:
                 host_iters[row.key] = tree_iter
                 self._host_occurrences.setdefault(row.key, []).append(tree_iter)
@@ -441,6 +502,7 @@ class SessionTreeView(Gtk.TreeView):
             self.expand_calls = self._expand_matching(wanted)
         finally:
             self._tracking = True
+        _watch_row_index(self, store)
         return host_iters
 
     def _row_key(self, tree_iter) -> RowKey:
@@ -462,17 +524,7 @@ class SessionTreeView(Gtk.TreeView):
         return count
 
     def _find_path(self, kind: str, parent: str, child: str = "", alias: str = "") -> Optional[Gtk.TreePath]:
-        target = (kind, parent, child)
-        found: List[Gtk.TreePath] = []
-
-        def visit(model, path, tree_iter) -> bool:
-            if matches_key(self._row_key(tree_iter), target) and (not alias or model.get_value(tree_iter, TreeColumn.ALIAS) == alias):
-                found.append(path.copy())
-                return True
-            return False
-
-        self.store.foreach(visit)
-        return found[0] if found else None
+        return _find_row_path(self, kind, parent, child, alias)
 
     def set_row_collapsed(self, kind: str, parent: str, child: str = "", collapsed: bool = True) -> None:
         """Collapse/expand a group row by its key (tests, snapshots and the controller)."""

@@ -699,3 +699,29 @@ The four-file capture/reference batch reports 109 PASS with no skips. All 118 le
 and 64 supplemental scenarios, approved artifact bytes, comparator, masks and
 thresholds remain unchanged. The new captures do not constitute reference approval.
 Evidence: `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/tree-crop/`.
+
+## Targeted closure: Inventory projection work — 2026-12-13
+
+New `test_inventory_performance_contract.py` cases preserve both backends, scoped
+and unscoped first-match identity, native model replacement and external
+insert/delete/reorder/change invalidation, signal destruction, detached row fields
+and Host object identity. They also compare 7,728 icon input combinations, dynamic
+protocol registration/replacement/removal and immutable descriptors. Empty
+selection still clears the selection; it avoids a meaningless whole-model lookup.
+Every required metadata callback and all six observed search rebuilds remain.
+
+Measured work removed includes repeated ungrouped Environment traversal, repeated
+selection scans, native GValue construction and immutable icon/enum allocation.
+The index belongs to one completed population and invalidates on external native
+changes; it does not cache secrets, authority or manager snapshots. Native stores
+retain the fallback search. Existing 297 focused regressions pass; the later
+103-test phase-two batch also passes. Ten fault families detect wrong identity,
+stale indexes, shared row state, lost native Host values and icon semantics.
+Initial invalid fault injection exited139; its corrected typed injection fails
+the intended assertion. This failed diagnostic remains in the external evidence.
+
+The five preliminary phase-one medians improved from 195.1/253.0/342.8/611.1/975.9
+to 166.1/224.6/339.6/523.0/819.1ms for rebuild, refresh/rebuild, add, move and search.
+These are focused measurements, not paired-threshold acceptance. Final full-gate
+performance and integration remain pending. Evidence:
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/inventory/`.
