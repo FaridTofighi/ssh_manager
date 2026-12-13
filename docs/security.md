@@ -190,3 +190,21 @@ rerun finds what is already done and continues.
 **If it is interrupted** (crash, power loss), the next start sees the marker
 or the `*.pre-keybox` copies. It asks for the master password, runs the
 steps again and cleans up.
+
+
+## Remote password-change synchronization boundary
+
+The 2026-12-13 security correction retires terminal-input password-change
+inference. Untrusted text, repeated typed entries, timers and session exit never
+authorize credential mutation. Compatibility callbacks reject these requests
+without reading a store, invoking unlock, retaining a candidate or logging input.
+The tracker representation does not expose its legacy fields. Python immutable
+strings cannot be guaranteed zeroized; no such guarantee is made.
+
+The requested expiration-and-sync feature remains blocked by missing trusted
+conversation/completion boundaries in native SSH/VTE, and by the absence of a
+checked Credential revision replacement API. No consent dialog is shown on an
+unverified result. Existing manual editing and ordinary-login save consent retain
+their existing save validation and persistence-error handling. See [passwords](passwords.md#ssh-password-changes-current-security-boundary-2026-12-13)
+for supported manual alternatives, shared-credential scope, input-isolation limits
+and requirements before a future implementation can safely proceed.

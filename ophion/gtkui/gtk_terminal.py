@@ -631,11 +631,6 @@ class TerminalTab(SessionPage):
         term.set_cursor_blink_mode(Vte.CursorBlinkMode.SYSTEM)
         term.set_font_scale(self._font_scale)
         self._configure_terminal_appearance(term)
-        try:
-            handler_id = term.connect("commit", self._on_terminal_commit)
-            self._input_commit_handlers[term] = handler_id
-        except (TypeError, ValueError):
-            pass
         self._connect_mouse(term)
         return term
 

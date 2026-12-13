@@ -4,6 +4,7 @@ from ophion.password_change import PasswordChangeTracker
 
 
 class PasswordChangeTrackerTests(unittest.TestCase):
+    # Historical node names retained: all terminal-only inference now fails closed.
     def test_detects_successful_new_password_flow(self) -> None:
         tracker = PasswordChangeTracker()
 
@@ -11,10 +12,10 @@ class PasswordChangeTrackerTests(unittest.TestCase):
         self.assertIsNone(tracker.observe_input("New password:", "new-secret\r"))
         candidate = tracker.observe_input("Retype new password:", "new-secret\r")
 
-        self.assertEqual(candidate, "new-secret")
+        self.assertIsNone(candidate)
         self.assertEqual(
             tracker.observe_output("passwd: all authentication tokens updated successfully."),
-            "new-secret",
+            None,
         )
 
     def test_detects_unix_prompt_variant(self) -> None:
@@ -23,7 +24,7 @@ class PasswordChangeTrackerTests(unittest.TestCase):
         tracker.observe_input("Enter new UNIX password:", "new-secret\r")
         candidate = tracker.observe_input("Retype new UNIX password:", "new-secret\r")
 
-        self.assertEqual(candidate, "new-secret")
+        self.assertIsNone(candidate)
 
     def test_infers_new_password_after_expiration_message_without_prompt_tail(self) -> None:
         tracker = PasswordChangeTracker()
@@ -33,7 +34,7 @@ class PasswordChangeTrackerTests(unittest.TestCase):
         self.assertIsNone(tracker.observe_input("", "new-secret\r"))
         candidate = tracker.observe_input("", "new-secret\r")
 
-        self.assertEqual(candidate, "new-secret")
+        self.assertIsNone(candidate)
 
     def test_infers_new_password_when_current_password_was_auto_supplied(self) -> None:
         tracker = PasswordChangeTracker()
@@ -42,7 +43,7 @@ class PasswordChangeTrackerTests(unittest.TestCase):
         self.assertIsNone(tracker.observe_input("", "new-secret\r"))
         candidate = tracker.observe_input("", "new-secret\r")
 
-        self.assertEqual(candidate, "new-secret")
+        self.assertIsNone(candidate)
 
     def test_rejects_local_retype_mismatch(self) -> None:
         tracker = PasswordChangeTracker()
@@ -59,11 +60,11 @@ class PasswordChangeTrackerTests(unittest.TestCase):
 
         tracker.observe_input("New password:", "short\r")
         tracker.observe_input("Retype new password:", "short\r")
-        self.assertEqual(tracker.pending_candidate, "short")
+        self.assertIsNone(tracker.pending_candidate)
 
         self.assertIsNone(tracker.observe_output("BAD PASSWORD: it is too short\nNew password:"))
         self.assertIsNone(tracker.pending_candidate)
-        self.assertEqual(tracker.state, "capture_new")
+        self.assertEqual(tracker.state, "idle")
 
     def test_backspace_updates_captured_password(self) -> None:
         tracker = PasswordChangeTracker()
@@ -71,7 +72,7 @@ class PasswordChangeTrackerTests(unittest.TestCase):
         tracker.observe_input("New password:", "bad\x7f\x7f\x7fgood\r")
         candidate = tracker.observe_input("Retype new password:", "good\r")
 
-        self.assertEqual(candidate, "good")
+        self.assertIsNone(candidate)
 
 
 if __name__ == "__main__":  # pragma: no cover

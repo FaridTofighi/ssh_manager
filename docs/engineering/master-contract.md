@@ -3126,3 +3126,16 @@ local commit are authorized. Do not run another full 27-minute gate, generate
 screenshots/reference packages, reopen performance/RDP investigations, change
 thresholds, push or merge. Physical/visual interaction acceptance remains with the
 owner. This narrower amendment leaves previous unresolved mission evidence intact.
+
+
+## Owner amendment — secure SSH password-change feasibility, 2026-12-13
+
+Owner authorizes secure expiration detection and explicit-consent synchronization
+on the existing recovery branch, while explicitly forbidding terminal keylogging,
+untrusted-output success inference, consent-free writes, a replacement auth engine
+or new dependencies. If trusted conversation/completion cannot be established,
+report the precise blocker and a bounded secure alternative. Focused synthetic
+authentication/security/GTK checks and coherent local commits are authorized;
+no full gate, reference generation/activation, push or merge. Preserve Sidebar
+corrections and earlier acceptance boundaries. This supersedes the prior focused
+Sidebar scope for this mission; it does not authorize broader performance/RDP work.

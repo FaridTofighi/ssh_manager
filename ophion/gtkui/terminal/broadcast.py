@@ -79,8 +79,6 @@ class TabBroadcast(Component):
             return blocked
         payload = self._g.terminal_key_event_payload(event)
         if payload:
-            self._tab._last_key_input = (_term, payload, self._g.time.monotonic())
-            self._tab._observe_terminal_input(_term, payload)
             if self._tab._input_observer:
                 self._tab._input_observer(self._tab, payload)
         return False

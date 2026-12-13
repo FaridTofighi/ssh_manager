@@ -243,9 +243,9 @@ The flow is a per-tab state machine (`PasswordFlow` in
 - **Several tabs failing at once:** each shows its own dialog titled with
   its alias. The state is per tab, with no shared or global state (a queue
   is out of scope).
-- **Password changed inside a session** (`passwd`): for a host with its own
-  password, only that password is updated. Other hosts keep the previous
-  behaviour.
+- **Password changed inside a session** (`passwd`) or forced PAM expiration:
+  no terminal input is captured and no stored password is inferred or updated.
+  See the security boundary below; the former heuristic is retired.
 
 **Paramiko backend**
 
@@ -286,3 +286,56 @@ so the marker file appearing means "authenticated".
 
 The password itself goes to `sshpass` via the `SSHPASS` environment variable.
 It is never on the command line, in logs, notifications or tooltips.
+
+
+## SSH password changes: current security boundary (2026-12-13)
+
+**Synchronization is BLOCKED, not implemented.** Native OpenSSH runs inside VTE.
+The existing interface supplies terminal text/input and login/exit signals, not
+an authenticated account-password-change request and completion result. PAM may
+require a change inside the session after SSH authentication. A LocalCommand
+login sentinel proves login only. Text such as `password updated successfully`,
+matching new/retype entries, elapsed time or disconnect cannot prove a password
+change. A remote application can emit the same text. The Paramiko connector also
+exposes connection success, not a bounded password-change conversation/result;
+its VTE bridge starts after authentication.
+
+The old `PasswordChangeTracker` and terminal/controller persistence methods are
+retained as fail-closed compatibility ports. They do not collect keystrokes,
+retain candidates, schedule saves or write secrets. Native terminal `commit`
+handlers used solely by the heuristic are disconnected from construction;
+ordinary Broadcast/Macro routing and native SSH input are unchanged. This does
+**not** make manually typed terminal passwords automatically isolated from a
+user-enabled Broadcast or recording workflow. Disable Broadcast and stop Macro
+recording before manually changing a password in a terminal. No secure managed
+password-change input dialog is currently available.
+
+After independently confirming the remote change, explicitly edit the existing
+saved Credential in Credentials Management (or the host-specific password in
+Host editing). Select the intended record, not another credential with the same
+name or username. Changing a shared saved password affects future resolutions
+through that record and preserves its ID/references. It does not change any other
+remote host's password and does not establish that hosts share LDAP/AD/FreeIPA.
+Active connections are not reauthenticated. Some existing retry/reconnect paths
+retain a typed session password; this mission does not invalidate those caches.
+
+Ordinary verified-login “Save this password for this host?” consent remains a
+separate workflow: it writes a host-private password and does not implement
+shared-Credential password-change synchronization. Its existing unlock, save validation and
+persistence-error handling are preserved; these are not revision conflict checks.
+
+A secure future implementation needs a structured trusted authentication adapter
+that owns secret entry and verifies completion for a specified mechanism. It must
+bind session/generation/endpoint/user and exact Credential/provider identity,
+then obtain explicit default-deny consent and perform a checked password-only
+replacement. The current store has no credential revision/compare-and-replace
+API; its encrypted atomic write is not conflict detection. Deletion, rebind,
+provider changes and simultaneous updates must be resolved before enabling this
+feature. No protocol adapter, revision format, approval dialog, automatic reconnect,
+secret probing or new authentication engine is introduced here.
+
+Unsupported: automatic synchronization for forced expiration, post-authentication
+PAM `passwd`, keyboard-interactive changes, arbitrary shell `passwd`, sudo, OTP/MFA,
+key passphrase changes and forced-logout completion. No success is guessed for any
+of them. A future authenticated protocol success must be distinguished from mere
+SSH login, and post-change logout must preserve only a verified operation.

@@ -253,8 +253,8 @@ class ControllerTests(unittest.TestCase):
     def test_in_session_password_change_updates_only_the_host_password(self) -> None:
         self.creds.save_host_password(self.web, SECRET)
         self.secure.set("web.internal", 22, "ops", "legacy-pw")
-        self.assertTrue(self.creds.save_detected_password_change(self.web, "changed-in-shell"))
-        self.assertEqual(self.creds.resolve_password(self.web).password, "changed-in-shell")
+        self.assertFalse(self.creds.save_detected_password_change(self.web, "changed-in-shell"))
+        self.assertEqual(self.creds.resolve_password(self.web).password, SECRET)
         self.assertEqual(self.secure.get("web.internal", 22, "ops"), "legacy-pw")
         self.assertEqual(self.store.get_password(self.shared.id), "shared-pw")
 

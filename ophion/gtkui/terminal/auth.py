@@ -1,5 +1,6 @@
 """Authentication of a terminal tab (moved from ``TerminalTab``): connecting, the password
-flow (``PasswordFlow`` / ``auth_flow``), detecting a changed password, and offering to save a password.
+flow (``PasswordFlow`` / ``auth_flow``) and explicit ordinary-login save offers.
+Legacy terminal password-change inference ports remain fail-closed.
 
 The order of dialogs and log lines is unchanged (the auth goldens record it), and dialog classes are read from
 ``gtk_terminal`` at call time (``self._g``), where the tests patch them.
@@ -257,27 +258,12 @@ class TabAuth(Component):
         return True
 
     def _observe_terminal_input(self, term: Vte.Terminal, text: str) -> None:
-        connection = getattr(self._tab, "_secondary_connection", None)
-        if connection is not None and term is connection._terminal:
-            connection._observe_terminal_input(term, text)
-            return
-        if not text:
-            return
-        password = self._tab._password_change_tracker.observe_input(
-            self._tab._terminal_tail(term),
-            text,
-        )
-        if password:
-            self._tab._stage_detected_password_change(password, term)
+        """Compatibility hook: terminal input is not an authentication protocol."""
+        return None
 
     def _on_terminal_commit(self, term: Vte.Terminal, text: str, _length: int) -> None:
-        if getattr(self._tab, "_macro_feeding", False):
-            return  # a macro, not the user: never fed to the password-change heuristics
-        if self._tab._last_key_input:
-            last_term, last_text, last_time = self._tab._last_key_input
-            if last_term is term and last_text == text and self._g.time.monotonic() - last_time < 0.25:
-                return
-        self._tab._observe_terminal_input(term, text)
+        """Never collect terminal commits for password-change inference."""
+        return None
 
     def _start_password_prompt_poll(self) -> None:
         self._tab._password_prompt_poll_deadline = self._g.time.monotonic() + 120.0
@@ -305,17 +291,7 @@ class TabAuth(Component):
                 self._tab._password_prompt_poll_source_id = 0
                 return self._g.GLib.SOURCE_REMOVE
 
-        password = self._tab._password_change_tracker.observe_output(tail)
-        if password:
-            self._tab._persist_detected_password_change(password)
-            self._tab._password_prompt_poll_source_id = 0
-            return self._g.GLib.SOURCE_REMOVE
-
-        if (
-            self._g.time.monotonic() >= self._tab._password_prompt_poll_deadline
-            and not self._tab._password_change_tracker.watching_output
-            and not self._tab._pending_detected_password_change
-        ):
+        if self._tab._authenticated or self._g.time.monotonic() >= self._tab._password_prompt_poll_deadline:
             self._tab._password_prompt_poll_source_id = 0
             return self._g.GLib.SOURCE_REMOVE
         return True
@@ -327,32 +303,16 @@ class TabAuth(Component):
             term.disconnect(handler_id)
 
     def _stage_detected_password_change(self, password: str, term: Vte.Terminal) -> None:
-        self._tab._pending_detected_password_change = password
-        self._tab._password_change_terminal = term
-        if self._tab._password_change_source_id:
-            self._g.GLib.source_remove(self._tab._password_change_source_id)
-        self._tab._password_change_source_id = self._g.GLib.timeout_add_seconds(
-            3,
-            self._tab._finalize_detected_password_change,
-        )
+        """No trusted completion/consent context exists on this legacy API."""
+        self._tab._clear_detected_password_change()
 
     def _finalize_detected_password_change(self) -> bool:
-        self._tab._password_change_source_id = 0
-        term = self._tab._password_change_terminal or self._tab._terminal
-        password = self._tab._password_change_tracker.observe_output(self._tab._terminal_tail(term))
-        if password:
-            self._tab._persist_detected_password_change(password)
-            return self._g.GLib.SOURCE_REMOVE
-
-        password = self._tab._password_change_tracker.pending_candidate
-        if password:
-            self._tab._persist_detected_password_change(password)
-            return self._g.GLib.SOURCE_REMOVE
-
         self._tab._clear_detected_password_change()
         return self._g.GLib.SOURCE_REMOVE
 
     def _clear_detected_password_change(self) -> None:
+        self._tab._password_change_tracker.reset()
+        self._tab._last_key_input = None
         if self._tab._password_change_source_id:
             self._g.GLib.source_remove(self._tab._password_change_source_id)
             self._tab._password_change_source_id = 0
@@ -360,35 +320,13 @@ class TabAuth(Component):
         self._tab._password_change_terminal = None
 
     def _save_password_secret(self, password: str) -> bool:
-        if not self._tab._secure_store:
-            return False
-        key = self._tab._credential_components()
-        if not key:
-            return False
-        host, port, username = key
-        self._tab._secure_store.set(host, port, username, password)
-        return True
+        """Retired inference fallback; ordinary consent uses save_host_password."""
+        self._tab._clear_detected_password_change()
+        return False
 
     def _persist_detected_password_change(self, password: str) -> None:
-        saved = False
-        try:
-            if self._tab._password_update_handler:
-                saved = bool(self._tab._password_update_handler(self._tab._host, password))
-            else:
-                saved = self._tab._save_password_secret(password)
-        except self._g.SecureStoreError as exc:
-            self._g.LOGGER.warning("password change save failed: %s", exc)
-            saved = False
-        except Exception as exc:
-            self._g.LOGGER.warning("password change save failed: %s", exc)
-            saved = False
-
-        self._tab._password_change_tracker.reset()
+        """Reject legacy calls lacking verified result, identity and consent."""
         self._tab._clear_detected_password_change()
-        if saved:
-            self._tab._log(self._g._("Saved updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.SUCCESS)
-        else:
-            self._tab._log(self._g._("Could not save updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.WARNING)
 
     def _begin_connect(self) -> None:
         """A user-initiated connect / reconnect: fresh attempt budget."""

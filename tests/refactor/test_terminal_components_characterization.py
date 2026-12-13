@@ -1,7 +1,8 @@
 """Characterization (phase 3.0): the terminal methods that move to components and had no test before.
 
 Recorded on the code before the split (``docs/refactor/terminal-inventory.md`` lists them as **untested**):
-what each one calls, shows and logs. They must pass unchanged after every extraction commit.
+what each one calls, shows and logs. Extraction preserves these contracts; the
+2026-12-13 security amendment retires inferred password capture and writes.
 """
 
 import unittest
@@ -228,42 +229,47 @@ class AuthTests(TabTestCase):
     def test_detected_password_change_stage_finalize_persist(self) -> None:
         from gi.repository import GLib  # type: ignore
 
+        self.assertEqual(self.tab._input_commit_handlers, {})
+        with mock.patch.object(self.tab, "_observe_terminal_input") as observe:
+            self.tab._terminal.emit("commit", "synthetic-input", 15)
+        observe.assert_not_called()
         handler = mock.Mock(return_value=True)
         self.tab._password_update_handler = handler
         term = self.tab._terminal
         with mock.patch.object(GLib, "timeout_add_seconds", return_value=42) as timeout:
             self.tab._stage_detected_password_change("n3w", term)
-        timeout.assert_called_once_with(3, self.tab._finalize_detected_password_change)
+        timeout.assert_not_called()
         self.assertEqual((self.tab._pending_detected_password_change, self.tab._password_change_terminal,
-                          self.tab._password_change_source_id), ("n3w", term, 42))
+                          self.tab._password_change_source_id), (None, None, 0))
         tracker = mock.Mock()
-        tracker.observe_output.return_value = None
         tracker.pending_candidate = "n3w"
         self.tab._password_change_tracker = tracker
-        with mock.patch.object(GLib, "source_remove"):
-            self.assertIs(self.tab._finalize_detected_password_change(), GLib.SOURCE_REMOVE)
-        handler.assert_called_once_with(self.tab.host, "n3w")
+        self.assertIs(self.tab._finalize_detected_password_change(), GLib.SOURCE_REMOVE)
+        handler.assert_not_called()
         tracker.reset.assert_called_once_with()
-        self.assertEqual(self.logs[-1], ("Saved updated password for web.", "success"))
+        tracker.observe_output.assert_not_called()
+        self.assertEqual(self.logs, [])
         self.assertIsNone(self.tab._pending_detected_password_change)
         self.assertEqual(self.tab._password_change_source_id, 0)
 
     def test_persist_failures_and_the_store_path(self) -> None:
         self.tab._password_change_tracker = mock.Mock()
-        self.tab._password_update_handler = mock.Mock(side_effect=RuntimeError("keyring locked"))
-        with self.assertLogs("ophion.gtk_terminal", level="WARNING") as logs:
+        handler = mock.Mock(side_effect=RuntimeError("synthetic-secret-must-not-be-logged"))
+        self.tab._password_update_handler = handler
+        with mock.patch("ophion.gtk_terminal.LOGGER.warning") as warning:
             self.tab._persist_detected_password_change("x")
-        self.assertIn("password change save failed: keyring locked", logs.output[0])
-        self.assertEqual(self.logs[-1], ("Could not save updated password for web.", "warning"))
+        handler.assert_not_called()
+        warning.assert_not_called()
+        self.assertEqual(self.logs, [])
         self.tab._password_update_handler = None
         store = mock.Mock()
         self.tab._secure_store = store
         with mock.patch.object(self.tab, "_credential_components", return_value=("10.0.0.1", 22, "root")):
-            self.assertIs(self.tab._save_password_secret("pw"), True)
+            self.assertIs(self.tab._save_password_secret("pw"), False)
             self.tab._persist_detected_password_change("pw2")
-        self.assertEqual(store.set.call_args_list, [mock.call("10.0.0.1", 22, "root", "pw"),
-                                                    mock.call("10.0.0.1", 22, "root", "pw2")])
-        self.assertEqual(self.logs[-1], ("Saved updated password for web.", "success"))
+        # This helper belonged only to inference; ordinary consent uses save_host_password.
+        store.set.assert_not_called()
+        self.assertEqual(self.logs, [])
         with mock.patch.object(self.tab, "_credential_components", return_value=None):
             self.assertIs(self.tab._save_password_secret("pw"), False)
         self.tab._secure_store = None

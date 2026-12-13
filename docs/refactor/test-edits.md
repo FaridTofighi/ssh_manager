@@ -773,3 +773,26 @@ are preserved externally; meaningful drag/rebuild assertions remain unchanged.
 Four external in-memory fault controls restore the original clamp/restore,
 compressed handle motion or one-pixel CSS and require assertion failure.
 No mocked `set_position` is presented as mouse evidence. No screenshot generation.
+
+
+## 2026-12-13 — retire unsafe password-change inference
+
+Owner explicitly forbids general terminal-input capture, inferred remote success
+and credential writes without consent; architectural blocking is an authorized
+outcome. This supersedes the old heuristic characterization, not ordinary login
+save consent or authentication security assertions. No tests are deleted/skipped.
+
+| Existing tests | Original assumption | Replacement security purpose |
+|---|---|---|
+| `test_password_change.py`, seven nodes (historical names retained) | New/retype matching, expiration and backspace reconstruct a candidate; success text accepts it | All seven conversations retain no candidate; mismatch/rejection remain fail-closed. |
+| `test_gtk_terminal_helpers.py`, observe/poll/key nodes | Typed input staged; success text persisted; key payload cached | No staging/persistence/input cache; ordinary input observer still receives exactly the original payload. Auth-failure retry remains unchanged. |
+| Terminal characterization stage/finalize and persistence nodes | Three-second fallback saves without remote proof; handler/fallback store writes and exception logging | No timer, commit listener, handler or fallback write; clear stale state without secret-bearing logs. The unused legacy store helper also rejects; ordinary consent uses the separate `save_host_password` service. |
+| `test_password_recovery.py`, in-session change node | Inferred change updates private password | Reject request; private/shared/legacy passwords unchanged. Existing explicit save, unlock and failure tests unchanged. |
+
+`test_password_change_boundary.py` adds untrusted expiration/sudo/MFA/key/master
+prompts, secret-free representation, stale callback cleanup, exact shared records,
+rebind/deletion/newer secrets and no provider entry. These prove refusal, not an
+implemented password-change state machine or successful remote synchronization.
+External fault controls restore the original tracker, stage timer, controller
+write and legacy write helper separately; the corresponding revised assertions must fail. Evidence is
+`/home/farid/Documents/ophion-evidence/ssh-password-change-20261213/`.

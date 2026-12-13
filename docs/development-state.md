@@ -1,5 +1,45 @@
 # Ophion development checkpoint
 
+
+## SSH password-change synchronization — BLOCKED, 2026-12-13
+
+Owner authorizes secure detection and explicit-consent synchronization, explicitly
+permitting an architectural blocker instead of unsafe terminal interception. Start:
+clean `refactor/ui-architecture-recovery` at
+`324604a8568d80e238d5d4b6b2bc2935359a002b`, tree
+`2eadc9bf84e1c33a650a809fc87f726e3e16f375`. Sidebar correction is preserved.
+
+**BLOCKED:** current native SSH/VTE and Paramiko bridge interfaces provide no
+trusted account-password-change completion event for the demonstrated forced PAM
+conversation. Login success, terminal text, matching entries, timers and disconnect
+cannot establish it. The existing Credential setter also has no revision-checked
+replacement contract. No managed password-change state machine, sensitive-entry or
+approval dialog, automatic shared update, cache invalidation or end-to-end PAM
+support is claimed. See [passwords](passwords.md#ssh-password-changes-current-security-boundary-2026-12-13).
+
+**PASS — bounded security correction:** retired the confirmed unsafe legacy
+keystroke/commit capture, repeat-entry inference, three-second fallback save and
+consent-free controller mutation. Compatibility signatures remain fail-closed;
+legacy candidates/timers are cleared and tracker representations expose no fields.
+Ordinary login retry/save consent, native input, Broadcast/Macro routing and existing
+storage providers remain unchanged. Manual terminal entry is not newly isolated
+from user-enabled Broadcast/recording. The explicit alternative is independent
+remote verification followed by manual editing of the intended saved Credential.
+
+**PASS:** 315 focused tests, 93 existing security tests, zero failures/errors/skips;
+security retains one existing Gtk.TreeView deprecation warning. Four historical
+behavior fault controls each fail their intended assertion. Locked Ruff 0.14.2,
+mypy 1.18.2/eight modules, API/architecture, syntax and whitespace pass. Exact
+commands, XML, source hashes and final commit identity are external under
+`/home/farid/Documents/ophion-evidence/ssh-password-change-20261213/`.
+An initial new test callback signature error (313 pass/1 fail) is retained in
+history; it was corrected without changing product behavior or weakening assertions.
+No owner profile/credential, real password change, production host, new dependency,
+full application gate, visual reference, push or merge was used. Original development
+branch and earlier blockers/acceptance records remain unchanged. Next action:
+review a bounded trusted authentication adapter and checked credential-conflict
+contract before attempting managed synchronization; do not reactivate the heuristic.
+
 ## Focused Sidebar resize recovery — 2026-12-13
 
 Owner authorization supersedes the earlier broad mission only for this focused
