@@ -1,5 +1,67 @@
 # Ophion development checkpoint
 
+## Connection failure recovery — focused PASS, inherited security boundary, 2026-12-13
+
+Owner-authorized focused mission starts from clean
+`refactor/ui-architecture-recovery` at `5e052ab38e0e50134fc9e28377a5fdee7747fee7`
+(tree `f75bfc5585a8c720511008e9982e50604b3b0202`). This checkpoint preserves all
+previous Sidebar, credential synchronization and ProxyJump work. Earlier entries
+below remain historical evidence, not authorization to broaden this correction.
+
+The actual Paramiko abort callback invoked interactive `close_tab` while the page
+still reported Connecting. Separate error and abort callbacks each notified the
+same failure. Header Timeout was an independent TCP latency-probe result. Abort
+now finalizes the existing page's semantic failure state, retires its connector
+and retains the tab. Internal failure cleanup never requests user-close consent;
+explicit Close still checks real primary/secondary activity and pending resources.
+Native SSH now distinguishes a spawned live process from verified authentication.
+Guarded exit, bridge, preflight and reconnect callbacks cannot publish into a
+replacement attempt. Inventory projects all actual live owners, including splits.
+
+A reusable modeless Relay error dialog provides classified recovery guidance,
+allowlisted metadata, sanitized copyable details, safe-default Dismiss, exact-scope
+Retry and protected Close. Trust failures cannot use generic Retry. One foreground
+dialog slot plus per-attempt notifications preserves concurrent/bulk reporting.
+Notification history weakly references its connection; closed owners are not retained.
+Native authentication input remains local to its exact VTE, never Broadcast/Macro;
+delayed paste revalidates ownership, generation and input revisions. Connected
+LocalTerminal behavior and failed-primary/live-secondary input are preserved.
+
+**PASS:** complete focused 32-file batch **588 PASS / 0 FAIL / 0 skipped** in171.09s,
+source unchanged during execution. After the final notification-ownership correction,
+all four affected lifecycle/dialog/protection/projection files pass **94 tests**
+in27.71s, zero failures/skips, also source-bound. Counts overlap and are not summed.
+Native GTK tests use private Xvfb, synthetic transports/PTYs and real input events;
+dialog coverage includes both themes/densities, fonts10/14 and640x480 work areas.
+Fault controls cover incorrect cleanup/state/deduplication, stale callbacks, unsafe
+input routing, close-protection removal, dialog defaults and owner retention.
+Locked Ruff0.14.2/mypy1.18.2 (eight modules), API/architecture, Python3.10 grammar,
+current compilation and diff checks pass on the final technical source.
+
+**FAIL / unchanged prior owner boundary:** security batch **92 PASS / 1 FAIL**,
+zero skipped, in10.39s. The sole failure is
+`UntouchedFilesTests::test_key_and_crypto_modules_are_byte_identical_to_the_tag`:
+`secure_store.py` still contains the previous mission's checked-lock correction.
+Its bytes equal this mission's starting HEAD. No security assertion, immutable
+baseline or store implementation was changed here. The prior exact-byte contract
+proposal remains unapproved; this focused delivery does not resolve or waive it.
+
+**UNVERIFIED:** owner visual/physical interaction acceptance; production-server
+reproduction; application-wide gate (explicitly excluded by this mission).
+Paramiko cancellation suppresses late publication and closes returned transports;
+it does not interrupt a blocking connect before its configured timeout. Native
+unknown failures remain unknown; proxy-hop attribution is not invented. Existing
+password synchronization remains an explicit manual-verification fallback. No
+screen captures, visual references, runtime dependencies, remote push or merge.
+`feature/environments` remains `06993f68453ae500ff59ba8bb555d2967a3ba0be`.
+
+The authorized local commit is a provisional engineering checkpoint, not full-gate
+or merge acceptance. Exact final HEAD/tree, changed-symbol inventory, commands,
+logs/JUnit, hashes, preserved failures and requirement matrix are external in
+`/home/farid/Documents/ophion-evidence/connection-failure-20261213/`.
+Next: owner interaction review of the error/retry/close workflow and the outstanding
+security-contract decision; preserve earlier unrelated RDP/performance boundaries.
+
 ## Corrective forced SSH change — manual fallback, pending security-contract decision, 2026-12-13
 
 Starting point: clean `refactor/ui-architecture-recovery` at

@@ -117,7 +117,8 @@ def finish(session):
         if ((session.mode[0] == 'wrong-current' and prompt == 'Current password:')
                 or (session.mode[0] == 'policy' and prompt == 'New password:')):
             break
-    assert pump(lambda: tab.status is ConnectionStatus.UNKNOWN, timeout=3)
+    expected = ConnectionStatus.FAILED if session.mode[0] in {'wrong-current', 'policy', 'mismatch'} else ConnectionStatus.UNKNOWN
+    assert pump(lambda: tab.status is expected, timeout=3)
     assert pump(lambda: session.tab._credential_sync_state.button.get_visible(), timeout=2)
 
 
@@ -222,6 +223,19 @@ def test_failed_remote_conversation_does_not_offer_automatic_sync(session, mode)
     finish(session)
     assert not reported_change(session.tab._terminal_tail(session.tab._terminal))
     assert session.tab._credential_sync_state.dialog is None
+    assert session.store.get_password(session.credential.id) == OLD
+
+
+def test_manual_sync_remains_hidden_until_failed_child_has_really_exited(session):
+    session.mode[0] = 'policy'
+    finish(session)
+    state = session.tab._credential_sync_state
+    assert state.button.get_visible()
+    with mock.patch.object(session.tab, '_child_pid', 42444):
+        state.refresh()
+        assert not state.button.get_visible()
+        state.open()
+        assert state.dialog is None
     assert session.store.get_password(session.credential.id) == OLD
 
 

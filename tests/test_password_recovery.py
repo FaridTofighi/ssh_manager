@@ -423,7 +423,7 @@ class TabFlowTests(unittest.TestCase):
         self.login(tab)
         self.offers[-1].on_done(Decision.DONT_SAVE)  # also what Escape does
         self.assertEqual(self.service.saved, [])
-        tab._set_status("Disconnected", False)
+        tab._on_child_exited(tab._terminal, 0)  # release the actual synthetic child before reconnect
         tab.reconnect()
         _argv, envv = self.started(tab)
         self.assertIn(f"SSHPASS={SECRET}", envv)  # this tab keeps using it

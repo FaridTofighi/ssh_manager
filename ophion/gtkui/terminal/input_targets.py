@@ -10,6 +10,8 @@ import logging
 from types import ModuleType
 from typing import TYPE_CHECKING, Callable
 
+from . import connection_input
+
 if TYPE_CHECKING:
     from gi.repository import Vte
     from ophion.gtkui.gtk_terminal import TerminalNotebook, TerminalTab
@@ -80,6 +82,8 @@ def effective(notebook: TerminalNotebook, source: TerminalTab, module: ModuleTyp
 
 
 def request_paste(tab: TerminalTab, term: Vte.Terminal | None, selection, module: ModuleType) -> None:
+    if connection_input.paste(tab, term, selection, module):
+        return
     notebook = owner(tab)
     if term is None or not allowed(tab):
         return
@@ -94,7 +98,7 @@ def request_paste(tab: TerminalTab, term: Vte.Terminal | None, selection, module
         current = notebook.macro_targets(tab) if notebook is not None else [tab]
         for target, terminal in targets:
             if (target in current and allowed(target) and terminal in target._terminals()
-                    and terminal is not None):
+                    and terminal is not None and connection_input.ready(target, terminal)):
                 # VTE performs bracketed paste and control-character filtering independently
                 # for each child. Do not replay the source's already-encoded commit bytes.
                 terminal.paste_text(text)
@@ -114,11 +118,13 @@ def connect_actions(tab: TerminalTab, term: Vte.Terminal, module: ModuleType) ->
 
 
 def interrupt(tab: TerminalTab) -> None:
+    if connection_input.control(tab, tab.active_terminal, b"\x03"):
+        return
     notebook = owner(tab)
     targets = notebook.macro_targets(tab) if notebook is not None else [tab]
     for target in targets:
         terminal = target.active_terminal
-        if terminal is not None and allowed(target):
+        if terminal is not None and allowed(target) and connection_input.ready(target, terminal):
             terminal.feed_child(b"\x03")
 
 
@@ -152,7 +158,9 @@ def control(notebook: TerminalNotebook, terminal: Vte.Terminal, data: bytes) -> 
     source = next((tab for tab in notebook._terminal_tabs() if terminal in tab._terminals()), None)
     if source is None:
         return
+    if connection_input.control(source, terminal, data):
+        return
     for target in notebook.macro_targets(source):
         destination = terminal if target is source else target.active_terminal
-        if destination is not None and allowed(target):
+        if destination is not None and allowed(target) and connection_input.ready(target, destination):
             destination.feed_child(data)

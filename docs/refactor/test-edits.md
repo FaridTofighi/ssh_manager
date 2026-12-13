@@ -832,3 +832,83 @@ was replaced with stronger identity, usable-pool, fresh-new-authentication and
 cleanup assertions. No pre-existing assertion was changed. The real FileBrowser
 completion regression also checks that an invalidated old completion cannot close
 the preserved pool or restore an old save offer.
+
+
+## Connection failure lifecycle recovery — 2026-12-13
+
+Four additive files cover actual connector/VTE/controller completion, mapped native
+error dialogs, unchanged close/shutdown protection and shared-host/split Inventory
+projection. Synthetic timeout exceptions travel through the real Paramiko worker,
+queued error/abort callbacks and application presentation. VTE output/child-exit
+signals and synthetic spawn completions exercise the native boundary; these are
+not production-network or real-timeout end-to-end claims. Fault controls restore
+interactive cleanup, omit final state, duplicate notifications, accept old bridge
+completion, infer state from translated copy and authenticate after cancellation;
+each must fail a behavioral assertion. Worker controls additionally cover dialog
+policy, live resources and actual split-terminal destruction.
+
+One existing fixture is corrected in
+`test_password_recovery.TabFlowTests.test_dont_save_keeps_it_for_the_tab_only_and_never_asks_again`:
+the old `_set_status("Disconnected", False)` left its synthetic child PID alive.
+It now delivers the existing `_on_child_exited(..., 0)` boundary before reconnect.
+All password-retention, spawn-environment and no-repeat-save assertions are unchanged.
+This preserves live-PID reconnect protection instead of allowing replacement before
+old child cleanup. No tests, security assertions, thresholds or baseline artifacts
+were removed, skipped, relaxed or rewritten. Historical failed runs remain under
+`/home/farid/Documents/ophion-evidence/connection-failure-20261213/`.
+
+
+Additional integration reconciliation preserves the original intent explicitly:
+
+- Terminal attachment characterization now invokes the registered close callback
+  and verifies both current-client dispatch and rejection after client replacement,
+  instead of requiring the old unguarded bound-method identity. All bridge arguments,
+  start, focus, status, cleanup and resource assertions remain. Attachment-error
+  logging must retain the exception type and exclude arbitrary exception text.
+- The prior password-sync PTY fixture now expects FAILED for its three actual nonzero
+  authenticated exits, and UNKNOWN for clean exits. Its no-automatic-dialog/no-write
+  assertions are unchanged. Manual fallback remains available after resource-free
+  UNKNOWN or FAILED outcomes; an additive test proves a surviving PID blocks entry.
+  Independent verification, exact Credential binding, default-deny consent and
+  encrypted conflict checks are unchanged.
+- The real XTest toast probe first verifies the new requested modeless error dialog,
+  explicitly dismisses it and verifies unchanged tab identity, then performs the
+  original toast/underlying-widget click audit. The no-grab/no-extra-window assertion
+  applies after that explicit Dismiss. Toast visibility, click-through, dismiss and
+  native input assertions remain; no input is hidden behind an undismissed dialog.
+
+The longer requested action labels exposed native Gtk.ButtonBox homogeneous minimum
+width at font14. Local per-button natural allocation follows the existing password
+Dialog policy; the original 640x480 work-area limits and all keyboard/action geometry
+assertions remain unchanged.
+
+
+The XTest follow-up exposed an independent probe timing assumption: an unrelated
+transient Opening toast expired between pointer motion and button press, moving
+the sticky error by54px. Native diagnostic logs record before/after allocations
+and actual event targets. The probe now dismisses only non-error notifications and
+waits for actual Revealer completion before measuring error-text/dismiss coordinates.
+Its existing real-pointer no-pass-through assertion remains unchanged, with an
+additional settled-layout assertion. No toast product/input-shape code was changed.
+
+
+Two existing terminal input characterization fixtures now establish Connected
+through `_set_status` instead of setting only the resource-active boolean while
+leaving CONNECTING with no child. The explicit secondary-terminal test binds its
+existing test double as the owner's secondary VTE as well as listing it in
+`_terminals`. All feed/reset/paste/interrupt/no-active assertions remain unchanged.
+These valid ownership fixtures preserve the new rejection of foreign panes and
+prevent authentication input from becoming peer command input. Additive raw-PTY
+native-key, clipboard, stale-generation and inbound Broadcast/Macro tests cover the
+new Connecting route independently; the original blocked-key condition is retained
+as an assertion-failing run.
+
+
+The loopback unreadable-server test now expects **Connection refused** instead of
+unclassified **Connection failed** for its deliberately closed local port. It still
+requires no password prompt, no known-hosts file, and the safe explanation that the
+server key could not be read. Native preflight now shares the final failure/dialog
+path; no credential is sent. Additive tests preserve strict trust decline and reject
+a declined modal response after a newer generation starts. The host-key detection
+helper retains its specialized banner and identity data, while its caller alone
+publishes the final failure notification (one ERROR, generic retry forbidden).

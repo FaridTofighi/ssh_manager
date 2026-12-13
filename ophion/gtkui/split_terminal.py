@@ -160,7 +160,7 @@ class SplitConnection:
     def _close_ended(self) -> bool:
         self._closed_source = 0
         if (self._current() and not self._session_active and self._authenticated
-                and self.status is not ConnectionStatus.CONNECTING and self._password_dialog is None):
+                and self.status not in (ConnectionStatus.CONNECTING, ConnectionStatus.FAILED) and self._password_dialog is None):
             self._owner._close_duplicate_pane()
         return GLib.SOURCE_REMOVE
 
@@ -190,4 +190,7 @@ def start_split(owner: TerminalTab, terminal: Vte.Terminal,
     terminal.disconnect_by_func(owner._on_secondary_child_exited)
     connection = factory(owner, terminal)
     owner._secondary_connection = connection
+    from .controllers.session_status import bind_secondary
+    bind_secondary(owner, connection)
+    connection._connection_failure_presenter = getattr(owner, "_connection_failure_presenter", None)
     connection.start()

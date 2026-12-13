@@ -222,7 +222,7 @@ class PasswordSessionTests(ServerCase):
     def test_an_unreadable_server_says_so_and_asks_nothing(self) -> None:
         self.stop_server()
         tab = self.open(True)
-        self.assertTrue(pump(12, until=lambda: status(tab) == "Connection failed"), status(tab))
+        self.assertTrue(pump(12, until=lambda: status(tab) == "Connection refused"), status(tab))
         self.assertEqual(self.asked, [])
         self.assertTrue(any("could not read the server's key" in m.lower() for m, _level in self.logs), self.logs)
         self.assertFalse(self.known.exists())

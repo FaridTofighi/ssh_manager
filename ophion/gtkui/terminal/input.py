@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from . import Component
-from . import input_targets
+from . import input_targets, connection_input
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gdk  # type: ignore
@@ -245,7 +245,7 @@ class TabInput(Component):
     def macro_send(self, term: Vte.Terminal, data: bytes = b"", paste: Optional[str] = None) -> None:
         """Macro playback: straight to ``term`` (no broadcast; VTE's ``commit`` is ignored meanwhile)."""
 
-        if not input_targets.allowed(self._tab):
+        if not input_targets.allowed(self._tab) or not connection_input.ready(self._tab, term):
             return
         self._tab._macro_feeding = True
         try:

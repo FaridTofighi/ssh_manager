@@ -97,7 +97,7 @@ class SessionSync:
         tab = self.tab()
         if tab is None or getattr(tab, "_destroyed", False):
             return
-        ended = tab.status is ConnectionStatus.UNKNOWN
+        ended = _ended(tab)
         self.button.set_visible(ended and self.context is not None)
         if ended and self.context is not None:
             reported = reported_change(tab._terminal_tail(tab._terminal))
@@ -107,7 +107,7 @@ class SessionSync:
 
     def open(self, *_args) -> None:
         tab, context = self.tab(), self.context
-        if context is None or tab is None or tab.status is not ConnectionStatus.UNKNOWN:
+        if context is None or not _ended(tab):
             return
         if self.dialog is not None:
             self.dialog.present()
@@ -149,6 +149,13 @@ class SessionSync:
 
 def install(tab) -> None:
     tab._credential_sync_state = SessionSync(tab)
+
+
+def _ended(tab) -> bool:
+    """Manual verification remains available after a fully ended failed transport."""
+    return bool(tab is not None and not getattr(tab, '_destroyed', False)
+                and tab.status in (ConnectionStatus.UNKNOWN, ConnectionStatus.FAILED)
+                and not tab.is_session_active() and not tab._child_pid and not tab._bridge)
 
 
 def begin(tab) -> None:

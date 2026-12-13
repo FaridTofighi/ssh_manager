@@ -16,6 +16,7 @@ from gi.repository import GLib  # type: ignore
 
 from ..auth_flow import MAX_ATTEMPTS, PasswordRequest, PasswordResolution, source_phrase
 from ..connection_state import ConnectionState, ConnectionStateMachine
+from ..connection_failure import classify
 from ..secure_store import SecureStore, SecureStoreError
 from .controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
 from .i18n import _
@@ -272,7 +273,7 @@ class Connector:
         prompts = 0
         describe: Optional[Callable[[PasswordResolution], str]] = getattr(self, "_describe_source", None)
 
-        while True:
+        while not getattr(self, "_cancelled", False):
             typed = False
             if password is None:
                 if prompts >= MAX_ATTEMPTS:
@@ -286,6 +287,8 @@ class Connector:
                 request = PasswordRequest(alias, target, prompts, MAX_ATTEMPTS, rejected)
 
                 def prompt(request: PasswordRequest = request) -> Tuple[Optional[str], bool]:
+                    if getattr(self, "_cancelled", False):
+                        return None, False
                     return self.password_dialog.show_for(host_cfg, error_message=None, request=request)
 
                 pwd, _remember = self._call_on_main_thread(prompt)  # "remember" is ignored: asked after login
@@ -297,11 +300,13 @@ class Connector:
                 password = pwd
                 typed = True
 
-            if not _temporary_provider_valid(self, provider):
+            if not _ready_to_authenticate(self, provider, password):
                 return
             self._set_state(ConnectionState.AUTHENTICATING)
             result = self._try_paramiko(host_cfg, password, timeouts)
 
+            if _discard_cancelled(self, result, password):
+                return
             if result.ok:
                 self._set_state(ConnectionState.AUTH_SUCCEEDED)
                 # Nothing is saved here. A typed password (not the stored one) is handed to the UI,
@@ -436,7 +441,7 @@ class Connector:
             )
         except (paramiko.SSHException, OSError) as exc:
             client.close()
-            msg = str(exc)
+            msg = _network_message(exc)
             return TryResult(
                 ok=False,
                 is_auth_error=False,
@@ -469,7 +474,7 @@ class Connector:
             pass
 
     def _notify_error(self, message: str) -> None:
-        LOGGER.info("Connection error: %s", message)
+        LOGGER.info("Connection error: %s", classify(message).kind)
         def notify() -> None:
             for cb in list(self._error_callbacks):
                 cb(message)
@@ -495,7 +500,7 @@ class Connector:
         self._queue_main(notify)
 
     def _emit_aborted(self, reason: str) -> None:
-        LOGGER.info("Connection aborted: %s", reason)
+        LOGGER.info("Connection aborted: %s", classify(reason).kind)
         def notify() -> None:
             for cb in list(self._aborted_callbacks):
                 cb(reason)
@@ -580,3 +585,36 @@ def _connector_password(self: Connector, provider, host: str, port: int, usernam
         except SecureStoreError as exc:
             LOGGER.warning("SecureStore get failed: %s", type(exc).__name__)
     return stored_password, resolution
+
+
+def _discard_cancelled(connector: Connector, result: TryResult, password: Optional[str]) -> bool:
+    if not getattr(connector, '_cancelled', False):
+        return False
+    try:
+        if result.client is not None:
+            result.client.close()
+    finally:
+        connector._zeroize(password)
+    return True
+
+
+def _ready_to_authenticate(connector: Connector, provider, password: Optional[str]) -> bool:
+    # A modal password response may return after the owning tab was closed.
+    if getattr(connector, '_cancelled', False):
+        connector._zeroize(password)
+        return False
+    return _temporary_provider_valid(connector, provider)
+
+
+def _network_message(exc: BaseException) -> str:
+    """Preserve the connector's exception classification, including per-address failures."""
+    import errno
+    errors = list(exc.errors.values()) if isinstance(exc, paramiko.ssh_exception.NoValidConnectionsError) else [exc]
+    codes = {getattr(error, 'errno', None) for error in errors}
+    if codes == {errno.ECONNREFUSED}:
+        return "Connection refused."
+    if codes and codes <= {errno.ENETUNREACH, errno.EHOSTUNREACH}:
+        return "Network or host unreachable."
+    if codes == {errno.ETIMEDOUT}:
+        return "Connection timed out."
+    return str(exc) or "SSH connection failed."

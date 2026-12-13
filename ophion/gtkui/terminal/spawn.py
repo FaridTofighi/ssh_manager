@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol, Tuple
 
 from . import Component
-from . import password_sync
+from . import connection_lifecycle, password_sync
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Vte  # type: ignore
@@ -139,6 +139,7 @@ class TabSpawn(Component):
     def _spawn(self, override_password: Optional[str] = None, *, password_origin: str = "prompt") -> None:
         """Start (or restart) the SSH child process for this session."""
 
+        connection_lifecycle.begin(self._tab)
         password_sync.begin(self._tab)
         self._tab._reset_attempt_state()
         proceed, password = self._tab._password_for_attempt(override_password, password_origin)
@@ -183,17 +184,15 @@ class TabSpawn(Component):
 
         def _on_spawn_finish(_term: self._g.Vte.Terminal, pid: int, error: self._g.Optional[self._g.GLib.Error], _user_data) -> None:
             if error:
-                self._tab._log(self._g._("Failed to open SSH session for {alias}: {error}").format(alias=alias, error=error.message), self._g.Level.ERROR)
-                self._tab._set_status("Connection failed", False)
+                connection_lifecycle.native_failure(self._tab, "SSH process failed to start", -1)
                 _defer_closed(self, alias)
                 return
             if pid <= 0:
-                self._tab._log(self._g._("SSH session exited immediately for {alias}").format(alias=alias), self._g.Level.WARNING)
-                self._tab._set_status("Connection closed", False)
+                connection_lifecycle.native_failure(self._tab, "SSH process exited immediately", -1)
                 _defer_closed(self, alias)
                 return
             self._tab._child_pid = pid
-            self._tab._set_status("Connected", True)
+            connection_lifecycle.started(self._tab)
             self._tab._watch_authentication()
             self._tab.focus_terminal()
 
@@ -226,15 +225,14 @@ class TabSpawn(Component):
                 self._tab._terminal,
                 session,
                 self._g.LOGGER,
-                on_remote_closed=self._tab._on_paramiko_remote_closed,
+                on_remote_closed=connection_lifecycle.bridge_closed(self._tab, session),
             )
             self._tab._bridge.start()
             self._tab._set_status("Connected", True)
             self._tab._start_stats_updates()
             self._tab.focus_terminal()
         except Exception as exc:
-            self._tab._log(self._g._("Failed to attach terminal session."), self._g.Level.ERROR)
-            self._g.LOGGER.warning("attach_session failed: %s", exc)
+            self._g.LOGGER.warning("attach_session failed: %s", type(exc).__name__)
             if self._tab._bridge:
                 try:
                     self._tab._bridge.stop()
@@ -247,6 +245,7 @@ class TabSpawn(Component):
                 except Exception:
                     pass
                 self._tab._session_client = None
+            connection_lifecycle.native_failure(self._tab, "SSH transport attachment failed", -1)
 
     def _stop_paramiko_bridge(self) -> None:
         if self._tab._bridge:

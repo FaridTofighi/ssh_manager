@@ -42,7 +42,8 @@ class TabTestCase(unittest.TestCase):
 
 class InputTests(TabTestCase):
     def test_clear_reset_paste_interrupt_act_on_the_active_terminal(self) -> None:
-        self.tab._session_active = True
+        with mock.patch.object(self.tab, '_start_stats_updates'):
+            self.tab._set_status('Connected', True)
         term = self.tab._terminal
         from gi.repository import Gdk, Gtk
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("synthetic paste", -1)
@@ -60,13 +61,15 @@ class InputTests(TabTestCase):
         inject.assert_called_once_with(b"\x03")
 
     def test_an_explicit_terminal_and_none_active(self) -> None:
-        self.tab._session_active = True
+        with mock.patch.object(self.tab, '_start_stats_updates'):
+            self.tab._set_status('Connected', True)
         other = mock.Mock()
         self.tab.clear_scrollback(other)
         self.tab.reset_terminal(other)
         from gi.repository import Gdk, Gtk
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("explicit pane", -1)
-        with mock.patch.object(self.tab, "_terminals", return_value=[other]):
+        with mock.patch.object(self.tab, "_terminals", return_value=[other]), \
+                mock.patch.object(self.tab, '_secondary_terminal', other):
             self.tab.paste_clipboard(other)
             pump()
         self.assertEqual([c[0] for c in other.mock_calls], ["feed", "reset", "paste_text"])
@@ -125,7 +128,15 @@ class SpawnTests(TabTestCase):
                 mock.patch.object(self.tab, "focus_terminal") as focus:
             self.tab.attach_session(session)
         bridge.assert_called_once_with(self.tab._terminal, session, gtk_terminal.LOGGER,
-                                       on_remote_closed=self.tab._on_paramiko_remote_closed)
+                                       on_remote_closed=mock.ANY)
+        closed_callback = bridge.call_args.kwargs['on_remote_closed']
+        with mock.patch.object(self.tab, '_on_paramiko_remote_closed') as closed:
+            closed_callback()
+            closed.assert_called_once_with()
+            self.tab._session_client = mock.Mock()
+            closed_callback()
+            closed.assert_called_once_with()  # a replaced transport rejects the old callback
+            self.tab._session_client = session
         bridge.return_value.start.assert_called_once_with()
         self.assertIs(self.tab._session_client, session)
         self.assertIs(self.tab._bridge, bridge.return_value)
@@ -139,7 +150,8 @@ class SpawnTests(TabTestCase):
                 self.assertLogs("ophion.gtk_terminal", level="WARNING") as logs:
             self.tab.attach_session(session)
         self.assertIn(("Failed to attach terminal session.", "error"), self.logs)
-        self.assertIn("attach_session failed: no pty", logs.output[0])
+        self.assertIn("attach_session failed: RuntimeError", logs.output[0])
+        self.assertNotIn("no pty", logs.output[0])  # arbitrary exception text may contain secrets
         session.close.assert_called_once_with()
         self.assertIsNone(self.tab._session_client)
         self.assertIsNone(self.tab._bridge)

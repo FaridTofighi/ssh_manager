@@ -3157,3 +3157,19 @@ original session/generation/account identity. Real VTE/PTY synthetic integration
 focused auth/storage/security/session/GTK tests and a local commit are authorized.
 No full application gate, push or merge. Document the manual workflow explicitly;
 passing its simulation is not real OpenSSH/PAM end-to-end or owner acceptance.
+
+
+## Owner amendment — focused connection-failure recovery, 2026-12-13
+
+The owner authorizes correction of timeout cleanup invoking active-session close
+protection, inconsistent Connecting/failed presentation and duplicate notifications.
+Use existing session/connector state and native resource ownership; retain failed
+tabs, live split/other-session protection, exact attempt generations and strict
+trust/authentication policy. A reusable Relay connection-error dialog may expose
+sanitized actual metadata, safe Dismiss, explicit Retry and protected Close; bulk
+failures must not create a dialog storm. No automatic retry or weakened host-key
+verification. Focused synthetic production-boundary, GTK, auth/security, API and
+architecture checks and a local commit are authorized. Do not run the full gate,
+generate reference artifacts, reopen unrelated performance/RDP work, add runtime
+dependencies, push or merge. Preserve the previous manual password-change fallback,
+Sidebar work and unresolved security-baseline/owner-acceptance boundaries.

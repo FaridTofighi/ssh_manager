@@ -107,7 +107,7 @@ from ophion.gtkui.tab_labels import SessionLabelInfo, TabLabelMode, is_duplicate
 from ophion.gtkui.widgets.pane_frame import PaneFooter, PaneFrame
 from ophion.gtkui.widgets.empty_state import EmptyState
 from ophion.gtkui.widgets.icon_button import IconMenuButton, set_accessible_name  # noqa: F401 (components read it as self._g)
-from ophion.gtkui.terminal import password_sync
+from ophion.gtkui.terminal import password_sync, connection_lifecycle
 from ophion.gtkui.widgets.menus import build_context_menu, build_menu, popup_menu  # noqa: F401 (components read it as self._g)
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -283,7 +283,7 @@ RECONNECT_STAGGER_MS = 150
 _HOST_KEY_UNTRUSTED_WARNED: set = set()  # hosts whose untrusted key the stats probe reported
 _HOST_KEY_WARNED: set = set()  # hosts whose changed key the stats probe reported (once per session)  # broadcast: ended sessions reconnect one after another, not all at once
 _RESPONSE_CLOSE = 2
-_FAILURE_WORDS = ("failed", "denied", "terminated", "error")
+_FAILURE_WORDS = ("failed", "denied", "terminated", "error", "timed out", "refused", "unreachable", "not be resolved")
 
 
 def _status_for_message(message: str, connected: bool) -> ConnectionStatus:
@@ -957,10 +957,10 @@ class TerminalTab(SessionPage):
                 term.set_font_scale(self._font_scale)
 
     def reconnect(self) -> None:
-        if self._session_active:
+        if self._session_active or self._child_pid:
             return
         if self._paramiko_mode:
-            return
+            return getattr(self, '_paramiko_reconnect', lambda: None)()
         self._begin_connect()
 
     def get_font_scale(self) -> float:
@@ -1032,7 +1032,7 @@ class TerminalTab(SessionPage):
         self._statusbar.set_size(int(term.get_column_count() or 0), int(term.get_row_count() or 0))
 
     def _set_status(self, message: str, connected: bool) -> None:
-        state = _status_for_message(message, connected)
+        state = connection_lifecycle.presentation_status(self, message, connected, _status_for_message)
         self._status = state
         self._status_label.set_text(message)
         reveal = not connected and state is not ConnectionStatus.CONNECTING
@@ -1042,7 +1042,7 @@ class TerminalTab(SessionPage):
         self._statusbar.set_status(state, message)
         self._session_active = connected
         if connected:
-            # "Connected" here means the process runs; authentication is verified separately.
+            # Presentation becomes Connected only after authentication/transport adoption.
             self._start_password_prompt_poll()
         self._sync_pane_frames()
         self.emit("status-changed", self._host.alias, connected)
@@ -1891,7 +1891,8 @@ class TerminalNotebook(Gtk.Box):
 
     def _on_tab_session_closed(self, tab: TerminalTab, alias: str, exited_normally: bool) -> None:
         status = _("Session ended cleanly") if exited_normally else _("Session terminated unexpectedly")
-        self._log(_("{alias}: {status}").format(alias=alias, status=status), exited_normally)
+        if getattr(tab, '_connection_failure', None) is None:
+            self._log(_("{alias}: {status}").format(alias=alias, status=status), exited_normally)
         self._set_tab_label_text(tab)
 
     def _on_tab_close_requested(self, tab: TerminalTab) -> None:

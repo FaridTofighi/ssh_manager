@@ -138,8 +138,7 @@ class TabHostKeys(Component):
             host_label=self._tab._host.alias, names=self._tab._host_key_names(found.host), new_fingerprint=found.new_fingerprint,
             key_type=found.key_type, known_hosts_path=found.known_hosts_path, line_no=found.line_no)
         self._tab._show_host_key_bar("changed", "<b>{}</b>".format(self._g.GLib.markup_escape_text(self._g.risk_text())))
-        self._tab._log(self._g._("{alias}: the server's host key has changed; the connection was refused.").format(
-            alias=self._tab._host.alias), self._g.Level.ERROR)
+        # The child-exit owner publishes the single classified failure outcome.
         return True
 
     def _on_host_key_output(self, *_args) -> None:
