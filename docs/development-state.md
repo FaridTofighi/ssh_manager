@@ -1,5 +1,42 @@
 # Ophion development checkpoint
 
+## Focused Sidebar resize recovery — 2026-12-13
+
+Owner authorization supersedes the earlier broad mission only for this focused
+interaction correction. Start: clean `refactor/ui-architecture-recovery` at
+`c5e3e9380b6ea32b146b17500be8071f7c47d97c`, tree
+`03ec75cd3d1b7945ed051a0f4ab4c52670f69915`. No branch switch or unrelated edits.
+
+Confirmed native defects: the input handle was only 1 logical pixel; deferred
+maximum clamps produced alternating oversized/limited allocations; GDK compressed
+motion across the relocating handle could remain pending until another event.
+Showing the Sidebar also queued an old 407px restoration that overwrote a subsequent
+Compact 283px density choice. The correction retains native GtkPaned ownership,
+uses a 9px native input window with a 1px layout/visual divider, disables compression
+only on that handle, and applies clamp/show/narrow transitions synchronously.
+Header allocation observes the constrained position. Pointer feedback has no timers
+or geometry changes and is cleared on release, broken grab and unmap.
+
+The existing single-width persistence contract remains: no write for each motion;
+checked state saves and normal shutdown collect the live Paned position, while
+content collapse retains expanded width. No new debounce or settings field.
+Native child minima, density width tokens and narrow-window policy are unchanged.
+
+Focused pointer/geometry, existing Sidebar/density/state/shutdown and API/architecture
+checks are recorded in `/home/farid/Documents/ophion-evidence/sidebar-resize-20261213/`.
+**PASS:** 100 focused tests (zero failures/errors/skips), plus 20 cases at 2× scale;
+all four fault controls detect their intended regression. Locked Ruff/mypy,
+API/architecture ratchets, Python 3.10 syntax compilation and whitespace pass.
+The final report/state bind the local commit and exact validation source hashes.
+Real XTest interaction covers Light/Dark, Compact/Comfortable, fonts 11/14 and
+1×/2× scaling. Fault controls detect the former handle, compressed-motion,
+deferred-clamp and stale-restore defects. Physical mouse feel, compositor/Wayland
+behavior and visual acceptance remain **UNVERIFIED — OWNER INTERACTION REVIEW**.
+No screenshots, candidate/reference regeneration, full quality gate, benchmark,
+remote push or merge is authorized/performed for this correction. Earlier RDP,
+performance, reference and owner-reacceptance boundaries below remain unchanged.
+
+
 ## Targeted engineering closure — partial delivery, 2026-12-13
 
 The latest validated technical revision is

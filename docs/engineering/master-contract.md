@@ -3113,3 +3113,16 @@ is authorized. Existing immutable references and historical candidates remain in
 no new complete candidate during unresolved engineering work, no activation, push,
 merge or history rewrite. Owner acceptance remains scoped to3d26e2b; eight later
 surfaces and any further material interaction changes require scoped reacceptance.
+
+
+## Approved focused Sidebar resize amendment — 2026-12-13
+
+The owner authorizes focused recovery of main Sidebar pointer detection and smooth
+dragging on `refactor/ui-architecture-recovery` from verified c5e3e938. Preserve
+accepted Sidebar/Activity Rail geometry, native GTK ownership, Header architecture,
+checked single-width persistence and all prior stabilization. Native pointer and
+geometry checks, focused regressions, locked static/API/architecture checks and a
+local commit are authorized. Do not run another full 27-minute gate, generate
+screenshots/reference packages, reopen performance/RDP investigations, change
+thresholds, push or merge. Physical/visual interaction acceptance remains with the
+owner. This narrower amendment leaves previous unresolved mission evidence intact.

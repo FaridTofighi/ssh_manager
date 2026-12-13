@@ -483,14 +483,24 @@ headerbar.sm-topbar button.titlebutton {
     box-shadow: none;
 }
 paned.main-paned > separator, paned.main-paned > separator.wide {
-    background-image: none;
-    background-color: @sm_border_subtle;
+    /* Native input window is 9px; negative margins retain the 1px layout gap. */
+    background-image: linear-gradient(to right, transparent 4px, @sm_border_subtle 4px,
+                                      @sm_border_subtle 5px, transparent 5px);
+    background-color: transparent;
     -gtk-icon-source: none;
     border: none;
-    margin: 0;
+    margin: 0 -4px;
     padding: 0;
-    min-width: 1px;
+    min-width: 9px;
     min-height: 1px;
+}
+paned.main-paned > separator:hover {
+    background-image: linear-gradient(to right, transparent 4px, @sm_accent_soft_border 4px,
+                                      @sm_accent_soft_border 5px, transparent 5px);
+}
+paned.main-paned.sidebar-resizing > separator, paned.main-paned > separator:selected {
+    background-image: linear-gradient(to right, transparent 4px, @sm_accent 4px,
+                                      @sm_accent 5px, transparent 5px);
 }
 .sidebar-pane .host-count {
     background-color: @sm_chip_bg;

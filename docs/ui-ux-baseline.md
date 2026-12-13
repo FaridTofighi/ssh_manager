@@ -889,3 +889,21 @@ regenerated while native-cause and performance blockers remain.
 
 Exact gate, crop, native-diagnostic and performance evidence:
 `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/`.
+
+
+## Focused Sidebar resize correction — 2026-12-13
+
+The owner reported a hard-to-grab boundary and unstable drag widths. Native
+XTest evidence confirms a 1px input target and competing deferred maximum writes;
+a separate event trace confirms compressed motion delayed across handle crossings.
+The correction supplies 9 logical pixels of native input with a 1px visible/layout
+edge, stable Relay hover/drag feedback, synchronous constraint transitions and
+uncompressed handle motion. Existing Sidebar organization, minimum tokens,
+search/selection/expansion and terminal identity are preserved.
+
+Automated mapped interaction is engineering evidence, not owner acceptance.
+**Pending:** physical slow/fast drag, reversal and precise release; visual hover/
+active affordance; Header alignment and collapse/restore on the owner's desktop.
+Review this Sidebar interaction only; the earlier 34-item acceptance and eight
+post-review scopes retain their existing revision boundaries. No image/reference
+artifact was generated or activated by this mission.

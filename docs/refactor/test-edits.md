@@ -751,3 +751,25 @@ signatures, serialization and mutation policies are unchanged. Exact focused
 checks, fault controls and construction measurements are retained under
 `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/dialogs/`.
 Final paired performance and uninterrupted integrated validation remain pending.
+
+
+## Sidebar resize input/allocation recovery — 2026-12-13
+
+No existing test assertion, reference geometry or threshold is changed.
+`test_sidebar_resize.py` adds 20 parameterized native XTest cases across both
+Light/Dark themes, Compact/Comfortable densities and both synthetic backends.
+Assertions cover nine-pixel input/cursor/edge detection, one-pixel layout gap,
+precise drag/reversal/fast motion, native minimum/maximum allocation, header
+alignment, retained search/selection/expansion/model/terminal/scrollback/Broadcast
+state, no rebuild/save per motion, keyboard handling, collapse/restore, font
+changes, unmap cleanup, constrained Workspace and checked shutdown/new-window
+width restoration. Motion injection accounts for native display scale; waits use
+actual frame ticks and bounded existing event-loop polling.
+
+Search setup waits for its actual `search-changed` signal before monitoring resize
+side effects. Startup restoration is checked at normal width because the existing
+<1100px narrow policy intentionally changes width. Earlier failed fixture runs
+are preserved externally; meaningful drag/rebuild assertions remain unchanged.
+Four external in-memory fault controls restore the original clamp/restore,
+compressed handle motion or one-pixel CSS and require assertion failure.
+No mocked `set_position` is presented as mouse evidence. No screenshot generation.

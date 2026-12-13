@@ -926,3 +926,29 @@ permissions retain their per-Host evaluation order; replaced snapshot aliases an
 Folder file provenance remain supported. No write/persistence/authentication policy
 changes. These optimizations are covered by behavior and fault tests; their measured
 improvements do not waive the still-failed historical performance gate.
+
+
+## Main Sidebar resize ownership
+
+The main GtkPaned remains the width/gesture/keyboard owner. Its Sidebar child stays
+`resize=False, shrink=False`; the Workspace expands with its native minimum.
+LayoutController applies the existing maximum synchronously in `on_paned_position`,
+then synchronizes the Header brand request. Show and narrow-mode transitions set
+position synchronously; no idle width setter may override a later density change
+or drag. Collapse/reopen and startup retain their existing explicit transitions.
+Header requests do not write the Paned position. State collection reads that
+position when expanded, otherwise the retained expanded width; shutdown saves it
+through the existing checked UI-state writer. Drag notifications do not write disk.
+
+Scoped main-paned CSS gives the separator a 9px border/input box and symmetric −4px
+margins, preserving the 1px layout gap and centered 1px line. Hover and native
+keyboard focus use Relay semantic colors; a widget-owned event-after observer adds
+active-drag color without changing allocation or consuming input. The observer
+clears on release, broken grab or unmap. On realization, only the native handle's
+motion compression is disabled: crossing that moving window must not leave the
+latest motion queued until a subsequent event. No replacement gesture, custom
+pointer grab, polling timer, global event handler or new persistence field is used.
+
+Native pointer evidence and owner-review limitations are recorded in development
+state and the focused Sidebar resize report. Existing width/density tokens and
+Sidebar/rail/tree crop geometry remain unchanged.

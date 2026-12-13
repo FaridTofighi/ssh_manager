@@ -9,7 +9,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
+from gi.repository import GLib as GLib, Gtk  # type: ignore  # noqa: E402
 
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Layout, Size  # noqa: E402
@@ -70,9 +70,9 @@ class LayoutController(ControllerBase):
     def on_paned_position(self, *_args) -> None:
         if not self.sidebar_visible or constrain_rail(self):
             return
-        position = self.win._paned.get_position()
-        if position > Size.SIDEBAR_MAX:
-            GLib.idle_add(self.win._paned.set_position, Size.SIDEBAR_MAX)  # GtkPaned has no maximum
+        position = min(self.win._paned.get_position(), Size.SIDEBAR_MAX)
+        if self.win._paned.get_position() != position:
+            self.win._paned.set_position(position)  # Clamp before allocation, not in a later drag frame.
         self.win._header.set_brand_width(position + Layout.Topbar.BRAND_DIVIDER_OFFSET)
 
     def set_sidebar_visible(self, visible: bool, *, initial: bool = False, persist: bool = True) -> None:
@@ -85,7 +85,7 @@ class LayoutController(ControllerBase):
         if visible:
             show_content(self)
             width = max(density_tokens.MIN_SIDEBAR_PX, self.sidebar_width_saved)
-            GLib.idle_add(self.win._paned.set_position, width)
+            self.win._paned.set_position(width)
         else:
             if self.sidebar_visible and content_visible(self):
                 self.sidebar_width_saved = max(density_tokens.MIN_SIDEBAR_PX, self.win._paned.get_position())
@@ -140,7 +140,7 @@ class LayoutController(ControllerBase):
         narrow_width = max(density_tokens.MIN_SIDEBAR_PX, Size.SIDEBAR_MIN)
         if narrow and self.sidebar_visible and self.win._paned.get_position() > narrow_width:
             # Give the workspace room; the user can still drag the divider.
-            GLib.idle_add(self.win._paned.set_position, narrow_width)
+            self.win._paned.set_position(narrow_width)
 
     def on_density_changed(self, previous_default: int) -> None:
         """Runtime density switch: a default-width sidebar follows the new default."""
