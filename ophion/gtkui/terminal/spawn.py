@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol, Tuple
 
 from . import Component
+from . import password_sync
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Vte  # type: ignore
@@ -138,10 +139,12 @@ class TabSpawn(Component):
     def _spawn(self, override_password: Optional[str] = None, *, password_origin: str = "prompt") -> None:
         """Start (or restart) the SSH child process for this session."""
 
+        password_sync.begin(self._tab)
         self._tab._reset_attempt_state()
         proceed, password = self._tab._password_for_attempt(override_password, password_origin)
         if not proceed:
             return
+        password_sync.capture(self._tab, password)
         self._tab._attempt_password = password
         self._tab._flow.attempt(self._tab._password_source, password)
         argv, envv = self._tab._spawn_command(password)

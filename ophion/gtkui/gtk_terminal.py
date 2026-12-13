@@ -107,6 +107,7 @@ from ophion.gtkui.tab_labels import SessionLabelInfo, TabLabelMode, is_duplicate
 from ophion.gtkui.widgets.pane_frame import PaneFooter, PaneFrame
 from ophion.gtkui.widgets.empty_state import EmptyState
 from ophion.gtkui.widgets.icon_button import IconMenuButton, set_accessible_name  # noqa: F401 (components read it as self._g)
+from ophion.gtkui.terminal import password_sync
 from ophion.gtkui.widgets.menus import build_context_menu, build_menu, popup_menu  # noqa: F401 (components read it as self._g)
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -374,6 +375,7 @@ class TerminalTab(SessionPage):
         self._terminal.connect("contents-changed", self._on_host_key_output)
         self._terminal.connect("contents-changed", self._on_passphrase_output)
         self.connect("destroy", lambda *_a: self._on_tab_destroyed())
+        password_sync.install(self)
         if autostart:
             self._begin_connect()
         else:

@@ -1,5 +1,60 @@
 # Ophion development checkpoint
 
+## Corrective forced SSH change — manual fallback, pending security-contract decision, 2026-12-13
+
+Starting point: clean `refactor/ui-architecture-recovery` at
+`b404231370e9eb6a15397d60c2c689a4711ffbe1`. The earlier BLOCKED checkpoint below
+is historical and preserved. The owner now explicitly authorizes a secure
+manual-entry synchronization fallback when native SSH/VTE cannot establish
+trusted remote completion. Existing Sidebar corrections remain intact.
+
+First broken boundary: the preceding implementation deliberately disabled unsafe
+terminal-input inference and supplied no production detector or synchronization
+action. Debian post-authentication PAM was not supported; adding a success regex
+or delaying disconnect cleanup cannot supply a trusted result or recover a secret.
+
+The correction adds an explicit **Update saved credential…** action to an eligible
+disconnected native SSH session. It captures original Credential/store/provider,
+connection generation and effective account at the attempt; rejects changed account
+identity; and opens an application-owned default-deny dialog for independent remote
+verification and masked re-entry. Terminal text is advisory only. No automatic
+password candidate, automatic confirmation or real OpenSSH/PAM verification is
+claimed. The dialog can survive session removal after opening, but reconnect and
+application closure invalidate it. Exact encrypted password-only compare-and-replace
+rejects observed conflicts; metadata/secret cross-file serializability is not claimed.
+Future matching authentication caches refresh without restarting active transports.
+
+**PASS:** the first complete focused batch executed 376 tests, zero failures,
+errors or skips, in 103.45s, with unchanged source during the run. Real VTE/PTY
+integration simulates duplicate Debian warnings, banner/MOTD, prompts, final output
+and immediate child exit, followed by manual consent and checked persistence.
+Eight mapped cases cover both themes/densities and font sizes. Four main fault
+controls detect missing capture, missing consent, stale username and stale File
+Transfer completion. After the pool-lifetime correction, the final affected
+batch is **147 PASS / 0 FAIL / 0 skipped** in22.01s, including35 guarded-storage,
+35 cache-refresh,25 native-PTY/dialog integration and8 mapped geometry cases.
+Existing pools and live/idle transports remain owned; new backend authentication
+uses the refreshed secret. Final source remained unchanged through all checks.
+
+**FAIL / owner decision pending:** existing security batch is 92 PASS / 1 FAIL.
+The failure is the R8 pre-refactor byte-identity assertion for `secure_store.py`:
+checked compare-and-replace requires the exact removal of suppressed `flock`
+errors. A narrow exact-byte migration was proposed to the owner and has not been
+applied. No security assertion, baseline or threshold has been silently changed.
+The original failure and unapplied reviewable patch are retained externally.
+Locked Ruff0.14.2/mypy1.18.2 (eight modules), API/architecture, Python3.10 grammar,
+current-interpreter compilation and whitespace checks pass. The authorized local
+commit is a provisional checkpoint, not accepted or merge-ready while the security
+contract remains failed. Final results, logs, hashes and checkpoint commit are in
+`/home/farid/Documents/ophion-evidence/forced-password-fallback-20261213/`.
+
+Automatic remote-change verification, real OpenSSH/PAM end-to-end validation,
+unsupported providers and split/Paramiko password-change entry remain limitations.
+Owner interaction acceptance is pending. No application-wide gate, reference
+capture/activation, actual account change, production connection, dependency,
+push or merge was performed. Earlier unrelated RDP/performance/acceptance boundaries
+are unchanged. Next action: decide the exact lock-error invariant migration,
+then complete the security gate and review the explicitly manual workflow.
 
 ## SSH password-change synchronization — BLOCKED, 2026-12-13
 

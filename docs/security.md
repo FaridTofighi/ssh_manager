@@ -201,10 +201,20 @@ without reading a store, invoking unlock, retaining a candidate or logging input
 The tracker representation does not expose its legacy fields. Python immutable
 strings cannot be guaranteed zeroized; no such guarantee is made.
 
-The requested expiration-and-sync feature remains blocked by missing trusted
-conversation/completion boundaries in native SSH/VTE, and by the absence of a
-checked Credential revision replacement API. No consent dialog is shown on an
-unverified result. Existing manual editing and ordinary-login save consent retain
-their existing save validation and persistence-error handling. See [passwords](passwords.md#ssh-password-changes-current-security-boundary-2026-12-13)
-for supported manual alternatives, shared-credential scope, input-isolation limits
-and requirements before a future implementation can safely proceed.
+Transparent expiration-and-sync remains unsupported because native SSH/VTE has no
+trusted remote-change completion boundary. The corrective mission adds only an
+explicit manual fallback after independent owner verification: application-owned
+masked re-entry, safe default Keep unchanged, exact original Credential/account
+binding, generation invalidation and encrypted compare-and-replace. Untrusted text
+can supply an advisory tooltip, never authorization or a password candidate.
+
+The new `credential_sync` helper uses the authoritative encrypted store and its
+strict exclusive lock. An opaque HMAC guard detects competing secret updates;
+identity/provider/registry guards reject observed changes. Registry and secret
+files do not share a cross-process transaction, so serializable metadata updates
+are not claimed. Lock failure, deletion, provider replacement and uncertain writes
+fail closed with sanitized errors. No plaintext format or keylogging is added.
+Local re-entry is not routed to VTE, Broadcast, Macro or Clipboard; unmanaged remote
+terminal input retains its existing input-routing policy. Existing active jobs are
+not reauthenticated. See [passwords](passwords.md#ssh-password-changes-current-security-boundary-2026-12-13)
+for eligibility, cache refresh, shutdown, failure and verification limitations.

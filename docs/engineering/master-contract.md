@@ -3139,3 +3139,21 @@ authentication/security/GTK checks and coherent local commits are authorized;
 no full gate, reference generation/activation, push or merge. Preserve Sidebar
 corrections and earlier acceptance boundaries. This supersedes the prior focused
 Sidebar scope for this mission; it does not authorize broader performance/RDP work.
+
+
+## Owner corrective amendment — forced SSH change manual fallback, 2026-12-13
+
+The owner reports that the preceding implementation does not support Debian's
+post-authentication forced PAM/password-change conversation and immediate logout.
+The corrective mission explicitly authorizes an application-owned secure manual
+re-entry fallback if trusted remote completion and transparent acquisition cannot
+be established. This authorizes the bounded password-only, stable-ID guarded
+replacement and future-authentication cache refresh needed for that fallback;
+it does not authorize terminal-input capture, spoofable-output approval, remote
+password changes/probing, a replacement auth engine, new runtime dependencies,
+reference changes or unrelated work. Preserve default-deny per-operation consent,
+conflict/deletion/provider checks, encrypted storage, lifecycle cleanup and exact
+original session/generation/account identity. Real VTE/PTY synthetic integration,
+focused auth/storage/security/session/GTK tests and a local commit are authorized.
+No full application gate, push or merge. Document the manual workflow explicitly;
+passing its simulation is not real OpenSSH/PAM end-to-end or owner acceptance.

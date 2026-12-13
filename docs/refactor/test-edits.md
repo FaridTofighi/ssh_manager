@@ -796,3 +796,39 @@ implemented password-change state machine or successful remote synchronization.
 External fault controls restore the original tracker, stage timer, controller
 write and legacy write helper separately; the corresponding revised assertions must fail. Evidence is
 `/home/farid/Documents/ophion-evidence/ssh-password-change-20261213/`.
+
+
+## Forced SSH synchronization corrective fallback — 2026-12-13
+
+Additive tests only: `test_credential_sync.py` covers encrypted compare-and-replace,
+lock failure, identity/provider/metadata conflicts, uncertain outcomes and two
+processes competing for one secret. `test_credential_refresh.py` covers future
+cache refresh without transport replacement and stale File Transfer completion.
+`test_password_sync_integration.py` drives real VTE spawn/output/exit with a
+synthetic PTY Debian conversation, then explicit manual entry and consent; tests
+also reject stale username/generation, missing consent, deletion/modification,
+spoofed output, dismissal and secret leakage. `test_password_sync_geometry.py`
+checks mapped native dialog bounds/default/keyboard-close/cleanup in both themes,
+densities and two font settings. Existing assertions, baselines and security
+policies are unchanged. Intermediate new-test failures and exact final validation
+are retained under `/home/farid/Documents/ophion-evidence/forced-password-fallback-20261213/`.
+
+The initial clipboard probe incorrectly required GTK PRIMARY ownership to remain
+unchanged; native masked selection legitimately exports bullets. The corrected
+assertion prohibits the actual old/new secret, while copy/cut must preserve the
+ordinary Clipboard marker. The initial Escape test omitted dispatch of GTK's
+queued close action; it now waits for actual destruction with a bounded event-loop
+predicate, retaining clearing/no-write assertions. Neither change relaxes an
+existing product test. An initial collection command used the wrong patch-target
+test path; no tests ran, and the command/error are retained separately.
+
+
+Final cache-lifetime follow-up retains the existing File Transfer Endpoint rather
+than discarding it. Only the factory for new backend authentication reads the
+refreshed password; existing idle/live connections, limits and job ownership stay
+intact. New tests use real Endpoint acquire/release and Event-synchronized in-flight
+factory execution. The newly added tests' interim `endpoint is None` expectation
+was replaced with stronger identity, usable-pool, fresh-new-authentication and
+cleanup assertions. No pre-existing assertion was changed. The real FileBrowser
+completion regression also checks that an invalidated old completion cannot close
+the preserved pool or restore an old save offer.
