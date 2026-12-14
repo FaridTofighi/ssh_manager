@@ -86,6 +86,17 @@ existing backend behavior. The form never displays saved secrets. **Manage
 credentials** opens the existing manager; refresh retains only a still-valid ID
 and never selects a replacement automatically.
 
+Saved credentials now appear as separate name/username rows. Search does not
+select a credential: click a row or navigate with the keyboard and press Enter.
+The selected card identifies the credential that will be used. **Clear selection**
+(the X button, also keyboard-accessible) returns to the search list without deleting
+or changing any credential. Clearing disables Connect for saved authentication
+until another eligible credential is explicitly selected. Manage credentials remains
+available alongside either state. Returning from Manual retains a still-valid choice;
+inactive authentication fields are never submitted together. Missing or incompatible
+credentials require reselection. All form sections scroll independently of Cancel
+and Connect; no automatic connection occurs during selection or search.
+
 Temporary connections do not create Inventory records. Their saved credential ID
 is held only by the session and re-read through the secure store on connection
 attempts. Removed/locked credentials fail explicitly rather than falling back to an

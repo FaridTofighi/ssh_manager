@@ -522,3 +522,388 @@ All §21 and earlier unresolved UX, accessibility, lifecycle, data-integrity and
 Proposed future direction only: immutable historical references; the living Ophion design system as active component/interaction contract; explicitly owner-approved current product references; regression against those references; traceable design evolution. Reuse existing documentation/snapshot tools. No parallel design system, revised threshold/mask or new approved product reference has been created. The design-system document's old historical-comparator pass statement remains a documentation discrepancy to reconcile in a separately approved review, not evidence that this known failure passed.
 
 Separate dated acceptance record and Git proposal: `/home/farid/Documents/ophion-evidence/2026-12-03-pva/ux-recovery-20261204/owner-acceptance-20261205/`. The original portable ZIP, original decision register and earlier reports remain unchanged, including their original pending/blocked outcomes. This section records the later owner decision without editing that evidence. No new capture, implementation, test modification or gate rerun occurred. Next action is owner review of proposed commits; no staging or commit yet.
+
+## 23. Master UI architecture recovery — 2026-12-12
+
+### Provenance and evidence boundary
+
+Source `feature/environments` was clean at
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`, tree
+`a6d16fdf178fe6f140f472670aedbe59994029c6`. Recovery was isolated before edits on
+`refactor/ui-architecture-recovery`; the source branch remains the comparison
+checkpoint. The historical `ssh.tgz` SHA256 was verified as
+`4040a8699eb170606a013612ee9b93f59d0e654aba8a39cadd0db5b8b4cf53f4`.
+Current source, not archive line numbers, governs this reconciliation.
+
+Prior corrections are preserved: native TreeView grid-lines API (`250e92a`), safe
+binary configuration viewing (`3fcfe3d`), Run Command split layout (`91d283e`),
+Credentials full-width list (`02fd120`), Quick Connect selected-card architecture
+(`de8dd85`) and PyGObject TreeViewColumn factory correction (`06993f6`). Historical
+owner runtime tracebacks establish those prior failures, not current visual failure.
+
+No mission-specific mapped GTK authorization was supplied. **Actual geometry,
+visual/interactive acceptance, translated-label fit and assistive-technology
+acceptance: UNVERIFIED.** No GTK initialization/widgets, mapped checks, app launch,
+screenshots, reference generation or full gate. Pure test ports and installed GTK
+API metadata establish source/state contracts only. Fixed sizes and native scrolling
+are not classified as defects without an established contract failure.
+
+The five family policies and scroll ownership are defined in
+[UI architecture](ui-architecture.md#presentation-families-and-scroll-ownership).
+The following register classifies the source finding before this recovery's fix;
+“corrected” means implementation plus nonvisual evidence, not visual acceptance.
+All source paths below are relative to `ophion/gtkui/`, unless explicitly `tests/`.
+Symbol references remain useful after line movement.
+
+### Mandatory reconciliation register
+
+Evidence abbreviations: **L** `test_layout_policy.py`; **M**
+`test_management_recovery.py`; **C** `test_configuration_recovery.py`; **S**
+`test_shell_recovery.py`; **E** existing focused identity/security/lifecycle/API
+regressions. Test files are under `tests/`. Source inspection alone is explicitly
+identified. Every row retains the runtime limitation above.
+
+| ID | Current source / affected consumers | Classification | Established cause, resolution and evidence | Remaining limitation |
+|---|---|---|---|---|
+| UI-001 | `dialogs/base.py::_fit_to_screen,_scroll_body`; management, Settings, import | CONFIRMED SOURCE DEFECT | Generic overflow could wrap already-owned content and fixed chrome. Add before-map `use_owned_scrolling`; retain automatic fallback for simple forms. L/M/C. | Opt-in cannot make excessive fixed chrome fit; native allocations unverified. |
+| UI-002 | `widgets/management.py::DetailsInspector`; Known Hosts, Keys, Tunnels, deployment | INTENTIONAL DESIGN | SettingsSection ancestry reuses explicit non-secret fields; consumers already bound or scroll metadata. Retain API/class; Credentials already removed permanent inspector. Source + E. | Dense card padding remains a structural risk, not proven clipping. |
+| UI-003 | `widgets/action_groups.py::wrap_action,action_row`; shared ActionBar consumers | CONFIRMED SOURCE DEFECT | WORD_CHAR split ordinary action words; nested image-button labels escaped policy. Traverse native label children, use WORD. Keep FlowBox grouping/order/callbacks. L. | Long single-word translations and footer fit unverified. |
+| UI-004 | `widgets/credential_picker.py::_density`; Quick Connect | CONFIRMED SOURCE DEFECT | Icon-only estimates ignored actual text font requests. Use native renderer heights plus row separation, existing density floor and safe min/max update order. M + credential E. | Runtime row visibility/font rendering unverified. |
+| UI-005 | `dialogs/multirun_layout.py::compose_workspace,build_options` | STRUCTURAL RISK | Corrective vertical split, horizontal output split and bounded options already exist. Both shrink=False protect essential minima; 0.48 is initial preference only. Retain layout; E tests split/output state. | Combined minima with expanded options/large fonts need mapped evidence. Separate import cycle corrected under UI-035. |
+| UI-006 | `dialogs/ssh_keys_layout.py::KeyPresentation` | CONFIRMED SOURCE DEFECT | Token-derived viewport limits were cached at construction. Bind same five-row units to style changes; opt into owned scrolling. M + metadata E. | Two contextual rows' cumulative chrome remains unverified. |
+| UI-007 | `dialogs/tunnels_layout.py::manager_actions,TunnelPresentation` | CONFIRMED SOURCE DEFECT | Same stale density bounds/outer-scroll mismatch. Reuse viewport binding and owned policy; all operations/filters retained. M + tunnel E. | Narrow runtime/table geometry unverified. |
+| UI-008 | `tests/test_management_gtk_contract.py` | UNVERIFIED | AST/typelib tests validate API existence, not mapped allocations or Python override constructors. Existing exact override regression preserves prior factory fix. No test weakening. | Geometry, startup and interaction cannot be inferred from these passes. |
+| UI-009 | `dialogs/base.py::fit_wrapping_labels`, `dialogs/layout_policy.py::fit_labels` | CONFIRMED SOURCE DEFECT | One dialog-wide budget ignored narrower local allocations. Use mapped label allocation when available, nominal premap budget otherwise, preserve caller caps. L. | Native height-for-width convergence requires runtime evidence. |
+| UI-010 | `dialogs/base.py::_check_height_after_map,_scroll_body`; simple fallback and owned surfaces | CONFIRMED SOURCE DEFECT | Post-map fallback called show_all on retained children; could reveal intentionally hidden controls and unset focus. Owned surfaces skip reparenting; form fallback shows only new wrappers, retains packing/focus and guards duplicate wrapping. L/M/C. | Simple-form reparenting remains intentional; real focus/scroll behavior unverified. |
+| UI-011 | `dialogs/layout_policy.py::fit_labels,watch_layout` | CONFIRMED SOURCE DEFECT | Automatic text caps only tightened. Track authored versus applied caps; coalesce resize/style/local-width changes and cancel pending work on destroy. L. | Mapped font/density transitions unverified. |
+| UI-012 | `theme/settings.py::geometry,stylesheet` | INTENTIONAL DESIGN | Existing density geometry and fixed border/icon/focus dimensions serve different purposes. No indiscriminate literal conversion or CSS/token change. Source inspection. | Rendered theme/font combinations unverified. |
+| UI-013 | `dialogs/preferences_layout.py::PreferencesLayout,mount_footer` | CONFIRMED SOURCE DEFECT | Navigation width is intentional; Settings response area mounted inside shell could enter generic body scrolling. BaseDialog consumers opt into owned pages before footer mounting. C. | Navigation's 220/248px tokens retained; narrow translations unverified. |
+| UI-014 | `widgets/settings_forms.py::SettingsField._orient` | INTENTIONAL DESIGN | Sixteen-character wide label budget reverses below the existing 560px threshold. Height-for-width/minimum requests already permit narrowing. Preserve. C transition/idempotence tests. | Locale/font rendering unverified. |
+| UI-015 | `dialogs/settings_layout.py::SettingsPage`; Settings and Host shells | CONFIRMED SOURCE DEFECT | Settings had page scrolling plus possible outer shell wrapping. Shared footer opt-in fixes ownership. Host's existing clamp-only override was ALREADY RESOLVED and retained. C. | No page/draft/validation behavior changed; mapped acceptance pending. |
+| UI-016 | `dialogs/native_export_content.py::protection_fields`; SecretEntry | INTENTIONAL DESIGN | Entry hexpands; vertical-box fill supplies width. False vertical packing does not prohibit horizontal expansion. Conditional visibility/protection defaults retained. Source + export E. | Long labels and field geometry unverified. |
+| UI-017 | `dialogs/native_import.py`, `dialogs/import_layout.py` | CONFIRMED SOURCE DEFECT | Homogeneous Stack included hidden page requests; form pages lacked owned scrolling. Nonhomogeneous stack and precomposed form viewports preserve existing table/report owners and footer. C + import E. | No serialized/export/import formats changed; actual step geometry unverified. |
+| UI-018 | `dialogs/known_hosts_presentation.py` filter strip | INTENTIONAL DESIGN | Automatic horizontal scroller, native radio controls, full accessible labels/tooltips already present. No proof of inaccessible offscreen filters. Preserve. Source inspection. | Discoverability and keyboard scroll reveal unverified. |
+| UI-019 | Same presenter, `detail_scroll,sync_selection` | INTENTIONAL DESIGN | Preserve deliberate 90–180px bounded inspector and full fingerprint access. No speculative density enlargement. Source + metadata E. | Actual inspector fit unverified. |
+| UI-020 | `dialogs/ssh_deploy_content.py::DeployPresentation` | CONFIRMED SOURCE DEFECT | Expanding results section stopped surplus at non-expanding FormSection grid. Expand grid and result viewport; retain configuration scroller and distinct remote/local outcomes. Opt out of extra generic wrapper. M + deployment E. | Runtime results/operation ownership exercised only through synthetic checks. |
+| UI-021 | `widgets/host_picker.py::HostPicker` | STRUCTURAL RISK | Fixed360 request is popover content, not form button; no evidence establishes bad placement. Keep width. Separate Enter-routing defect fixed under UI-031. Source + C. | Narrow-screen/font-scaled popover reachability unverified. |
+| UI-022 | `views/header.py::HeaderView` | INTENTIONAL DESIGN | Branding ties to established Sidebar width; workspace labels are bounded. Constant product wordmark is not arbitrary user text. Preserve shell and collapse behavior. Source inspection. | Narrow/full-status action fit unverified. |
+| UI-023 | `views/sidebar.py`; Activity Rail/content minimum | INTENTIONAL DESIGN | Preserve approved combined minimum and Sidebar geometry, search/expansion/DnD. No unjustified enlargement. Source inspection. | Workspace fit at small work areas unverified. |
+| UI-024 | `views/sidebar.py`; filter popover | STRUCTURAL RISK | Existing fixed request and unbounded saved-filter rows can pressure work area. No mapped evidence to choose replacement bounds. Record, no speculative edit. | Large saved sets, long errors/translations need owner inspection. |
+| UI-025 | `views/workspace.py::SessionTab._fit_label_width,SessionStrip` | CONFIRMED SOURCE DEFECT | Font-derived tab budget was computed only once. Label-owned style update recomputes existing token budget with no-op setters. Keep chevrons/current-tab reveal/all-sessions menu and external scrolling. S + tab E. | Active-tab reveal after resize remains runtime-unverified. |
+| UI-026 | `views/statusbar.py::SessionStatusBar.set_status` | CONFIRMED SOURCE DEFECT | Ellipsized status lacked complete-value access. Add identical plain tooltip, preserving authoritative dot/text state. S. | Keyboard/assistive tooltip discovery unverified. |
+| UI-027 | `file_browser/pane_layout.py::_navigation,apply_density,_location` | INTENTIONAL DESIGN | Token-sized icon groups occupy separate bands; breadcrumb scroller and flexible search/path already exist. Preserve accepted layout and transfer lifecycle. Source inspection. | Very narrow pane/action minimum remains structural risk. |
+| UI-028 | Same module `_location,_footer` | INTENTIONAL DESIGN | max_width_chars=1 bounds natural request; fill still allocates available width. Technical paths may wrap WORD_CHAR. No evidence of one-character actual allocation. Preserve. | Actual wrapping/font behavior unverified. |
+| UI-029 | `rdp/toolbar.py::RdpToolbar` | CONFIRMED SOURCE DEFECT | Unbounded status text competed with twelve controls. Bound text minimum, ellipsize and expose exact tooltip. Retain every action and capability gate. S. | Fixed control group's extreme narrow-width behavior remains structural risk. |
+| UI-030 | Density/pane-header/accessibility/layout/snapshot tests | UNVERIFIED | Existing mapped and visual tests cover selected historical scenes, not acceptance of all recent corrective layouts. Preserve tests/CI/reference governance. No authorization to run them here. | No new geometry, Light/Dark/System, two-density, scaling or resolution acceptance evidence. |
+
+### Additional findings
+
+| ID | Source / classification | Resolution and evidence | Remaining limitation |
+|---|---|---|---|
+| UI-031 | `widgets/host_picker.py::_configure_list` — CONFIRMED SOURCE DEFECT | SearchableList enabled default response and HostPicker lacked Enter commit. Disable default activation locally; route Enter to existing stable-ID `_choose`. C verifies no parent Save and no substitution on absent selection. | Actual keyboard interaction pending. |
+| UI-032 | `views/macro_management.py`, `widgets/macro_launcher.py` — CONFIRMED SOURCE DEFECT | Raw names went to markup tooltip-column. Reuse shared plain-text tooltip adapter, preserving literal Unicode/markup-like names and keyboard lookup. M. No engine/recording changes. | Native hover/keyboard display pending. |
+| UI-033 | `dialogs/mobaxterm_import.py` — CONFIRMED SOURCE DEFECT | Same hidden-page/scroll ownership mismatch as UI-017. Reuse import stack helper; wrap File/Result only, preserve existing table/report viewports. C + synthetic commit tests. | Actual wizard geometry pending. |
+| UI-034 | Both importers' group/credential viewports — CONFIRMED SOURCE DEFECT | Horizontal NEVER with unbounded complete names/combos propagated content minima without a scroll route. Four viewport policies now AUTO/AUTO; full values/models retained. Source + C/E. | No guarantee of simultaneous full-column visibility. |
+| UI-035 | `dialogs/multirun_layout.py` ↔ `multirun_output.py` — CONFIRMED SOURCE DEFECT | Pre-existing forbidden runtime import cycle reproduced by architecture test. Move output identity composition beside ResultIdentity; retain layout compatibility function/signature and results reexport. Existing cycle-membership and patch-target tests now pass. | Count-only metrics did not detect this earlier; keep membership test. No execution change. |
+| UI-036 | Credential Import/public-key viewer generic fallback — STRUCTURAL RISK | Explicit inner viewport plus possible automatic body scroll remains in these secondary dialogs. Source-reviewed; no proved clipping, no speculative rewrite. | Small work areas/large fonts need mapped evidence. |
+| UI-037 | `dialogs/multirun_targets.py::TargetChooserDialog` — STRUCTURAL RISK | Existing320px tree minimum plus header/actions and generic fallback may compete. Preserve hierarchy, IDs, selection/search and target eligibility. | Do not guess new minima without allocation evidence. |
+| UI-038 | `views/workspace.py::SessionToolbar` recording label — STRUCTURAL RISK | Long actual recording text can compete with icons. No demonstrated failure; controls/engine unchanged. | Long-label runtime fit pending. |
+| UI-039 | `SessionStrip.scroll_to`, message-history/notification listeners — STRUCTURAL RISK | One-shot scroll uses parent guard but source not individually retained; message-history listener shares window lifetime, some delayed removals unretained. No reproduced stale callback. No lifecycle expansion. | Dedicated lifecycle investigation if failures emerge; not claimed fixed. |
+
+### Application coverage and preserved boundaries
+
+| Surface | Source review / implementation status | Preservation and limitations |
+|---|---|---|
+| Application Shell / Navigation | Reviewed; tab/status refinements only | Activity Rail, Sidebar minimum, search/expansion, Keys/Settings, New Session/Quick Connect/Local Terminal entry points retained; no redundant Add Host/overflow restored. |
+| Settings / Environment Settings | Stable footer/page ownership corrected | Categories, staged values, registry/protection, validation, Reset/Cancel/Save unchanged. |
+| Add/Edit Host | Existing corrected shell retained; HostPicker Enter corrected | Protocol pages, credentials, destination, tags/environment, transfers/RDP/security and draft values unchanged. |
+| Quick Connect | Corrective picker/card/clear/source switching retained; text-aware viewport bounds | CredentialSelection remains authoritative; no first-row selection, secret access, substitution or automatic connection. Factory regression retained. |
+| Credentials | Full-width corrective list retained; owned-scroll opt-in | Add/Edit/Delete/Import/Export/SSH Keys and provider information unchanged; no permanent inspector restored. |
+| Known Hosts | Owned-scroll opt-in; intentional filters/inspector retained | All seven columns, full fingerprint, multi-selection, copy/delete/verify/import/export/backup and trust semantics unchanged. |
+| SSH Keys / Tunnels | Live density bounds and owned scrolling | All key actions/metadata and forwarding start/stop/edit/delete/copy/browser/Stop All remain; no crypto/runtime ownership changes. |
+| Run Command | Corrective split layout retained; dependency cycle removed | Shell/variables/saved/history/options/run/cancel, results/filter/group/diff/search/stdout/stderr/export/retry/failed sessions preserved. |
+| Install SSH Key | Result expansion chain corrected | Identity/targets/options and remote versus Inventory outcomes remain distinct; retry/report/Apply/Close and engine unchanged. |
+| Move Host / Destination / Target selection | Existing hierarchy/identity retained | Destination and execution target semantics remain distinct. Search expansion, staging, read-only restrictions, Store/Folder persistence unchanged. |
+| Export / Native and MobaXterm Import | Export preserved; import scroll ownership corrected | Scope/defaults/privacy/protection/schema/Environment metadata, reconciliation, credential mapping and checked commits unchanged. |
+| Macros | Plain metadata tooltips corrected | Native models/IDs, launcher, recording/execution, keyboard shortcuts and target policy untouched. |
+| Terminal / Broadcast / FTP/SFTP | Reviewed; full status/tab metadata improved | No VTE, process, scrollback, grid, split focus, clipboard/Broadcast routing, queue or transfer lifecycle changes. |
+| RDP | Bounded status label with complete-value access | Fullscreen, toolbar reveal/pin, keyboard grab, scaling, capability gates and session lifecycle unchanged. |
+
+Related editors, confirmations, context menus, popovers and notifications retain
+native response/action wiring. Plain credential/key/forwarding forms keep generic
+form scrolling. Theme loading retains one provider and semantic Relay tokens;
+File Transfer listener teardown and terminal target ownership remain unchanged.
+No runtime dependency, core GTK import, registry, serializer, backend, security
+policy or persistence-format change. Existing Environment v3 requirements remain:
+this work preserves Environment filtering/protection/export and stable Inventory
+identity; broader Environment steps10–11 are not reopened.
+
+### Validation and acceptance record
+
+Integrated nonvisual suite: **678 PASS, 0 FAIL, 0 skipped** (9.17s before delivery
+commits), including75 new pure tests in four additive files. Existing meaningful
+assertions are unchanged. Covers allocation policy, selection/search/card state,
+source switching, temporary credentials, import/export privacy and scope, Store and
+Folder destination/move identity, deployment/retry/Inventory outcomes, tunnel models,
+Macro metadata, command output/split state, architecture membership, alias shims,
+patch targets and frozen security invariants. No real owner data or connections.
+
+Mandatory locked Ruff0.14.2 and mypy1.18.2/eight configured modules: PASS.
+API surface:0 missing/changed; architecture metrics/class growth/private access:0
+regressions. Python3.10 syntax/in-memory compilation and Git whitespace: PASS.
+Exact final-commit rerun results and source hashes are kept externally in
+`/home/farid/Documents/ophion-evidence/ui-recovery-20261212/final-checks.json`.
+
+Actual earlier integration failure:1 failed /677 passed, forbidden pre-existing
+Run Command cycle (UI-035). It was corrected without baseline/allowlist edits;
+44 focused architecture/output/shim/patch tests and the integrated suite then passed.
+Foundation extraction initially exposed a compatibility attribute and helper/base
+cycle; both corrected before its checkpoint. Missing optional GIR XML discovery
+used installed typelib/override source instead; mandatory tooling was available.
+No unresolved mandatory nonvisual failure remains. Unexecuted GUI tests are not
+reported as skipped or passed. The full gate, mapped geometry, snapshots, remote CI,
+real operations and owner acceptance remain UNVERIFIED/not run as authorized.
+
+Intentional pending reference deltas: shared form wrapping/visibility and word-boundary
+actions; management scroll ownership/density bounds; Quick Connect picker viewport;
+Settings/import footer/page allocation; deployment result expansion; session tab/RDP
+status sizing; HostPicker Enter and literal Macro/status tooltips. Approved artifact
+source `a57985e9963def1fbcc515562467ad2307c2aa4c`, masks, thresholds, comparator,
+approval records and CI are unchanged. No replacement references activated. Future
+consolidated owner review must include these changes and the remaining risks.
+
+Dedicated shared recovery branch: refactor/ui-architecture-recovery.
+Implementation and tests are integrated into the same recovery branch.
+Merge into the existing development branch: DEFERRED TO OWNER APPROVAL.
+
+Implementation completion is not visual, product-release or merge acceptance.
+
+
+## 24. Owner acceptance of UI architecture recovery — 2026-12-12
+
+Reviewed branch: `refactor/ui-architecture-recovery`. Reviewed commit:
+`3d26e2b4112e23c535c55ae3625959ffbca5186c`; tree:
+`986ce7a7016a1c174ac1364c026479a359b81b6c`. Verified repository matched these identities
+with a clean working tree at final-validation mission start. Owner feedback:
+**“No issues found.”** All34 owner checklist items below are **PASS — OWNER REVIEW**.
+
+| # | Owner-reviewed item | Evidence |
+|---|---|---|
+| 1 | Run Command on Hosts | PASS — owner report |
+| 2 | Credentials | PASS — owner report |
+| 3 | Quick Connect | PASS — owner report |
+| 4 | SSH Keys | PASS — owner report |
+| 5 | Install SSH Key on Hosts | PASS — owner report |
+| 6 | Known Hosts | PASS — owner report |
+| 7 | Tunnels | PASS — owner report |
+| 8 | Settings | PASS — owner report |
+| 9 | Add/Edit Host | PASS — owner report |
+| 10 | Destination Picker | PASS — owner report |
+| 11 | Move Host | PASS — owner report |
+| 12 | Export | PASS — owner report |
+| 13 | Native Import | PASS — owner report |
+| 14 | MobaXterm Import | PASS — owner report |
+| 15 | SSH Terminal | PASS — owner report |
+| 16 | Split Sessions | PASS — owner report |
+| 17 | Broadcast | PASS — owner report |
+| 18 | Macro Launcher | PASS — owner report |
+| 19 | Macro Management | PASS — owner report |
+| 20 | FTP/SFTP | PASS — owner report |
+| 21 | RDP | PASS — owner report |
+| 22 | Main Header | PASS — owner report |
+| 23 | Activity Rail | PASS — owner report |
+| 24 | Inventory Sidebar | PASS — owner report |
+| 25 | Workspace Header | PASS — owner report |
+| 26 | Session Tabs | PASS — owner report |
+| 27 | Status Bar | PASS — owner report |
+| 28 | Dark / Compact | PASS — owner report |
+| 29 | Dark / Comfortable | PASS — owner report |
+| 30 | Light / Compact | PASS — owner report |
+| 31 | Light / Comfortable | PASS — owner report |
+| 32 | Resize and Maximize | PASS — owner report |
+| 33 | Font Scaling | PASS — owner report |
+| 34 | Keyboard Focus | PASS — owner report |
+
+This is scoped visual and interactive acceptance of the exact reviewed implementation,
+not complete assistive-technology certification, acceptance of untested work areas or
+locales, structural-risk proof, remote CI success or product-release readiness. §23
+and earlier failures/risks remain historical evidence; none is silently reclassified.
+Previous exact-final-revision engineering evidence:694 focused nonvisual tests PASS,
+locked Ruff/mypy8, API/architecture/shims/patch/security, syntax and whitespace PASS.
+
+The new mission authorizes complete applicable engineering validation and targeted
+mapped checks for UI-005/021/024/036–039 and narrow Keys/Transfer/RDP. Outcomes are
+recorded independently in development state and the final evidence package. Only
+confirmed in-scope defects may be corrected; a material visual correction does not
+inherit this acceptance. Synthetic profiles only. Candidate generation is authorized,
+but the118-image approved source `a57985e9963def1fbcc515562467ad2307c2aa4c` remains
+active until a separate exact artifact/manifest approval. No activation, push or merge
+is authorized. Final integration and reference maintenance remain pending.
+
+### Final-validation evidence after owner review (2026-12-12)
+
+Owner acceptance above remains bound to `3d26e2b`; it is not retroactively revoked
+or transferred. Broader synthetic constraints exposed failures outside that review.
+Local provisional correction `fbb16be` retains the registered GTK response area's
+**direct content branch**, rather than moving its wrapper into a form scroller;
+Quick Connect uses the same ownership rule. Saved filters now have a bounded native
+viewport with their actions outside it. Recording status uses ellipsis with complete
+plain-text tooltip and yields space to toolbar actions. These changes affect Quick
+Connect, tall form/Target Chooser footers, saved-filter popovers and recording status:
+**focused owner reacceptance pending**. No engine, secret resolution or persistence
+change. Shared HFW action negotiation is retained; experiments did not justify
+changing it or disabling splitter minimums.
+
+Mapped tests use private Xvfb1920x1200/96dpi, actual GTK widgets, synthetic metadata,
+Compact/Comfortable and application font10/14. Dialog work-area height is explicitly
+mocked to768 (existing85% ceiling652), with requested and actual allocations logged.
+This is not physical1366x768/1200x800 window-manager or assistive-technology acceptance.
+
+| Risk | Evidence status | Result and remaining limitation |
+| --- | --- | --- |
+| UI-005 Run Command split | FAIL | Eight mapped real-output cases exceed652px; expanded heights662–1013. Collapsed/expanded options and real result visibility are exercised. No speculative layout fix adopted. |
+| UI-021 Host Picker | PASS, scoped | Four font/density cases: long names, scrolling and Enter preserve selected ID. Other monitor/locale combinations unverified. |
+| UI-024 saved-filter popover | PASS after correction | Forty filters previously exceeded actual1200px display; bounded viewport now541–739px, native End/focus reaches final row, actions remain accessible. |
+| UI-036 secondary dialogs | PASS, scoped | Four cases each for Credential Import/public-key viewer; response access, exact synthetic contents and scrolling. Other secondary dialogs remain unverified. |
+| UI-037 Target Chooser | PASS after correction | Four cases; persistent response outside scroller and stable selection across search. Additional four tall BaseDialog cases pass. |
+| UI-038 recording toolbar | PASS after correction | Four640px cases; complete status tooltip and action access. Real recording execution not exercised. |
+| UI-039 callbacks | PASS, scoped / UNVERIFIED remainder | Four queued layout/SessionStrip teardown cases, RDP timer teardown; broader notification-history listeners remain unverified. |
+| SSH Keys narrow layout | FAIL | Comfortable font10/14 heights706/799 exceed652; two Compact cases pass. |
+| File Transfer narrow pane | PASS, scoped | Four480px disconnected synthetic-pane cases, metadata/filter/viewport and teardown; active transfer/fullscreen behavior not covered here. |
+| RDP narrow toolbar | PASS, scoped | Four640px synthetic cases; controls, status and hide-timer teardown; no remote session. |
+| Quick Connect footer | PASS after correction | Four cases each inspect saved-list, selected card and manual states; Connect/Cancel persist and no connection is submitted. |
+
+Integrated geometry: **46 PASS,10 FAIL,0 skipped**. Initial fixture problems
+(import name, Xvfb input focus, premapped invisible Stack child) and failed layout
+experiments remain in external history; only corrected actual mapped-state evidence
+is summarized above. No meaningful assertion, threshold or mask was relaxed.
+
+The mandatory gate is **FAIL**, separately from owner acceptance. Full-suite,
+security-stage, historical benchmark and visual-reference comparison failures remain
+recorded in development state and the external final report. Do not infer release,
+push or merge readiness from scoped geometry passes or the owner checklist.
+
+## 25. Engineering stabilization — 2026-12-12
+
+The owner-authorized stabilization preserves the 34-item acceptance of `3d26e2b`;
+it does not transfer that acceptance to subsequent visual corrections. Original
+failed runs in §24 and the older 182-image candidate remain historical evidence.
+The corrected technical checkpoint is `132bf46`; final gate outcomes are recorded
+in development state and the external stabilization report.
+
+Focused evidence corrects the original ten Run/Keys height failures and the
+pre-existing Forward width failure without changing frozen assertions:
+
+| Surface / condition | Original allocation | Corrected focused allocation | Evidence boundary |
+|---|---:|---:|---|
+| Run, Compact/UI10 expanded | 662px high | 650/652px | Both requested-size cases, real populated mapped results |
+| Run, Compact/UI14 expanded | 811px high | 650/652px | Same652px ceiling; editor/output minimum and action reachability retained |
+| Run, Comfortable/UI10 expanded | 988px high | 650/652px | Native action overflow and options scrolling |
+| Run, Comfortable/UI14 expanded | 1013px high | 650/652px | At least two native font lines; useful host table width |
+| SSH Keys, Comfortable/UI10 and UI14 | 706/799px high | 650px | Five table rows, bounded full metadata and keyboard-reachable actions |
+| Forward editor,560px width contract | 625px wide | 560px | Three native choices in maximum two columns; original sweep tolerance retained |
+
+Private Xvfb is 1920×1200 at 96dpi; the tests simulate a 768px work-area height
+with the existing 85% ceiling. Compact scales the requested UI10/14 fonts under
+existing density policy. These results do not prove every physical window-manager,
+compositor, locale, RTL or assistive-technology condition.
+
+An earlier 70-pass batch lacked a sufficient table-width assertion. Rendered review
+found a 55px Compact result table: a hidden Gtk.Stack allocation had consumed the
+initial split fraction. The final mapped guard, useful-width assertion and fault
+control correct this; that earlier pass is not relabeled as complete evidence.
+The exact frozen tests, final source hashes, 14 focused follow-up cases, 77 related
+regressions and source-bound inspection are indexed in `geometry/handoff.md` under
+the external stabilization directory.
+
+The first integrated gate at `08266cd` also exposed a long storage-path case missed by
+short temporary fixtures: the SSH Keys status wrapped to three lines and produced
+686px height. The `0bae94a` follow-up keeps one ellipsized line with complete plain-text
+tooltip/accessibility metadata and the full inspector path. Twelve long-TMPDIR
+cases pass without changing the 652px ceiling. Native scrolling reveals the whole
+last inspector field despite bottom padding; its exact containment assertion remains.
+The original wrapped-status and oversized-field fault controls still fail as intended.
+
+### Scoped owner reacceptance still required
+
+1. Run Command: editor/options layout, populated host/output split, both splitters,
+   stdout/stderr/search, horizontally overflowing actions, cancellation and resize.
+2. SSH Keys: compact shell, five-row list, full inspector access and all contextual
+   key actions at both densities and supported font sizes.
+3. Forward editor: all three kinds, retained draft/validation and width behavior.
+4. Quick Connect: persistent Connect/Cancel in saved-list, selected and manual modes
+   after the post-review footer correction.
+5. Generic tall-dialog scrolling: persistent registered response actions.
+6. Host Target Chooser: selection viewport and persistent response actions.
+7. Saved-filter popover: long list scrolling and keyboard access to its final row.
+8. Macro recording toolbar: long recording status and accessible controls.
+
+Items 4–8 were introduced after the reviewed checkpoint in fbb16be. None is newly
+accepted by engineering tests alone. The semantic disabled-token correction is
+pixel-identical in both palettes; no new color palette is introduced.
+
+### Snapshot evidence remains governed
+
+The 97 historical failed comparisons now have individual classifications; the
+original 21 PASS / 97 FAIL results and hashes remain. Classification is not approval:
+51 documented structural changes, 12 changed Sidebar scroll states, 21 reduced
+Host/Settings field coverage, 2 empty Comfortable file-list captures, 6 file-browser
+fixture risks, 1 narrow-header risk and 4 tree-crop contract deviations remain
+distinguished. The existing tree-crop dimension assertion is unchanged pending
+the owner's explicit decision; no threshold, mask or artifact was relaxed.
+
+Native capture fixes synchronize overlay fade/scroll restoration with an actual
+paint and preserve hidden/active popover ownership across offscreen reparenting.
+The exact volatile 22-scene test passes three-process byte equality in focused
+validation. Native fatal-critical regressions cover the identified GDK cause;
+complete integrated diagnostics and remaining failures must be read separately.
+No replacement candidate is generated or activated while engineering blockers
+remain. The existing 118 scenarios and additive 64 scenarios are preserved.
+
+Evidence root: `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/`.
+
+## 26. Targeted closure evidence — 2026-12-13
+
+Technical revision `7ed6558` completes an uninterrupted 3,530-test suite, including all 74 preserved
+geometry cases and both three-process snapshot fixture checks. This engineering
+result does not transfer the owner's 34-item acceptance from `3d26e2b` or accept the
+eight post-review scopes in §25. No additional interaction redesign was introduced.
+
+The owner explicitly authorized the historical tree-crop contract migration. Total
+Sidebar 284/408, one-pixel paned handle, rail 37/57, row pitch 30/41, top gap 6/20,
+two later-root gaps 3/7 and eight-pixel overlay clearance independently derive
+246×470/350×657 crops for the 15-row fixture. Native allocation, all eight Host
+states, complete topology and both themes must match those inputs. Deliberately
+wrong widths/extents, missing rows and truncated images fail. Exact three-process
+bytes remain required. The existing approved artifact's old dimensions are unchanged.
+
+A local snapshot draw handler fixes only the synthetic connecting badge's phase;
+actual animation remains enabled and mapped paint/timer ownership is checked.
+A delayed-render control reproduces the same bytes; removing the pin fails.
+The full 118-image gate capture records zero GDK criticals, while comparison with
+the immutable approved reference still reports 21 PASS / 97 FAIL, including six dimension
+differences. Those comparisons are not automatically accepted or newly classified
+as intentional. All 118 legacy and 64 supplemental scenarios remain. The older
+182-image candidate remains historical and unapproved; no final candidate was
+regenerated while native-cause and performance blockers remain.
+
+Exact gate, crop, native-diagnostic and performance evidence:
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/`.
+
+
+## Focused Sidebar resize correction — 2026-12-13
+
+The owner reported a hard-to-grab boundary and unstable drag widths. Native
+XTest evidence confirms a 1px input target and competing deferred maximum writes;
+a separate event trace confirms compressed motion delayed across handle crossings.
+The correction supplies 9 logical pixels of native input with a 1px visible/layout
+edge, stable Relay hover/drag feedback, synchronous constraint transitions and
+uncompressed handle motion. Existing Sidebar organization, minimum tokens,
+search/selection/expansion and terminal identity are preserved.
+
+Automated mapped interaction is engineering evidence, not owner acceptance.
+**Pending:** physical slow/fast drag, reversal and precise release; visual hover/
+active affordance; Header alignment and collapse/restore on the owner's desktop.
+Review this Sidebar interaction only; the earlier 34-item acceptance and eight
+post-review scopes retain their existing revision boundaries. No image/reference
+artifact was generated or activated by this mission.

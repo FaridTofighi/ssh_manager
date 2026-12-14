@@ -243,9 +243,9 @@ The flow is a per-tab state machine (`PasswordFlow` in
 - **Several tabs failing at once:** each shows its own dialog titled with
   its alias. The state is per tab, with no shared or global state (a queue
   is out of scope).
-- **Password changed inside a session** (`passwd`): for a host with its own
-  password, only that password is updated. Other hosts keep the previous
-  behaviour.
+- **Password changed inside a session** (`passwd`) or forced PAM expiration:
+  no terminal input is captured and no stored password is inferred or updated.
+  See the security boundary below; the former heuristic is retired.
 
 **Paramiko backend**
 
@@ -286,3 +286,86 @@ so the marker file appearing means "authenticated".
 
 The password itself goes to `sshpass` via the `SSHPASS` environment variable.
 It is never on the command line, in logs, notifications or tooltips.
+
+
+## SSH password changes: current security boundary (2026-12-13)
+
+**Automatic detection and verified synchronization remain unsupported. A bounded
+manual synchronization fallback is available for eligible native SSH sessions.**
+OpenSSH runs inside VTE. The interface exposes terminal output, login and exit,
+not a trusted account-password-change request/result. Debian may run forced PAM
+`passwd` after the banner and MOTD. The login sentinel proves login only; even
+`passwd: password updated successfully` followed by disconnect is spoofable
+terminal text. Paramiko's existing bridge has no structured change-result boundary
+either. Ophion does not infer remote success from these signals.
+
+After independently verifying that the remote change succeeded:
+
+1. In the disconnected SSH session, choose **Update saved credential…**.
+2. Check the captured Credential, effective username and remote host. Confirm that
+   you independently verified the remote change; enter the accepted password twice.
+3. Choose **Update credential**. **Keep unchanged** is the default. Escape,
+   dismissal and application closure never approve a write.
+
+This action is available only when the original native SSH attempt resolved a
+saved password in the existing unlocked encrypted Credential provider. It does not
+appear for an unsaved manually entered password, unsupported provider, missing
+identity, or a Credential username that differs from the actual attempt's username.
+Split/Paramiko-specific password-change flows are not implemented. Use existing
+Credentials Management for unsupported cases. No Credential is created implicitly.
+The original connection must still exist to open the action. Once opened, the
+application-owned dialog can survive removal of that disconnected session; a new
+connection generation invalidates it. Application shutdown or five minutes without
+completion clears the dialog. Reconnect is never automatic.
+
+Duplicate expiration warnings, banner/MOTD and ordered current/new/retype/success
+text can provide an **untrusted advisory tooltip**, including final output arriving
+after child exit. They never open the secret dialog or authorize synchronization.
+A missing/truncated transcript does not prevent the explicit manual action. The
+new password is obtained only by re-entry in the dialog, never from terminal input
+or scrollback. Remote retries, policy rejection and ambiguous results require
+independent verification; Ophion does not manage the remote `passwd` conversation.
+
+The dialog uses masked SecretEntry fields, blocks copy/cut, never feeds VTE, and
+never sends these entries to Broadcast, Macro input observers or clipboard storage.
+GTK PRIMARY selection can contain masked bullets, never the password. Entries are
+cleared before persistence and on dismissal/error/timeout/destruction. Immutable
+Python strings cannot be guaranteed zeroized. Ordinary terminal entry remains
+ordinary terminal entry: **disable Broadcast and stop Macro recording before
+manually changing a remote password in VTE**. The fallback isolates its local
+re-entry, not the preceding unmanaged remote conversation.
+
+Approval replaces only the original Credential's encrypted password, once. Its ID,
+name, username, metadata and Host references are preserved. All hosts sharing that
+record resolve the new local secret on future connections; their remote passwords
+are not changed. Shared usage does not establish LDAP/AD/FreeIPA or any common
+remote authority. An associated-host count is omitted because it is not reliably
+available from all Inventory scopes.
+
+A non-secret snapshot binds the original store/provider, account metadata,
+registry/bindings and a random-key HMAC of the original secret. Before mutation,
+identity/deletion/provider/metadata and original-secret guards are rechecked. The
+existing encrypted provider performs compare-and-replace inside its exclusive
+file lock; failure to acquire that lock fails closed. Competing secret updates
+cannot silently overwrite each other. Registry metadata has no cross-process
+transaction with the secret file: observed metadata changes are rejected, but
+cross-file serializability is not claimed. No new persistence format is introduced.
+Locked/unavailable stores are not bypassed: review/unlock through existing
+Credentials Management and start a fresh operation. Write errors report uncertain
+local synchronization, never a remote rollback or a successful local save.
+
+Successful updates invalidate matching native/split retry overrides, tunnel retry
+caches and the factory used for future File Transfer connections. In-flight File Transfer completion
+revalidates its original binding/provider and cannot restore the previous secret
+or create a stale save offer. Existing live sessions, transfer pools and already-authenticated idle connections
+retain their identity. New backend authentication through an existing pool uses
+the updated password; a connection already being established retains its captured
+argument. No reconnect or remote credential probing occurs. Cache-refresh
+failure is reported separately after persistence. Ordinary verified-login
+host-private save consent remains a separate, unchanged policy.
+
+Validation uses synthetic encrypted stores and a real VTE/PTY child reproducing
+fragmented Debian prompts and immediate termination through production spawn/exit
+handlers. Remote SSH/PAM is simulated; real OpenSSH/PAM end-to-end behavior and
+owner acceptance remain unverified. The earlier blocked implementation and its
+retired unsafe heuristic remain historical evidence in development-state records.

@@ -1,5 +1,6 @@
 """Authentication of a terminal tab (moved from ``TerminalTab``): connecting, the password
-flow (``PasswordFlow`` / ``auth_flow``), detecting a changed password, and offering to save a password.
+flow (``PasswordFlow`` / ``auth_flow``) and explicit ordinary-login save offers.
+Legacy terminal password-change inference ports remain fail-closed.
 
 The order of dialogs and log lines is unchanged (the auth goldens record it), and dialog classes are read from
 ``gtk_terminal`` at call time (``self._g``), where the tests patch them.
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
 
-from . import Component
+from . import Component, connection_lifecycle
 from ..controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
@@ -178,8 +179,7 @@ class TabAuth(Component):
             self._g.GLib.source_remove(self._tab._retry_timeout_id)
             self._tab._retry_timeout_id = 0
         if self._tab._attempts >= self._g.MAX_ATTEMPTS:
-            self._tab._log(self._g._("Authentication failed for {alias} after {n} attempts. Use Reconnect to try again.").format(
-                alias=self._tab._host.alias, n=self._g.MAX_ATTEMPTS), self._g.Level.ERROR)
+            connection_lifecycle.auth_exhausted(self._tab, self._g.MAX_ATTEMPTS)
             return
         self._tab._retry_timeout_id = self._g.GLib.timeout_add_seconds(self._g.RETRY_DELAY_S, self._tab._prompt_retry_after_failure)
 
@@ -252,32 +252,18 @@ class TabAuth(Component):
             self._tab._session_password = None  # it no longer works
         self._tab._terminate_current_child()
         self._tab._set_status("Authentication failed", False)
-        self._tab._log(self._g._("Authentication failed for {alias}. Enter a new password.").format(alias=self._tab._host.alias), self._g.Level.ERROR)
+        if self._tab._attempts < self._g.MAX_ATTEMPTS:
+            self._tab._log(self._g._("Authentication failed for {alias}. Enter a new password.").format(alias=self._tab._host.alias), self._g.Level.ERROR)
         self._tab._schedule_retry_prompt()
         return True
 
     def _observe_terminal_input(self, term: Vte.Terminal, text: str) -> None:
-        connection = getattr(self._tab, "_secondary_connection", None)
-        if connection is not None and term is connection._terminal:
-            connection._observe_terminal_input(term, text)
-            return
-        if not text:
-            return
-        password = self._tab._password_change_tracker.observe_input(
-            self._tab._terminal_tail(term),
-            text,
-        )
-        if password:
-            self._tab._stage_detected_password_change(password, term)
+        """Compatibility hook: terminal input is not an authentication protocol."""
+        return None
 
     def _on_terminal_commit(self, term: Vte.Terminal, text: str, _length: int) -> None:
-        if getattr(self._tab, "_macro_feeding", False):
-            return  # a macro, not the user: never fed to the password-change heuristics
-        if self._tab._last_key_input:
-            last_term, last_text, last_time = self._tab._last_key_input
-            if last_term is term and last_text == text and self._g.time.monotonic() - last_time < 0.25:
-                return
-        self._tab._observe_terminal_input(term, text)
+        """Never collect terminal commits for password-change inference."""
+        return None
 
     def _start_password_prompt_poll(self) -> None:
         self._tab._password_prompt_poll_deadline = self._g.time.monotonic() + 120.0
@@ -305,17 +291,7 @@ class TabAuth(Component):
                 self._tab._password_prompt_poll_source_id = 0
                 return self._g.GLib.SOURCE_REMOVE
 
-        password = self._tab._password_change_tracker.observe_output(tail)
-        if password:
-            self._tab._persist_detected_password_change(password)
-            self._tab._password_prompt_poll_source_id = 0
-            return self._g.GLib.SOURCE_REMOVE
-
-        if (
-            self._g.time.monotonic() >= self._tab._password_prompt_poll_deadline
-            and not self._tab._password_change_tracker.watching_output
-            and not self._tab._pending_detected_password_change
-        ):
+        if self._tab._authenticated or self._g.time.monotonic() >= self._tab._password_prompt_poll_deadline:
             self._tab._password_prompt_poll_source_id = 0
             return self._g.GLib.SOURCE_REMOVE
         return True
@@ -327,32 +303,16 @@ class TabAuth(Component):
             term.disconnect(handler_id)
 
     def _stage_detected_password_change(self, password: str, term: Vte.Terminal) -> None:
-        self._tab._pending_detected_password_change = password
-        self._tab._password_change_terminal = term
-        if self._tab._password_change_source_id:
-            self._g.GLib.source_remove(self._tab._password_change_source_id)
-        self._tab._password_change_source_id = self._g.GLib.timeout_add_seconds(
-            3,
-            self._tab._finalize_detected_password_change,
-        )
+        """No trusted completion/consent context exists on this legacy API."""
+        self._tab._clear_detected_password_change()
 
     def _finalize_detected_password_change(self) -> bool:
-        self._tab._password_change_source_id = 0
-        term = self._tab._password_change_terminal or self._tab._terminal
-        password = self._tab._password_change_tracker.observe_output(self._tab._terminal_tail(term))
-        if password:
-            self._tab._persist_detected_password_change(password)
-            return self._g.GLib.SOURCE_REMOVE
-
-        password = self._tab._password_change_tracker.pending_candidate
-        if password:
-            self._tab._persist_detected_password_change(password)
-            return self._g.GLib.SOURCE_REMOVE
-
         self._tab._clear_detected_password_change()
         return self._g.GLib.SOURCE_REMOVE
 
     def _clear_detected_password_change(self) -> None:
+        self._tab._password_change_tracker.reset()
+        self._tab._last_key_input = None
         if self._tab._password_change_source_id:
             self._g.GLib.source_remove(self._tab._password_change_source_id)
             self._tab._password_change_source_id = 0
@@ -360,35 +320,13 @@ class TabAuth(Component):
         self._tab._password_change_terminal = None
 
     def _save_password_secret(self, password: str) -> bool:
-        if not self._tab._secure_store:
-            return False
-        key = self._tab._credential_components()
-        if not key:
-            return False
-        host, port, username = key
-        self._tab._secure_store.set(host, port, username, password)
-        return True
+        """Retired inference fallback; ordinary consent uses save_host_password."""
+        self._tab._clear_detected_password_change()
+        return False
 
     def _persist_detected_password_change(self, password: str) -> None:
-        saved = False
-        try:
-            if self._tab._password_update_handler:
-                saved = bool(self._tab._password_update_handler(self._tab._host, password))
-            else:
-                saved = self._tab._save_password_secret(password)
-        except self._g.SecureStoreError as exc:
-            self._g.LOGGER.warning("password change save failed: %s", exc)
-            saved = False
-        except Exception as exc:
-            self._g.LOGGER.warning("password change save failed: %s", exc)
-            saved = False
-
-        self._tab._password_change_tracker.reset()
+        """Reject legacy calls lacking verified result, identity and consent."""
         self._tab._clear_detected_password_change()
-        if saved:
-            self._tab._log(self._g._("Saved updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.SUCCESS)
-        else:
-            self._tab._log(self._g._("Could not save updated password for {alias}.").format(alias=self._tab._host.alias), self._g.Level.WARNING)
 
     def _begin_connect(self) -> None:
         """A user-initiated connect / reconnect: fresh attempt budget."""
@@ -431,19 +369,10 @@ class TabAuth(Component):
             return self._g.GLib.SOURCE_REMOVE  # reconnected or closed meanwhile
         alias = self._tab._host.alias
         if result.state == self._g.host_key_preflight.UNREADABLE:
-            self._tab._log(self._g._("Could not read the server's key for {alias} ({error}); nothing was sent.").format(
-                alias=alias, error=result.error), self._g.Level.ERROR)
-            self._tab._set_status("Connection failed", False)
-            self._tab.emit("session-closed", alias, False)
+            connection_lifecycle.preflight_failure(self._tab, result.error)
             return self._g.GLib.SOURCE_REMOVE
         if result.state == self._g.host_key_preflight.UNKNOWN:
-            if not self._tab.confirm_host_key(alias, result.key_type, result.fingerprint):
-                self._tab._log(self._g._("Connection to {alias} cancelled; its host key was not trusted.").format(alias=alias),
-                          self._g.Level.INFO)
-                self._tab._set_status("Connection cancelled", False)
-                self._tab.emit("session-closed", alias, False)
-                return self._g.GLib.SOURCE_REMOVE
-            if generation != self._tab._preflight_generation or self._tab._destroyed:
+            if not connection_lifecycle.confirm_preflight(self._tab, generation, result):
                 return self._g.GLib.SOURCE_REMOVE
             try:
                 path = self._g.host_key_preflight.trust(result)
@@ -546,23 +475,31 @@ class TabAuth(Component):
         self._tab._stop_auth_sources(keep_retry=True)
         if self._tab._auth_retry_pending:  # handled while the child was still running
             self._tab._set_status("Authentication failed", False)
-            self._g.GLib.idle_add(self._tab.emit, "session-closed", self._tab._host.alias, False)
+            if not self._tab._retry_timeout_id and self._tab._attempts >= self._g.MAX_ATTEMPTS:
+                connection_lifecycle.native_failure(self._tab, "Authentication failed", exit_code)
+            connection_lifecycle.closed(self._tab, False)
             return
         if not self._tab._authenticated and hasattr(self._tab, "_host_key_bar") and self._tab._check_host_key_changed(_term):
-            self._tab._set_status("Host key changed", False)
-            self._g.GLib.idle_add(self._tab.emit, "session-closed", self._tab._host.alias, exited_normally)
+            connection_lifecycle.native_failure(self._tab, "Host key changed", exit_code)
+            connection_lifecycle.closed(self._tab, exited_normally)
             return
         if not self._tab._authenticated:
             outcome = self._g.classify_exit(exit_code, self._tab._auth_failure_output(_term))
             if outcome is self._g.AuthOutcome.AUTH_FAILED and self._tab._handle_auth_failure_retry():
+                connection_lifecycle.retry_exit(self._tab)
                 return
             if outcome is self._g.AuthOutcome.HOSTKEY_UNKNOWN and hasattr(self._tab, "_host_key_bar"):
                 self._tab._show_host_key_bar("untrusted", self._g.GLib.markup_escape_text(self._tab._failure_message(outcome)))
-            message = self._tab._failure_message(outcome)
-            if message:
-                self._tab._log(message, self._g.Level.ERROR)
-        self._tab._set_status("Disconnected", False)
-        self._g.GLib.idle_add(self._tab.emit, "session-closed", self._tab._host.alias, exited_normally)
+            if outcome is not self._g.AuthOutcome.OK:
+                message = self._tab._failure_message(outcome) or self._tab._auth_failure_output(_term)
+                if outcome is self._g.AuthOutcome.NETWORK:
+                    message = self._tab._auth_failure_output(_term)
+                connection_lifecycle.native_failure(self._tab, message, exit_code)
+        if self._tab._authenticated and exit_code != 0:
+            connection_lifecycle.native_failure(self._tab, "SSH transport terminated unexpectedly", exit_code)
+        if getattr(self._tab, '_connection_failure', None) is None:
+            self._tab._set_status("Disconnected", False)
+        connection_lifecycle.closed(self._tab, exited_normally)
 
     def _failure_message(self, outcome: AuthOutcome) -> str:
         alias = self._tab._host.alias
@@ -623,6 +560,7 @@ class TabAuth(Component):
 
     def _on_authenticated(self, method: str) -> None:
         self._tab._authenticated = True
+        self._tab._set_status("Connected", True)
         if self._tab._host_key_prompt is not None:
             self._tab._hide_host_key_bar()
         self._tab._ever_connected = True

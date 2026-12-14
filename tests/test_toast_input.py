@@ -80,6 +80,7 @@ class RealClickTests(unittest.TestCase):
     def test_a_click_on_a_toasts_text_stays_on_the_toast(self) -> None:
         # The text has no window of its own: the press lands on the toast layer's window (GTK reports the
         # toplevel) or on a toast widget, never on the terminal / panes below it.
+        self.assertEqual(self.report.get("error_toast_layout_settled"), "True")
         log = self.report.get("xtest_toast_body_press_log", "")
         self.assertIn("button-press->", log)
         target = log.split("button-press->", 1)[1].split(" grab=")[0]
@@ -93,7 +94,10 @@ class RealClickTests(unittest.TestCase):
         self.assertEqual(swallowed, [])
 
     def test_no_grab_and_no_extra_window_after_the_failure(self) -> None:
-        # Audited right after the failed session, before any click (a click on Reconnect opens a prompt).
+        # The new modeless failure dialog is explicitly dismissed before the click-through audit.
+        self.assertEqual(self.report.get("failure_dialog_shown"), "True")
+        self.assertEqual(self.report.get("failure_dialog_modal"), "False")
+        self.assertEqual(self.report.get("failure_dismiss_retained_tabs"), "True")
         self.assertEqual(self.report.get("gtk_grab"), "None")
         self.assertEqual(self.report.get("visible_toplevels"),
                          "['SSHManagerWindow(modal=False,transient=False,type=toplevel)']")

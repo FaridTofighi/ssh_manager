@@ -79,7 +79,20 @@ def stylesheet(tokens: DensityTokens) -> str:
 .settings-window .inventory-destination-tree.view:selected,
 .settings-window .inventory-destination-tree.view:selected:focus {
     background-color: @sm_accent_tint; color: @sm_accent_text; }
+.credential-picker .credential-selected {
+    background-color: @sm_accent_tint; color: @sm_accent_text;
+    border: 1px solid @sm_accent_soft_border; border-radius: RADIUS_INPUTpx; padding: PICKERpx;
+}
+.credential-picker .credential-selected.hovered,
+.credential-picker .credential-selected.focused { border-color: @sm_accent; }
+.credential-picker .credential-clear { opacity: 0.7; }
+.credential-picker .credential-selected.hovered .credential-clear,
+.credential-picker .credential-clear:hover,
+.credential-picker .credential-clear:focus { opacity: 1; }
+.credential-picker treeview.view { background-color: @sm_bg_surface; color: @sm_text_primary; }
+.credential-picker treeview.view:hover { background-color: @sm_bg_hover; }
+.credential-picker treeview.view:selected { background-color: @sm_accent_tint; color: @sm_accent_text; }
 """.replace("PAGE", str(g.page_padding)).replace("CARD", str(g.section_padding)).replace(
         "CONTROL", str(g.control)).replace("ROW", str(g.row)).replace(
         "RADIUS_MEDIUM", str(tokens.radius.MEDIUM)).replace("RADIUS_LARGE", str(tokens.radius.LARGE)).replace(
-        "RADIUS_INPUT", str(tokens.radius.INPUT))
+        "RADIUS_INPUT", str(tokens.radius.INPUT)).replace("PICKER", str(tokens.space.S))

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ..theme import density
+from ..views.sidebar_resize import bind_sidebar_resize
 
 
 def content_visible(layout) -> bool:
@@ -54,5 +55,6 @@ def show_content(layout) -> None:
 def bind_sidebar(layout, sidebar, paned) -> None:
     """Composition-root ports; helpers never reach through private window state."""
     layout.sidebar, layout.paned = sidebar, paned
+    bind_sidebar_resize(paned)
     sidebar.on_collapse_content = lambda: collapse_content(layout)
     sidebar.on_reopen_content = lambda: reopen_content(layout)

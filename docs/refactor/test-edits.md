@@ -501,3 +501,414 @@ or initializing a display. Parent/interface traversal avoids confusing inherited
 methods with missing APIs. The new check fails for the owner's reported
 `set_enable_grid_lines` error and passes with GTK3 `set_grid_lines`. Existing
 assertions and GUI tests remain unchanged. This check is not UI acceptance.
+
+
+## 2026-12-12 — Quick Connect credential picker correction
+
+Add `test_credential_picker_state.py`: metadata-only selection/search/clear/rename/
+removal/compatibility transitions, duplicate names and invalid IDs, synthetic large
+collections, exact source-isolated dialog/picker callbacks, submission eligibility,
+closed-owner and idle cleanup, native GTK3 typelib methods and scoped-style contracts.
+No GTK widgets/init or owner credentials. Existing assertions, fixtures, exclusions,
+GUI tests, API/architecture baselines and CI are unchanged. The integrated focused
+selection reports 143 passes and zero failures/skips; visual/interactive acceptance
+is explicitly owner-deferred. Mandatory checks include one transient mypy exit139,
+retained in external evidence, followed by the identical successful invocation.
+
+
+## 2026-12-12 — Quick Connect PyGObject constructor regression
+
+Add one nonvisual regression to `test_credential_picker_state.py`. It source-loads
+the installed TreeViewColumn Python override constructor and uses plain ports to
+reproduce keyword-to-renderer-attribute dispatch. The old cell_area keyword fails
+with the owner's exact missing-renderer TypeError; `new_with_area` passes and
+preserves vertical renderer bindings. No widgets or GTK initialization. Existing
+assertions remain unchanged; 144 integrated focused tests pass. Typelib method
+existence alone does not validate PyGObject's overridden constructor signatures.
+
+## UI architecture recovery — 2026-12-12
+
+Four additive pure suites; no existing tests/assertions, architecture allowances,
+CI requirements, security invariants or visual references changed:
+
+- `test_layout_policy.py`:19 cases for authored/local label limits and restoration,
+  owned scrolling/work-area bounds, conditional visibility/focus/packing, coalesced
+  callback teardown and word-boundary native image-button labels.
+- `test_management_recovery.py`:19 cases for live token bounds, safe min/max order,
+  text-aware credential viewport, owned-scroll adoption, deployment expansion,
+  literal Macro tooltips and installed GTK API metadata.
+- `test_configuration_recovery.py`:18 cases for current-page/scroll ownership,
+  retained widget/hidden state, registered footer identity, HostPicker Enter and
+  stable IDs, existing reversible form-label policy and GTK metadata.
+- `test_shell_recovery.py`:19 cases for complete plain status values, RDP text
+  bounds, tab font/density updates and idempotent geometry writes.
+
+Tests execute source-extracted functions against strict/plain ports or inspect
+installed typelibs; no GTK initialization/widgets or mapped allocation. Synthetic
+identity/authentication/persistence/lifecycle/security regressions are reused.
+An integration run exposed the pre-existing forbidden Run Command runtime import
+cycle:1 failure/677 passes. Fixing module ownership made the unchanged architecture
+membership test pass; no baseline relaxation. Subsequent integration:678 passes,
+zero failures/skips. Final revision, exact commands and extra import commit checks
+are recorded in the external recovery evidence and development state.
+
+These passes do not establish UI startup, native allocation, focus/assistive use,
+font/translation fit or visual acceptance. Existing mapped/visual tests remain
+unchanged and unexecuted under the current authorization boundary.
+
+
+## Final UI validation — 2026-12-12 (provisional, gate not green)
+
+The owner authorizes the full gate, synthetic GTK geometry and candidate generation.
+`test_layout_policy.py` retains every assertion and parameterizes the existing
+visibility/focus test over direct and nested registered footer ownership; mocks now
+provide the actual parent-chain contract. No baseline or expected result is relaxed.
+New `test_recovery_geometry.py` with `recovery_geometry_fixture.py` measures real
+mapped controls, scroll reachability, keyboard focus and owned callback cleanup.
+The integrated56-case run reports46 PASS/10 FAIL, zero skips: eight Run Command
+height cases and two Comfortable SSH Keys cases remain failures. Keep these assertions.
+The tested bounded footer, saved-filter and recording-status fixes need focused
+owner reacceptance; the original34-item acceptance applies to3d26e2b only.
+
+New `test_recovery_snapshot_fixtures.py` covers opt-in64-scene inventory, synthetic
+public metadata/operation guards, exact scroll restoration on success/failure and
+16 actual dialog captures. The existing118 scenes remain unchanged. The capture
+harness uses Gtk.Container.add to avoid calling a dialog's domain Add action and
+triggers a native overlay-thumb fade by a one-pixel scroll restored in finally;
+readiness predicate, thresholds, masks and approved artifacts are unchanged.
+External evidence: `/home/farid/Documents/ophion-evidence/ui-final-acceptance-20261212/`.
+Full regression/security/performance/visual failures are retained separately; these
+new focused checks are not a substitute for mandatory final acceptance.
+
+## Engineering stabilization — 2026-12-12
+
+The owner explicitly authorized reconciliation of obsolete test composition with
+approved product contracts. Original node names remain, including historical names
+mentioning combo boxes and embedded Favorites. The original72 failures and 3 blocked
+modals remain in external evidence; a passing replacement does not erase them.
+
+| Tests | Original intent and obsolete assumption | Current behavioral coverage |
+|---|---|---|
+| Environment Sidebar, Environment Settings, Favorites, Sidebar toggle | Filtering, independent view state, keyboard/spacing and favorites; assumed global Environment controls and embedded Favorites | Dedicated Activity Rail views, both backends, exact approved outer/rail widths, native row-kind geometry, independent selection/expansion/search, favorite identity and actions. Existing timing and target-size bounds remain. |
+| Child-group chooser, tree icons, color keys, collapsed Sidebar, favorite moves | Destination choice and metadata retention; used flat controls or tuple-only picker mocks | Real hierarchical snapshots, captured authoritative Destination, explicit selection, writable validation, staging/cancel, native icons, unchanged color/favorite/environment/credential metadata. |
+| Window flows and transfer integrations | Temporary SSH/SFTP dispatch and URL password rejection; patched obsolete PromptDialog | Real QuickConnectDialog request and controller validation through bounded modal responses; no unintended Inventory write or connection on cancellation. |
+| Local Terminal, native export, New Host | Existing navigation and privacy; assumed plain menu labels, hidden protected-export notice and old destination title | Native child labels, truthful protected/unprotected privacy text and conditional fields, approved destination wording; existing dispatch/default/validation assertions retained. |
+| Macro UI and launcher | Encrypted recording lifetime and tooltip data; assumed replacing a retained draft and markup tooltip column | Documented retry/confirmed-discard lifecycle, retained exact steps on declined unlock/discard, released recorder on confirmed discard; native plain-text tooltip query, including markup-like names. |
+| Spawn golden, authentication, terminal characterization, spawn-close safety | Spawn/security and secondary lifetime; passed a primary terminal or Mock widget and assumed synchronous spawn | Actual mounted secondary GTK/VTE owner, bounded event-loop synchronization, original argv/environment/PATH checks, explicit approved auth sentinel, exit/PID/stale-callback isolation. Golden artifacts remain unchanged. |
+| Multi-run engine and fake SSH server | Concurrent execution results; cold alias import and unowned accepted channels could fail first | Deterministic cold-import contention, original patchable connector boundary, strong fixture channel lifetime through exec, bounded event synchronization. Command/output/result assertions remain. |
+| Snapshot fixtures | Three-process byte equality and complete state | Native overlay-scrollbar readiness with exact adjustment restoration; capture popover ownership regression. The old tree-crop dimension assertion remains pending explicit owner disposition. |
+
+The disabled Activity Rail selector now uses `text_disabled` rather than
+`text_faint`; both palette values are byte-identical. The existing faint-color
+allowlist is unchanged; added checks distinguish enabled and disabled roles.
+
+New `test_operation_geometry.py` supplements the unchanged frozen recovery and
+dialog-sweep assertions with full action-height/focus reachability, editor/output
+allocation, stream/search retention, live density, inspector scrolling and forward
+draft/validation checks. Hidden-action negative controls must fail these checks.
+`test_presentation_work.py` verifies Destination selection/model/expansion retention
+without redundant rebuilds and unchanged-versus-changed Settings preview rollback.
+These work-count assertions supplement, not replace, mandatory timing thresholds.
+
+`test_benchmark_evidence.py` verifies optional `OPHION_BENCH_REPORT` recording of
+all seven alternating reference/current rounds without changing repeat count,
+10%/5ms rules or exit status. Existing benchmark and snapshot baselines, comparator,
+masks, architecture ratchets and security assertions are unchanged.
+
+Per-node original/replacement purposes, exact assertion diffs, source hashes,
+positive runs and deliberate negative controls are retained under
+`/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/`.
+Final integrated results and remaining approval boundaries belong in development
+state; focused passes alone do not establish a successful mandatory gate.
+
+The first stabilization gate exposed a further SSH Keys case: its longer synthetic
+TMPDIR made the wrapped storage-location status consume three lines and exceed the
+unchanged 652px ceiling. Four additive long-location cases retain the height/width,
+table/inspector, action, exact text, tooltip and accessible-name checks. The status
+now ellipsizes one visual line while retaining the complete non-secret value.
+The existing new inspector-reachability test still requires its whole final field
+to be contained; it first uses native `Adjustment.clamp_page` to reveal that field
+instead of assuming absolute scroll-end aligns the field above bottom padding.
+An oversized-field fault still fails that exact containment assertion, and restoring
+the old wrapped status fails the unchanged height bound. Frozen recovery geometry
+and dialog-sweep assertions remain unchanged. Evidence: `gate-diagnosis/geometry-*`
+and `geometry/longpath-*` under the same external directory.
+
+
+The second stabilization gate completed the full suite but exposed five additional
+integration failures under its long synthetic TMPDIR. These are separate from the
+original 75-node register. Private ssh-agent sockets exceeded the platform pathname
+limit; old fixtures did not assert successful startup. The shared test helper now
+uses a private 0700 short socket directory, requires a live empty agent before
+publishing SSH_AUTH_SOCK, fails on startup/timeout, and reaps the process with bounded
+cleanup. Key/data fixtures retain their original isolated directories. Startup and
+cleanup fault cases preserve the negative tests' security meaning.
+
+OpenSSH's installed prompt format displays only the first 100 bytes of a key path.
+The two login fixtures had 126-byte paths: Ophion correctly refused their truncated
+identity, so they never exercised the intended successful login or once-only retry.
+Those positive fixtures now use a short private key directory; their original
+assertions remain. A real synthetic SSH regression verifies that a long truncated
+prompt requests no saved secret, feeds nothing, opens no session automatically, and
+still permits explicit manual entry. The exact-identity guard and anchored prompt
+parser are unchanged. Evidence and fault controls are in
+`security-lifecycle/gate-followup/` under the stabilization evidence directory.
+
+## Targeted closure: native menu fixture and installer validation — 2026-12-13
+
+`WindowFlowTests.test_inventory_menus_remain_accessible_without_header_overflow`
+retains its Host/group menu, Sidebar-toggle and action assertions. Its old hidden
+WindowSandbox tree could not supply native row geometry: the original case exits
+133 with fatal GTK criticals. The fixture now maps the same real tree using bounded
+event-loop synchronization, verifies a realized native window and positive selected
+row rectangle, and asserts the exact `popup_at_rect` anchor/gravity with no fallback.
+The complete 11-test class passes under fatal criticals. An injected generic-menu
+fallback fails the native-anchor assertion; no product guard or diagnostic suppression
+was added. This is fixture validity, not a change to menu behavior.
+
+The existing installer ShellCheck assertion is unchanged. Owner-authorized isolated
+ShellCheck 0.10.0-1 provisioning verifies the Debian signed release, Packages record
+and downloaded package hash; it adds no runtime dependency. A local array rename in
+`install.sh` removes two warnings without altering the manifest or install/uninstall
+behavior. All eight installer tests execute and pass with no skip. Exact commands,
+source hashes, failed original runs and the negative control are retained under
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/menu-fixture/`
+and `tooling/`. Final integrated validation remains a separate requirement.
+
+## Targeted closure: Activity Rail crop and connecting phase — 2026-12-13
+
+The owner authorized migration of the historical tree-only crop dimensions. The
+old 283/407-pixel width assumed the entire Sidebar was tree content. The approved
+Activity Rail contract reserves 37/57 pixels inside the existing 283/407-pixel
+paned allocation. The replacement derives 246/350-pixel content widths from the
+documented total, handle and rail tokens, independently of the measured allocation.
+Height derives from the fixture's 15 visible rows, default 30/41-pixel pitch,
+6/20-pixel top gap, two 3/7-pixel root gaps and existing eight-pixel overlay clearance:
+470/657 pixels. Native font, renderer request, separator, every row rectangle,
+root topology and all eight Host states must satisfy that independent contract.
+Both themes and all three independent processes retain exact byte comparison.
+
+An additional capture defect was established: the real connecting badge's
+quantized pulse phase caused 54 differing pixels despite identical geometry. A
+fixture-local draw handler now pins only that phase, retaining native animations,
+connecting state, paint and timer ownership. Repeated preparation is idempotent;
+mapped paint and destruction cleanup are asserted. A deliberately delayed render
+reproduces identical bytes; removing the pin fails the phase assertion. Wrong
+native width, extent height, missing rows and truncated PNG dimensions also fail.
+The four-file capture/reference batch reports 109 PASS with no skips. All 118 legacy
+and 64 supplemental scenarios, approved artifact bytes, comparator, masks and
+thresholds remain unchanged. The new captures do not constitute reference approval.
+Evidence: `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/tree-crop/`.
+
+## Targeted closure: Inventory projection work — 2026-12-13
+
+New `test_inventory_performance_contract.py` cases preserve both backends, scoped
+and unscoped first-match identity, native model replacement and external
+insert/delete/reorder/change invalidation, signal destruction, detached row fields
+and Host object identity. They also compare 7,728 icon input combinations, dynamic
+protocol registration/replacement/removal and immutable descriptors. Empty
+selection still clears the selection; it avoids a meaningless whole-model lookup.
+Every required metadata callback and all six observed search rebuilds remain.
+
+Measured work removed includes repeated ungrouped Environment traversal, repeated
+selection scans, native GValue construction and immutable icon/enum allocation.
+The index belongs to one completed population and invalidates on external native
+changes; it does not cache secrets, authority or manager snapshots. Native stores
+retain the fallback search. Existing 297 focused regressions pass; the later
+103-test phase-two batch also passes. Ten fault families detect wrong identity,
+stale indexes, shared row state, lost native Host values and icon semantics.
+Initial invalid fault injection exited139; its corrected typed injection fails
+the intended assertion. This failed diagnostic remains in the external evidence.
+
+The five preliminary phase-one medians improved from 195.1/253.0/342.8/611.1/975.9
+to 166.1/224.6/339.6/523.0/819.1ms for rebuild, refresh/rebuild, add, move and search.
+These are focused measurements, not paired-threshold acceptance. Final full-gate
+performance and integration remain pending. Evidence:
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/inventory/`.
+
+## Targeted closure: configuration construction and capture work — 2026-12-13
+
+Configuration pages now construct their final shared-header presentation directly;
+plain SettingsPage retains its inline heading. Navigation creates its final row
+with grouping metadata before insertion and reuses unchanged category headers.
+New construction tests preserve first selection, dynamic ordering/filtering, draft
+values, descriptions, accessibility and page visibility. The exact class-growth
+allowance tightens SettingsPageLayout from98 to96; no limit expands.
+
+Destination snapshot ancestry is reused only within one fresh snapshot. Tests
+retain UUID/source/connection identity, direct Host counts, arbitrary row order,
+all-branch cycle/orphan rejection, changed destination rejection and Folder
+semantics. Existing select-in-place, pending-search and ancestor-only expansion
+corrections remain unchanged. The source still performs required authority reads.
+
+Store Environment capture avoids intermediate plain HostValue allocations while
+retaining complete key/value extraction before permission callbacks. Connection
+identity, raw metadata, ownership and permission guards still evaluate for each
+Host in the same order. The snapshot import alias remains patchable; Folder
+capture retains its existing path. New tests exercise callback-induced mutation,
+reconnection, permission changes, foreign identity and stale writes. Public
+signatures, serialization and mutation policies are unchanged. Exact focused
+checks, fault controls and construction measurements are retained under
+`/home/farid/Documents/ophion-evidence/targeted-closure-20261213/dialogs/`.
+Final paired performance and uninterrupted integrated validation remain pending.
+
+
+## Sidebar resize input/allocation recovery — 2026-12-13
+
+No existing test assertion, reference geometry or threshold is changed.
+`test_sidebar_resize.py` adds 20 parameterized native XTest cases across both
+Light/Dark themes, Compact/Comfortable densities and both synthetic backends.
+Assertions cover nine-pixel input/cursor/edge detection, one-pixel layout gap,
+precise drag/reversal/fast motion, native minimum/maximum allocation, header
+alignment, retained search/selection/expansion/model/terminal/scrollback/Broadcast
+state, no rebuild/save per motion, keyboard handling, collapse/restore, font
+changes, unmap cleanup, constrained Workspace and checked shutdown/new-window
+width restoration. Motion injection accounts for native display scale; waits use
+actual frame ticks and bounded existing event-loop polling.
+
+Search setup waits for its actual `search-changed` signal before monitoring resize
+side effects. Startup restoration is checked at normal width because the existing
+<1100px narrow policy intentionally changes width. Earlier failed fixture runs
+are preserved externally; meaningful drag/rebuild assertions remain unchanged.
+Four external in-memory fault controls restore the original clamp/restore,
+compressed handle motion or one-pixel CSS and require assertion failure.
+No mocked `set_position` is presented as mouse evidence. No screenshot generation.
+
+
+## 2026-12-13 — retire unsafe password-change inference
+
+Owner explicitly forbids general terminal-input capture, inferred remote success
+and credential writes without consent; architectural blocking is an authorized
+outcome. This supersedes the old heuristic characterization, not ordinary login
+save consent or authentication security assertions. No tests are deleted/skipped.
+
+| Existing tests | Original assumption | Replacement security purpose |
+|---|---|---|
+| `test_password_change.py`, seven nodes (historical names retained) | New/retype matching, expiration and backspace reconstruct a candidate; success text accepts it | All seven conversations retain no candidate; mismatch/rejection remain fail-closed. |
+| `test_gtk_terminal_helpers.py`, observe/poll/key nodes | Typed input staged; success text persisted; key payload cached | No staging/persistence/input cache; ordinary input observer still receives exactly the original payload. Auth-failure retry remains unchanged. |
+| Terminal characterization stage/finalize and persistence nodes | Three-second fallback saves without remote proof; handler/fallback store writes and exception logging | No timer, commit listener, handler or fallback write; clear stale state without secret-bearing logs. The unused legacy store helper also rejects; ordinary consent uses the separate `save_host_password` service. |
+| `test_password_recovery.py`, in-session change node | Inferred change updates private password | Reject request; private/shared/legacy passwords unchanged. Existing explicit save, unlock and failure tests unchanged. |
+
+`test_password_change_boundary.py` adds untrusted expiration/sudo/MFA/key/master
+prompts, secret-free representation, stale callback cleanup, exact shared records,
+rebind/deletion/newer secrets and no provider entry. These prove refusal, not an
+implemented password-change state machine or successful remote synchronization.
+External fault controls restore the original tracker, stage timer, controller
+write and legacy write helper separately; the corresponding revised assertions must fail. Evidence is
+`/home/farid/Documents/ophion-evidence/ssh-password-change-20261213/`.
+
+
+## Forced SSH synchronization corrective fallback — 2026-12-13
+
+Additive tests only: `test_credential_sync.py` covers encrypted compare-and-replace,
+lock failure, identity/provider/metadata conflicts, uncertain outcomes and two
+processes competing for one secret. `test_credential_refresh.py` covers future
+cache refresh without transport replacement and stale File Transfer completion.
+`test_password_sync_integration.py` drives real VTE spawn/output/exit with a
+synthetic PTY Debian conversation, then explicit manual entry and consent; tests
+also reject stale username/generation, missing consent, deletion/modification,
+spoofed output, dismissal and secret leakage. `test_password_sync_geometry.py`
+checks mapped native dialog bounds/default/keyboard-close/cleanup in both themes,
+densities and two font settings. Existing assertions, baselines and security
+policies are unchanged. Intermediate new-test failures and exact final validation
+are retained under `/home/farid/Documents/ophion-evidence/forced-password-fallback-20261213/`.
+
+The initial clipboard probe incorrectly required GTK PRIMARY ownership to remain
+unchanged; native masked selection legitimately exports bullets. The corrected
+assertion prohibits the actual old/new secret, while copy/cut must preserve the
+ordinary Clipboard marker. The initial Escape test omitted dispatch of GTK's
+queued close action; it now waits for actual destruction with a bounded event-loop
+predicate, retaining clearing/no-write assertions. Neither change relaxes an
+existing product test. An initial collection command used the wrong patch-target
+test path; no tests ran, and the command/error are retained separately.
+
+
+Final cache-lifetime follow-up retains the existing File Transfer Endpoint rather
+than discarding it. Only the factory for new backend authentication reads the
+refreshed password; existing idle/live connections, limits and job ownership stay
+intact. New tests use real Endpoint acquire/release and Event-synchronized in-flight
+factory execution. The newly added tests' interim `endpoint is None` expectation
+was replaced with stronger identity, usable-pool, fresh-new-authentication and
+cleanup assertions. No pre-existing assertion was changed. The real FileBrowser
+completion regression also checks that an invalidated old completion cannot close
+the preserved pool or restore an old save offer.
+
+
+## Connection failure lifecycle recovery — 2026-12-13
+
+Four additive files cover actual connector/VTE/controller completion, mapped native
+error dialogs, unchanged close/shutdown protection and shared-host/split Inventory
+projection. Synthetic timeout exceptions travel through the real Paramiko worker,
+queued error/abort callbacks and application presentation. VTE output/child-exit
+signals and synthetic spawn completions exercise the native boundary; these are
+not production-network or real-timeout end-to-end claims. Fault controls restore
+interactive cleanup, omit final state, duplicate notifications, accept old bridge
+completion, infer state from translated copy and authenticate after cancellation;
+each must fail a behavioral assertion. Worker controls additionally cover dialog
+policy, live resources and actual split-terminal destruction.
+
+One existing fixture is corrected in
+`test_password_recovery.TabFlowTests.test_dont_save_keeps_it_for_the_tab_only_and_never_asks_again`:
+the old `_set_status("Disconnected", False)` left its synthetic child PID alive.
+It now delivers the existing `_on_child_exited(..., 0)` boundary before reconnect.
+All password-retention, spawn-environment and no-repeat-save assertions are unchanged.
+This preserves live-PID reconnect protection instead of allowing replacement before
+old child cleanup. No tests, security assertions, thresholds or baseline artifacts
+were removed, skipped, relaxed or rewritten. Historical failed runs remain under
+`/home/farid/Documents/ophion-evidence/connection-failure-20261213/`.
+
+
+Additional integration reconciliation preserves the original intent explicitly:
+
+- Terminal attachment characterization now invokes the registered close callback
+  and verifies both current-client dispatch and rejection after client replacement,
+  instead of requiring the old unguarded bound-method identity. All bridge arguments,
+  start, focus, status, cleanup and resource assertions remain. Attachment-error
+  logging must retain the exception type and exclude arbitrary exception text.
+- The prior password-sync PTY fixture now expects FAILED for its three actual nonzero
+  authenticated exits, and UNKNOWN for clean exits. Its no-automatic-dialog/no-write
+  assertions are unchanged. Manual fallback remains available after resource-free
+  UNKNOWN or FAILED outcomes; an additive test proves a surviving PID blocks entry.
+  Independent verification, exact Credential binding, default-deny consent and
+  encrypted conflict checks are unchanged.
+- The real XTest toast probe first verifies the new requested modeless error dialog,
+  explicitly dismisses it and verifies unchanged tab identity, then performs the
+  original toast/underlying-widget click audit. The no-grab/no-extra-window assertion
+  applies after that explicit Dismiss. Toast visibility, click-through, dismiss and
+  native input assertions remain; no input is hidden behind an undismissed dialog.
+
+The longer requested action labels exposed native Gtk.ButtonBox homogeneous minimum
+width at font14. Local per-button natural allocation follows the existing password
+Dialog policy; the original 640x480 work-area limits and all keyboard/action geometry
+assertions remain unchanged.
+
+
+The XTest follow-up exposed an independent probe timing assumption: an unrelated
+transient Opening toast expired between pointer motion and button press, moving
+the sticky error by54px. Native diagnostic logs record before/after allocations
+and actual event targets. The probe now dismisses only non-error notifications and
+waits for actual Revealer completion before measuring error-text/dismiss coordinates.
+Its existing real-pointer no-pass-through assertion remains unchanged, with an
+additional settled-layout assertion. No toast product/input-shape code was changed.
+
+
+Two existing terminal input characterization fixtures now establish Connected
+through `_set_status` instead of setting only the resource-active boolean while
+leaving CONNECTING with no child. The explicit secondary-terminal test binds its
+existing test double as the owner's secondary VTE as well as listing it in
+`_terminals`. All feed/reset/paste/interrupt/no-active assertions remain unchanged.
+These valid ownership fixtures preserve the new rejection of foreign panes and
+prevent authentication input from becoming peer command input. Additive raw-PTY
+native-key, clipboard, stale-generation and inbound Broadcast/Macro tests cover the
+new Connecting route independently; the original blocked-key condition is retained
+as an assertion-failing run.
+
+
+The loopback unreadable-server test now expects **Connection refused** instead of
+unclassified **Connection failed** for its deliberately closed local port. It still
+requires no password prompt, no known-hosts file, and the safe explanation that the
+server key could not be read. Native preflight now shares the final failure/dialog
+path; no credential is sent. Additive tests preserve strict trust decline and reject
+a declined modal response after a newer generation starts. The host-key detection
+helper retains its specialized banner and identity data, while its caller alone
+publishes the final failure notification (one ERROR, generic retry forbidden).

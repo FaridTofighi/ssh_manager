@@ -48,6 +48,7 @@ class DeployPresentation:
         self.source: tuple = ()
         self.identities: dict[str, tuple] = {}
         self.closed = False
+        dialog.use_owned_scrolling()
         dialog.connect("destroy", self.destroyed)
         self._detail_fields: tuple[tuple[str, str], ...] = ()
         self._result_fields: tuple[tuple[str, str], ...] = ()
@@ -107,8 +108,12 @@ class DeployPresentation:
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_min_content_height(140)
+        scroller.set_vexpand(True)
         scroller.add(dialog.view)
         remote.add_widget(scroller)
+        # SettingsSection's default grid is deliberately non-expanding for forms.
+        # This results section instead gives its surplus height to the native table.
+        remote.set_child_packing(remote.grid, True, True, 0, Gtk.PackType.START)
         self.result_details = DetailsInspector(_("Selected result"))
         self.result_details.clear(_("Select a host result to see verification and recovery details."))
         remote.add_widget(self.result_details)

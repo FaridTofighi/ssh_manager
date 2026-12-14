@@ -384,6 +384,11 @@ class TreeViewPreservationTests(unittest.TestCase):
                 if navigation == 'keyboard':
                     event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
                     event.keyval, event.state = Gdk.KEY_Down, Gdk.ModifierType(0)
+                    view = self.win.tree_view
+                    event.window = view.get_bin_window()
+                    event.set_device(view.get_display().get_default_seat().get_keyboard())
+                    key = Gdk.Keymap.get_for_display(view.get_display()).get_entries_for_keyval(Gdk.KEY_Down)[1][0]
+                    event.hardware_keycode, event.group = key.keycode, key.group
                     self.win.tree_view.emit('key-press-event', event)
                 else:
                     self.win.tree_view.set_row_collapsed('parent', 'prod')
@@ -451,7 +456,20 @@ class TreeViewPreservationTests(unittest.TestCase):
                 self.assertTrue(ok, message)
                 self.win.tree.rebuild(refresh=True)
                 self.constrain(environment="")
-                self.assertEqual(self.win.tree.current_item(), ("", {}))
+                if rename:
+                    selected = self.win.tree.selected_host()
+                    self.assertIsNotNone(selected)
+                    self.assertEqual((selected.id, selected.alias), (old.id, "renamed"))
+                else:
+                    self.assertEqual(self.win.tree.current_item(), ("", {}))
+                    # A reused alias is not the deleted UUID-backed identity.
+                    from dataclasses import replace
+                    replacement = replace(old, id="", options=dict(old.options), metadata=dict(old.metadata))
+                    self.assertTrue(self.win.manager.add_host(old.parent_group, old.child_group, replacement)[0])
+                    self.win.tree.rebuild(refresh=True)
+                    self.settle()
+                    self.assertNotEqual(self.host(alias).id, old.id)
+                    self.assertIsNone(self.win.tree.selected_host())
 
     def test_closed_ancestor_stays_closed(self):
         self.scrolled_selection()

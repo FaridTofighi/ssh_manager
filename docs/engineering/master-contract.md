@@ -3034,3 +3034,142 @@ dialogs need consolidated owner inspection and subsequent reference maintenance;
 local implementation completion is not visual acceptance or full merge readiness.
 See the [management standard](../management-design-system.md) and current
 [development state](../development-state.md).
+
+
+## Owner mission amendment — UI architecture recovery, 2026-12-12
+
+The owner authorizes source-driven reconciliation of UI-001–UI-030 and bounded
+presentation-contract recovery across configuration, management, operations,
+selection and the application shell. Preserve completed corrective work and domain
+services. All implementation/tests/docs/local commits belong on the dedicated
+`refactor/ui-architecture-recovery` branch, created from the verified current
+`feature/environments` checkpoint. No history rewrite, merge, remote push or PR is
+authorized. Keep the source branch unchanged for owner comparison.
+
+Essential nonvisual checks are authorized. The optional mission-specific mapped
+GTK geometry authorization was not supplied: runtime geometry remains UNVERIFIED,
+and no GUI tests, screenshots, full gate or visual-reference regeneration run for
+this milestone. This does not weaken normal CI, approved reference integrity or
+owner acceptance requirements. Record source classifications separately from runtime
+evidence in the [UI/UX baseline](../ui-ux-baseline.md) and exact delivery state in
+[development state](../development-state.md). No speculative redesign, new runtime
+dependency, security/persistence change or new universal window framework.
+
+
+## Owner mission amendment — Final UI acceptance and validation, 2026-12-12
+
+The owner reports all34 visual/interactive checklist items PASS and “No issues found”
+for recovery branch `refactor/ui-architecture-recovery`, reviewed source
+`3d26e2b4112e23c535c55ae3625959ffbca5186c`, tree
+`986ce7a7016a1c174ac1364c026479a359b81b6c`. Record scoped acceptance separately from
+structural-risk verification, accessibility certification and release readiness.
+
+Complete applicable engineering validation is now authorized, including locked
+static analysis, full regressions, existing GTK tests, synthetic mapped geometry,
+security/persistence/cross-version checks, smoke and benchmarks. Candidate rendering
+and additive coverage within existing snapshot architecture are authorized; activation
+is not. Retain immutable approved references, scenarios, thresholds, masks, comparator
+and CI. No real owner secrets/infrastructure, dependency installation or broad redesign.
+Correct only confirmed related defects; material visual changes need focused renewed
+owner acceptance. All local changes/commits stay on the recovery branch. No push,
+merge, PR, history rewrite or modification of the source development branch.
+
+
+## Owner mission amendment — Engineering stabilization, 2026-12-12
+
+The owner authorizes recovery of the 72 failed and 3 blocked nodes after final UI
+validation, on the existing recovery branch starting at `f204073`. Legacy tests may
+be adapted to explicitly approved Activity Rail, hierarchical Destination, Quick
+Connect, plain-tooltip and mounted secondary-session contracts, preserving equivalent
+or stronger meaningful behavior/security coverage and recording negative controls.
+No test deletion, arbitrary skips/xfails, assertion weakening or baseline relaxation.
+
+Confirmed Run Command/Keys/Forward geometry, transport, lifecycle and deterministic
+capture defects are in scope. Performance attribution must compare historical,
+pre-recovery, reviewed, starting and corrected sources with existing methodology
+and thresholds, without concurrent heavyweight validation. Full regression/security/
+geometry/architecture/API/smoke and reproducibility checks are authorized. Preserve
+immutable references and the older 182-image candidate as historical evidence; no
+new full candidate while blockers remain, no activation, push, merge or history
+rewrite. Development-only tool additions still require applicable approval. Existing
+34-item owner acceptance is scoped; material subsequent UI corrections require
+focused reacceptance. Genuine unresolved contract conflicts require an owner decision.
+
+
+## Owner mission amendment — Targeted engineering closure, 2026-12-13
+
+The owner authorizes bounded closure from `6b37c20` on the existing recovery branch:
+native RDP request40/BadWindow lifecycle diagnosis and correction, remaining native
+tree diagnostics, measured shared-root performance recovery, a tree-crop contract
+migration derived from approved Activity Rail/Sidebar geometry, and isolated
+reproducible ShellCheck provisioning for development validation. No privileged host
+changes or runtime dependency are authorized. Preserve all successful stabilization
+work, original assertions and thresholds, complete scenario coverage, stable identity,
+security and lifecycle behavior. Performance runs must not overlap heavyweight tests.
+
+A historical target shown incompatible with an approved capability still requires
+a separate owner contract decision; do not relax it. Full integrated validation
+is authorized. Existing immutable references and historical candidates remain intact;
+no new complete candidate during unresolved engineering work, no activation, push,
+merge or history rewrite. Owner acceptance remains scoped to3d26e2b; eight later
+surfaces and any further material interaction changes require scoped reacceptance.
+
+
+## Approved focused Sidebar resize amendment — 2026-12-13
+
+The owner authorizes focused recovery of main Sidebar pointer detection and smooth
+dragging on `refactor/ui-architecture-recovery` from verified c5e3e938. Preserve
+accepted Sidebar/Activity Rail geometry, native GTK ownership, Header architecture,
+checked single-width persistence and all prior stabilization. Native pointer and
+geometry checks, focused regressions, locked static/API/architecture checks and a
+local commit are authorized. Do not run another full 27-minute gate, generate
+screenshots/reference packages, reopen performance/RDP investigations, change
+thresholds, push or merge. Physical/visual interaction acceptance remains with the
+owner. This narrower amendment leaves previous unresolved mission evidence intact.
+
+
+## Owner amendment — secure SSH password-change feasibility, 2026-12-13
+
+Owner authorizes secure expiration detection and explicit-consent synchronization
+on the existing recovery branch, while explicitly forbidding terminal keylogging,
+untrusted-output success inference, consent-free writes, a replacement auth engine
+or new dependencies. If trusted conversation/completion cannot be established,
+report the precise blocker and a bounded secure alternative. Focused synthetic
+authentication/security/GTK checks and coherent local commits are authorized;
+no full gate, reference generation/activation, push or merge. Preserve Sidebar
+corrections and earlier acceptance boundaries. This supersedes the prior focused
+Sidebar scope for this mission; it does not authorize broader performance/RDP work.
+
+
+## Owner corrective amendment — forced SSH change manual fallback, 2026-12-13
+
+The owner reports that the preceding implementation does not support Debian's
+post-authentication forced PAM/password-change conversation and immediate logout.
+The corrective mission explicitly authorizes an application-owned secure manual
+re-entry fallback if trusted remote completion and transparent acquisition cannot
+be established. This authorizes the bounded password-only, stable-ID guarded
+replacement and future-authentication cache refresh needed for that fallback;
+it does not authorize terminal-input capture, spoofable-output approval, remote
+password changes/probing, a replacement auth engine, new runtime dependencies,
+reference changes or unrelated work. Preserve default-deny per-operation consent,
+conflict/deletion/provider checks, encrypted storage, lifecycle cleanup and exact
+original session/generation/account identity. Real VTE/PTY synthetic integration,
+focused auth/storage/security/session/GTK tests and a local commit are authorized.
+No full application gate, push or merge. Document the manual workflow explicitly;
+passing its simulation is not real OpenSSH/PAM end-to-end or owner acceptance.
+
+
+## Owner amendment — focused connection-failure recovery, 2026-12-13
+
+The owner authorizes correction of timeout cleanup invoking active-session close
+protection, inconsistent Connecting/failed presentation and duplicate notifications.
+Use existing session/connector state and native resource ownership; retain failed
+tabs, live split/other-session protection, exact attempt generations and strict
+trust/authentication policy. A reusable Relay connection-error dialog may expose
+sanitized actual metadata, safe Dismiss, explicit Retry and protected Close; bulk
+failures must not create a dialog storm. No automatic retry or weakened host-key
+verification. Focused synthetic production-boundary, GTK, auth/security, API and
+architecture checks and a local commit are authorized. Do not run the full gate,
+generate reference artifacts, reopen unrelated performance/RDP work, add runtime
+dependencies, push or merge. Preserve the previous manual password-change fallback,
+Sidebar work and unresolved security-baseline/owner-acceptance boundaries.

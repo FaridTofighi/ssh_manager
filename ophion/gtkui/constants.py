@@ -25,6 +25,8 @@ class RowKind(str, Enum):
 
 
 def _coerce_row_kind(kind: type[RowKind], value: object) -> RowKind | None:
+    if isinstance(value, kind):
+        return value
     raw = value.value if isinstance(value, Enum) else value
     try:
         return kind(str(raw))

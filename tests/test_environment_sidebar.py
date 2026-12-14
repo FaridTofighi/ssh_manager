@@ -63,6 +63,7 @@ class EnvironmentSidebarTests(unittest.TestCase):
             ok, message = self.win.manager.update_host(host.parent_group, host.child_group, host.alias, candidate)
             self.assertTrue(ok, message)
         self.win.tree.rebuild(refresh=True)
+        self.controller.set_mode("environment")
         self.win.tree_view.expand_all_rows()
 
     def host(self, alias):
@@ -85,8 +86,9 @@ class EnvironmentSidebarTests(unittest.TestCase):
 
     def test_controls_visible_and_programmatic_render_never_changes_choice(self):
         self.assertTrue(self.controls.get_visible())
-        self.assertTrue(self.controls.mode_buttons["environment"].get_visible())
-        self.controls.mode_buttons["environment"].clicked()
+        self.assertIsNone(self.controls.mode_row.get_parent())
+        self.assertFalse(self.controls.mode_buttons["environment"].get_can_focus())
+        self.win._sidebar.rail.buttons["environment"].clicked()
         self.assertEqual(self.controller.mode, "environment")
         self.controller.render()
         self.assertEqual(self.controller.mode, "environment")
@@ -141,27 +143,41 @@ class EnvironmentSidebarTests(unittest.TestCase):
         self.assertEqual(self.controller.ui.env_filter, [])
 
     def test_mode_expansion_is_separate_and_selected_host_survives(self):
+        self.controller.set_mode("folders")
+        self.win.tree_view.expand_all_rows()
         before = set(self.win.tree_view.expanded_keys)
         self.select("web-01")
-        self.controller.set_mode("environment")
-        self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["web-01"])
-        grouped = set(self.win.tree_view.expanded_keys)
-        self.assertTrue(grouped)
-        self.assertNotEqual(before, grouped)
-        self.controller.set_mode("folders")
-        self.assertEqual(self.win.tree_view.expanded_keys, before)
-        self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["web-01"])
-        self.controller.set_mode("environment")
-        self.assertEqual(self.win.tree_view.expanded_keys, grouped)
+        with mock.patch.object(self.win.sessions, "open_hosts") as opened:
+            self.controller.set_mode("environment")
+            self.assertEqual(self.win.tree.selected_hosts(), [])
+            self.win.tree_view.expand_all_rows()
+            self.select("web-02")
+            grouped = set(self.win.tree_view.expanded_keys)
+            self.assertTrue(grouped)
+            self.assertNotEqual(before, grouped)
+            self.controller.set_mode("folders")
+            self.assertEqual(self.win.tree_view.expanded_keys, before)
+            self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["web-01"])
+            self.controller.set_mode("environment")
+            self.assertEqual(self.win.tree_view.expanded_keys, grouped)
+            self.assertEqual([h.alias for h in self.win.tree.selected_hosts()], ["web-02"])
+        opened.assert_not_called()
 
     def test_empty_registry_hides_controls_and_clears_invisible_filter(self):
         self.controller.set_filter("Production")
-        self.controller.set_mode("environment")
         self.win.environments.registry.set(EnvironmentSettings(items=[]))
-        self.assertFalse(self.controls.get_visible())
+        self.assertTrue(self.controls.get_visible())
         self.assertEqual(self.controller.ui.env_filter, [])
-        self.assertEqual(self.controller.mode, "folders")
+        self.assertEqual(self.controller.mode, "environment")
+        self.assertEqual(set(self.controls.buttons), {None, ""})
         self.assertEqual(len(self.visible()), 4)
+        self.controls.buttons[""].clicked()
+        self.assertEqual(self.visible(), {"stage-app"})
+        self.controller.set_mode("folders")
+        self.assertFalse(self.controls.get_visible())
+        self.assertEqual(len(self.visible()), 4)
+        self.controller.set_mode("environment")
+        self.assertEqual(self.visible(), {"stage-app"})
 
     def test_registry_changes_update_counts_and_drop_stale_chips(self):
         self.controller.set_filter("Production")
@@ -224,7 +240,7 @@ class EnvironmentSidebarTests(unittest.TestCase):
         self.sandbox.show_patch.stop()
         self.win.show_all(); self.win.present()
         for mode, key in (("environment", Gdk.KEY_space), ("folders", Gdk.KEY_Return)):
-            button = self.controls.mode_buttons[mode]
+            button = self.win._sidebar.rail.buttons[mode]
             button.grab_focus()
             pump(2, until=lambda: button.get_mapped() and self.win.get_focus() is button)
             for kind in (Gdk.EventType.KEY_PRESS, Gdk.EventType.KEY_RELEASE):
@@ -241,10 +257,65 @@ class EnvironmentSidebarTests(unittest.TestCase):
             self.assertIs(self.win.get_focus(), button)
             self.assertEqual(self.visible(), {"web-01", "web-02", "db-primary", "stage-app"})
 
+    def test_rail_arrow_navigation_does_not_activate_or_change_selection(self):
+        from gi.repository import Gdk
+        from tests.test_native_ui import pump
+        self.sandbox.show_patch.stop()
+        self.win.show_all(); self.win.present()
+        self.select("web-01")
+        rail = self.win._sidebar.rail
+        current = rail.buttons["environment"]
+        current.grab_focus()
+        pump(2, until=lambda: current.get_mapped() and self.win.get_focus() is current)
+        for key, target in ((Gdk.KEY_Down, "favorites"), (Gdk.KEY_End, "macros"),
+                            (Gdk.KEY_Home, "folders"), (Gdk.KEY_Up, "macros")):
+            event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+            event.keyval, event.state = key, Gdk.ModifierType(0)
+            self.assertTrue(rail._key_pressed(current, event))
+            current = rail.buttons[target]
+            self.assertIs(self.win.get_focus(), current)
+            self.assertEqual(self.controller.mode, "environment")
+            self.assertEqual([host.alias for host in self.win.tree.selected_hosts()], ["web-01"])
+
+    def test_rail_disabled_state_keeps_name_and_restores_keyboard_focus(self):
+        from gi.repository import Atk, Gdk, Gtk
+        from ophion.gtkui.theme.tokens import PALETTES
+        from tests.test_native_ui import pump
+        self.sandbox.show_patch.stop()
+        self.win.show_all(); self.win.present()
+        button = self.win._sidebar.rail.buttons["favorites"]
+        for theme in ("light", "dark"):
+            self.win._apply_theme_mode(theme)
+            for preset in ("compact", "comfortable"):
+                with self.subTest(theme=theme, density=preset):
+                    self.win.set_density(preset)
+                    button.set_sensitive(False)
+                    pump()
+                    self.assertEqual(button.get_accessible().get_name(), "Favorites")
+                    self.assertEqual(button.get_tooltip_text(), "Favorites")
+                    self.assertFalse(button.get_accessible().ref_state_set().contains_state(Atk.StateType.SENSITIVE))
+                    self.assertTrue(button.get_state_flags() & Gtk.StateFlags.INSENSITIVE)
+                    expected = Gdk.RGBA()
+                    self.assertTrue(expected.parse(PALETTES[theme].text_disabled))
+                    def settled_color():
+                        value = button.get_style_context().get_color(Gtk.StateFlags.INSENSITIVE)
+                        return all(abs(getattr(value, channel) - getattr(expected, channel)) < 0.000001
+                                   for channel in ("red", "green", "blue", "alpha"))
+                    self.assertTrue(pump(2, until=settled_color), "disabled CSS transition did not settle")
+                    actual = button.get_style_context().get_color(Gtk.StateFlags.INSENSITIVE)
+                    for channel in ("red", "green", "blue", "alpha"):
+                        self.assertAlmostEqual(getattr(actual, channel), getattr(expected, channel), places=5)
+                    button.set_sensitive(True)
+                    button.grab_focus()
+                    pump(2, until=lambda: self.win.get_focus() is button)
+                    self.assertIs(self.win.get_focus(), button)
+                    self.assertTrue(button.get_accessible().ref_state_set().contains_state(Atk.StateType.SENSITIVE))
+                    self.assertEqual(self.controller.mode, "environment")
+
     def test_separated_controls_keep_targets_and_restore_hidden_tree_spacing(self):
         from gi.repository import Gtk
         from ophion.gtkui.theme import density
-        from ophion.gtkui.theme.tokens import Layout, Space
+        from ophion.gtkui.theme.tokens import Layout, Size, Space
         from tests.test_native_ui import pump
         self.sandbox.show_patch.stop()
         self.win.show_all()
@@ -256,22 +327,29 @@ class EnvironmentSidebarTests(unittest.TestCase):
                     self.win.check_resize(); pump()
                 self.assertEqual(self.win._sidebar._scroller.get_margin_top(), Space.L)
                 self.assertGreaterEqual(self.controls.get_margin_top(), Space.M)
-                for button in (*self.controls.mode_buttons.values(), *self.controls.buttons.values()):
+                for button in (*self.win._sidebar.rail.buttons.values(), *self.controls.buttons.values()):
                     self.assertGreaterEqual(button.get_allocated_height(), density.MIN_TARGET_PX)
-                    self.assertGreaterEqual(button.get_allocated_height(), 30 if preset == "compact" else 38)
+                    if button in self.controls.buttons.values():
+                        self.assertGreaterEqual(button.get_allocated_height(), 30 if preset == "compact" else 38)
+                    else:
+                        self.assertGreaterEqual(button.get_allocated_height(), Size.ICON_BUTTON)
+                        self.assertGreaterEqual(button.get_allocated_width(), Size.ICON_BUTTON)
                     self.assertGreaterEqual(button.get_allocated_width(), density.MIN_TARGET_PX)
                     label = button.get_child()
                     self.assertGreaterEqual(label.get_allocated_height(), label.get_preferred_height()[0])
                     self.assertTrue(button.get_can_focus())
                 self.assertGreaterEqual(self.controls.get_spacing(), Space.M)
-                self.assertGreater(self.controls.mode_row.get_allocated_height(),
-                                   self.controls.mode_buttons["folders"].get_allocated_height())
+                self.assertIsNone(self.controls.mode_row.get_parent())
+                self.assertFalse(self.controls.mode_row.get_mapped())
         settings = self.win.environments.registry.settings.copy()
         self.win.environments.registry.set(EnvironmentSettings(items=[]))
         pump()
+        self.assertTrue(self.controls.get_visible())
+        self.controller.set_mode("folders")
         self.assertFalse(self.controls.get_visible())
         self.assertEqual(self.win._sidebar._scroller.get_margin_top(), Layout.Sidebar.TREE_TOP_GAP)
         self.win.environments.registry.set(settings)
+        self.controller.set_mode("environment")
         pump()
         self.assertEqual(self.win._sidebar._scroller.get_margin_top(), Space.L)
         self.assertEqual(self.controls.scroller.get_policy(), (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER))
@@ -313,7 +391,7 @@ class EnvironmentSidebarTests(unittest.TestCase):
         settled()
         for theme in ("light", "dark"):
             self.win._apply_theme_mode(theme)
-            for preset, minimum in (("compact", 220), ("comfortable", 300)):
+            for preset, minimum in (("compact", 257), ("comfortable", 300)):
                 self.win.set_density(preset)
                 for width in (minimum, 400, 480):
                     with self.subTest(theme=theme, density=preset, width=width):
@@ -323,7 +401,7 @@ class EnvironmentSidebarTests(unittest.TestCase):
                         controls = self.controls
                         search = self.win._sidebar._search_row
                         search_y = search.translate_coordinates(self.win._sidebar, 0, 0)[1]
-                        mode_y = controls.mode_row.translate_coordinates(self.win._sidebar, 0, 0)[1]
+                        mode_y = controls.translate_coordinates(self.win._sidebar, 0, 0)[1]
                         self.assertGreaterEqual(mode_y - search_y - search.get_allocated_height(), 6)
                         # Two outward 2px outlines with 1px offset must not touch.
                         for button in controls.buttons.values():
@@ -450,6 +528,7 @@ class EnvironmentSidebarTests(unittest.TestCase):
         self.assertEqual(moved.metadata["environment"], "prod")
 
     def test_row_badge_is_precomputed_and_grouped_hosts_do_not_duplicate_it(self):
+        self.controller.set_mode("folders")
         view = self.win.tree_view; host = self.host("web-01")
         path = view.row_path("host", host.parent_group, host.child_group, host.alias)
         with mock.patch.object(self.win.environments.registry, "resolve", side_effect=AssertionError("render must not resolve")):

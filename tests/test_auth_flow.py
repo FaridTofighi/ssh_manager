@@ -265,9 +265,27 @@ class TerminalAuthTests(unittest.TestCase):
         tab._spawn()
         flags = tab._terminal.spawn_async.call_args[0][4]
         self.assertTrue(flags & GLib.SpawnFlags.SEARCH_PATH)
-        pane = mock.Mock()
-        tab._spawn_secondary(pane)
-        self.assertTrue(pane.spawn_async.call_args[0][4] & GLib.SpawnFlags.SEARCH_PATH)
+        from gi.repository import Gtk
+        from tests.refactor.test_task_sites import pump
+
+        window = Gtk.OffscreenWindow()
+        window.add(tab)
+        self.addCleanup(window.destroy)
+        window.show_all()
+        with mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
+            tab._duplicate_pane_once()
+            self.assertTrue(pump(lambda: spawn.called, timeout=2), "mounted split never spawned")
+        pane = tab._secondary_terminal
+        self.assertIsNot(pane, tab._terminal)
+        self.assertTrue(pane.get_mapped())
+        self.assertIs(tab._secondary_connection._terminal, pane)
+        self.assertEqual(spawn.call_count, 1)
+        argv, envv = spawn.call_args.args[2:4]
+        self.assertTrue(spawn.call_args.args[4] & GLib.SpawnFlags.SEARCH_PATH)
+        self.assertEqual(argv[:3], ["sshpass", "-e", "ssh"])
+        self.assertNotIn(SECRET, " ".join(argv))
+        self.assertIn(f"SSHPASS={SECRET}", envv)
+        self.assertEqual(self.keyring.writes, [])
 
     def test_argv_has_the_sentinel_and_never_the_password(self) -> None:
         tab = self.tab()

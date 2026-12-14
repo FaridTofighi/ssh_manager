@@ -17,13 +17,14 @@ from typing import Callable, Iterable, List, Mapping, Sequence, cast
 from weakref import ReferenceType, ref
 
 from ..config import HostEntry, parse_ssh_config_file
-from ..environment_hosts import Change, HostKey, HostValue, _GuardedChange, _GuardedValue, snapshot
+from ..environment_hosts import Change, HostKey, HostValue, _GuardedChange, _GuardedValue, _snapshot_pairs, snapshot
 from .backend import InventoryBackend, StoreBackedInventory, has_store
 from .manager import entry_options
 from .store import GroupRow, HostRow, InventoryError, InventoryLocked, InventoryStore
 
 LOGGER = logging.getLogger(__name__)
 ReadOnly = Callable[[HostEntry], bool]
+_default_snapshot = snapshot
 
 
 class Status(str, Enum):
@@ -125,8 +126,8 @@ def _revision(path: Path) -> tuple | None:
 def capture(manager: InventoryBackend, hosts: Iterable[HostEntry], read_only: ReadOnly) -> List[HostValue]:
     """Main-thread snapshot with backend-specific, nonpersistent provenance."""
     entries = list(hosts)
-    values = snapshot(entries)
     if not has_store(manager):
+        values = snapshot(entries)
         revisions = {}
         for host in entries:
             if host.source_file not in revisions:
@@ -138,12 +139,16 @@ def capture(manager: InventoryBackend, hosts: Iterable[HostEntry], read_only: Re
         return [_GuardedValue(value.key, value.value, _FolderGuard(
             ref(manager), ref(host), manager.base_dir, host.source_file, revisions[host.source_file],
             _raw(host.metadata), manager.read_only or read_only(host))) for value, host in zip(values, entries)]
+    # Finish all key/value extraction before read_only callbacks can change hosts.
+    # A replaced snapshot alias remains an authoritative, patchable input port.
+    pairs = (list(_snapshot_pairs(entries)) if snapshot is _default_snapshot
+             else [(value.key, value.value) for value in snapshot(entries)])
     store = cast(StoreBackedInventory, manager).store
     owned = {id(h) for children in manager.tree.values() for group in children.values() for h in group.hosts}
-    return [_GuardedValue(value.key, value.value,
+    return [_GuardedValue(key, value,
                          _Guard(ref(manager), ref(store), _connection_token(store), host.id, _raw(host.metadata),
                                 id(host) in owned, manager.read_only or read_only(host)))
-            for value, host in zip(values, entries)]
+            for (key, value), host in zip(pairs, entries)]
 
 
 def _entry(store: InventoryStore, row: HostRow, groups: dict[str, GroupRow]) -> HostEntry:

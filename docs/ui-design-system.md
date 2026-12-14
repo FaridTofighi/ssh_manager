@@ -30,7 +30,7 @@ names and native keyboard/Escape behavior; the tab strip reuses that menu.
 This is session creation, not an Add Host or Inventory overflow replacement.
 
 Quick Connect uses existing configuration cards, choice cards, field validation,
-SecretEntry and SearchableList in a bounded native dialog with the normal Cancel/
+SecretEntry and the reusable CredentialPicker in a bounded native dialog with the normal Cancel/
 Connect footer. Authentication source is distinct from protocol/method. Saved
 credential rows contain names/usernames only; source switching excludes inactive
 values and clears the manual secret when selecting saved credentials. No separate
@@ -543,3 +543,27 @@ Visual and interactive UI testing: **DEFERRED TO OWNER — EXPLICITLY AUTHORIZED
 Intentional reference changes cover the fifth rail item, active/pending recording
 indicators and Macro content page. Existing approved artifacts, comparator, masks,
 thresholds and CI policy remain unchanged; maintenance follows owner acceptance.
+
+## Presentation allocation recovery — 2026-12-12
+
+The [five layout families](ui-architecture.md#presentation-families-and-scroll-ownership)
+share Relay, while choosing different scroll and expansion owners. This is not a
+new theme or token version. Existing Light/Dark/System palettes, accent, density,
+font settings, accessibility minima and scoped CSS remain unchanged.
+
+Changed token-derived viewports and session-tab text budgets refresh on style
+updates using retained widgets. Credential-row viewport bounds consider actual
+renderer text-height requests; they do not impose a fixed row height. Shared form
+label limits distinguish authored constraints from reversible automatic limits.
+Ordinary action labels wrap by word; paths and fingerprints may wrap by character.
+Bounded terminal/RDP status labels expose the complete identical plain text. Macro
+metadata tooltips use plain text rather than markup. No new listeners resolve
+credentials or restart sessions, transfers, tunnels or command operations.
+
+Intentional reference differences and source-only limitations are recorded in
+[UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12).
+Approved reference `a57985e9963def1fbcc515562467ad2307c2aa4c`, comparator mathematics,
+thresholds, masks and CI policy remain unchanged. No mapped geometry authorization
+was supplied for this mission. Runtime geometry, visual/interactive acceptance and
+consolidated reference maintenance remain pending owner review; no screenshots or
+replacement artifacts were generated.

@@ -579,15 +579,17 @@ class TreeIconWindowTests(unittest.TestCase):
 
         dialog = GroupPickerDialog(self.win, self.win.manager, "Move")
         try:
-            for combo in (dialog._parent_combo, dialog._child_combo):
-                with self.subTest(combo=combo):
-                    cells = combo.get_cells()
-                    self.assertIsInstance(cells[0], Gtk.CellRendererPixbuf)
-                    model = combo.get_model()
-                    tree_iter = model.get_iter_first()
-                    self.assertIsNotNone(tree_iter)
-                    combo.get_area().apply_attributes(model, tree_iter, False, False)
-                    self.assertIsNotNone(cells[0].get_property("surface"))
+            tree = dialog._content.tree
+            column = tree.view.get_column(0)
+            self.assertIsInstance(tree.icon, Gtk.CellRendererPixbuf)
+            for parent, child in (("prod", ""), ("prod", "web.conf")):
+                with self.subTest(parent=parent, child=child):
+                    node = tree.snapshot.find(parent, child)
+                    self.assertIsNotNone(node)
+                    tree_iter = tree._iters[node.id]
+                    tree.icon.set_property("surface", None)
+                    column.cell_set_cell_data(tree.store, tree_iter, False, False)
+                    self.assertIsNotNone(tree.icon.get_property("surface"))
         finally:
             dialog.destroy()
 

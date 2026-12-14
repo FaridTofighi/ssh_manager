@@ -38,6 +38,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk  # type: ignore  # noqa: E402
 
+from ..credential_refresh import begin_file_attempt, connected_password, file_save_allowed
 from ... import protocols  # noqa: E402
 from ...auth_flow import (  # noqa: E402
     NO_PASSWORD, AuthOutcome, Decision, PasswordFlow, PasswordResolution, SaveContext, SaveOffer, source_phrase,
@@ -363,6 +364,7 @@ class FileBrowserTab(SessionPage):
         return self._host.option("user") or ""
 
     def _connect(self, typed: Optional[str], origin: str) -> None:
+        begin_file_attempt(self)
         from ..session_auth import resolve, validate_reference
 
         fail = lambda text: self._set_status(ConnectionStatus.FAILED, text)
@@ -439,8 +441,9 @@ class FileBrowserTab(SessionPage):
             self.worker.submit(old.close)
         self.server = info
         self.connection_log.append(f"Connected in {info.seconds:.2f} s" if info.seconds else "Connected")
+        password = connected_password(self, password)
         self._connected_password = password  # extra transfer connections log in the same way
-        if self._endpoint is not None:
+        if self._endpoint is not None and file_save_allowed(self):
             self.worker.submit(self._endpoint.close)
             self._endpoint = None
         self._update_security_badge()
@@ -451,7 +454,8 @@ class FileBrowserTab(SessionPage):
         start = self.settings.initial_remote_dir or remembered or info.home or backend.home()
         self.remote_pane.load(start)
         self._start_keepalive()
-        self._offer_save(password)
+        if file_save_allowed(self):
+            self._offer_save(password)
 
     def _connect_failed(self, backend: RemoteFileBackend, exc: BaseException, password: str) -> None:
         if self._closed:

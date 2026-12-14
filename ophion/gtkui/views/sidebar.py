@@ -597,7 +597,7 @@ class SidebarView(SidebarNavigation, Gtk.Box):
         self.smart_group_list.connect("row-activated", lambda _l, row: self.on_smart_group_activated(row.get_index()))
         self.smart_group_list.connect("row-selected", lambda *_: self._update_smart_buttons())
         frame = Gtk.Frame()
-        frame.add(self.smart_group_list)
+        frame.add(_saved_filter_viewport(self.smart_group_list))
         box.pack_start(frame, False, False, 0)
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=Space.S)
@@ -762,3 +762,18 @@ class SidebarView(SidebarNavigation, Gtk.Box):
             self.on_escape_to_tree()
             return event.keyval == Gdk.KEY_Down
         return False
+
+
+def _saved_filter_viewport(rows: Gtk.ListBox) -> Gtk.ScrolledWindow:
+    """Bound a growing saved-filter list without scrolling its action controls."""
+    viewport = Gtk.ScrolledWindow()
+    viewport.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+    viewport.set_propagate_natural_height(True)
+    viewport.add(rows)
+
+    def density(_widget: Gtk.Widget) -> None:
+        viewport.set_max_content_height(4 * Size.TREE_ROW)
+
+    viewport.connect("style-updated", density)
+    density(viewport)
+    return viewport

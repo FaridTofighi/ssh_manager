@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 class CredentialPresentation:
     def __init__(self, dialog: CredentialManagerDialog) -> None:
         self.dialog = dialog
+        dialog.use_owned_scrolling()
         configure_compact_dialog(dialog, _("Manage reusable authentication credentials."))
         body = dialog.get_content_area()
         self.selection = Gtk.Label(xalign=0)

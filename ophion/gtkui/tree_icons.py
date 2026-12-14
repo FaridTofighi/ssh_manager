@@ -50,6 +50,17 @@ class TreeIcon:
     lock: bool = False
 
 
+# These immutable descriptors contain no theme, host or registry state.
+_FOLDER_ICON = TreeIcon(Icons.FOLDER)
+_OPEN_FOLDER_ICON = TreeIcon(Icons.FOLDER_OPEN)
+_FILE_ICON = TreeIcon(Icons.FILE_CONF)
+_ENVIRONMENT_ICON = TreeIcon(Icons.TILE)
+_TAG_ICON = TreeIcon(Icons.TAG)
+_HOST_ICONS = (TreeIcon(Icons.HOST), TreeIcon(Icons.HOST, lock=True))
+_TRANSFER_ICONS = (TreeIcon(Icons.TRANSFER), TreeIcon(Icons.TRANSFER, lock=True))
+_DESKTOP_ICONS = (TreeIcon(Icons.DESKTOP), TreeIcon(Icons.DESKTOP, lock=True))
+
+
 def file_backed(kind: object) -> bool:
     """Whether a group row is a config file (``*.conf``) rather than a directory."""
 
@@ -75,17 +86,17 @@ def tree_icon_for(
     del selected  # the icon color is the same in every row state
     row_kind = RowKind.coerce(kind)
     if row_kind is RowKind.ENVIRONMENT:
-        return TreeIcon(Icons.TILE)
+        return _ENVIRONMENT_ICON
     if row_kind is RowKind.TAG:
-        return TreeIcon(Icons.TAG)
+        return _TAG_ICON
     if row_kind is RowKind.HOST:
         kind = protocols.get(protocol) if protocol else None
         family = kind.family if kind is not None else ""
-        icon = {"transfer": Icons.TRANSFER, "desktop": Icons.DESKTOP}.get(family, Icons.HOST)
-        return TreeIcon(icon, lock=bool(read_only))
-    if file_backed(kind) if file_backed_group is None else file_backed_group:
-        return TreeIcon(Icons.FILE_CONF)
-    return TreeIcon(Icons.FOLDER_OPEN if expanded and has_children else Icons.FOLDER)
+        icons = _TRANSFER_ICONS if family == "transfer" else _DESKTOP_ICONS if family == "desktop" else _HOST_ICONS
+        return icons[bool(read_only)]
+    if file_backed(row_kind) if file_backed_group is None else file_backed_group:
+        return _FILE_ICON
+    return _OPEN_FOLDER_ICON if expanded and has_children else _FOLDER_ICON
 
 
 def icon_color(palette, icon: Optional[TreeIcon] = None, user_color: str = "") -> str:

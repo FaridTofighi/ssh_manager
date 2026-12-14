@@ -4,18 +4,33 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 
 from ..i18n import _
-from ..theme.tokens import Size
+from ..theme.tokens import Size as Size
 from ..key_tunnel_presentation import key_fields, key_matches
 from ..widgets.forms import wrapped_label
 from ..widgets.icon_button import set_accessible_name
-from ..widgets.management import ActionBar, DetailsInspector, configure_dialog, configure_table
+from ..widgets.management import (ActionBar, DetailsInspector, configure_compact_dialog,
+                                  configure_dialog, configure_table)
 from ..widgets.settings_forms import SettingsSection
+from .management_layout import bind_viewport_height
+from .operation_layout import scroll_actions
 
 if TYPE_CHECKING:
     from .ssh_keys import GenerateKeyDialog, SshKeysDialog
+
+
+def _set_location_status(label: Gtk.Label, text: str) -> None:
+    """A long directory must not consume the list's vertical allocation."""
+    label.set_line_wrap(False)
+    label.set_single_line_mode(True)
+    label.set_ellipsize(Pango.EllipsizeMode.END)
+    label.set_width_chars(1)
+    label.set_max_width_chars(1)
+    label.set_text(text)
+    label.set_tooltip_text(text)
+    set_accessible_name(label, text)
 
 
 def generation_form(dialog: GenerateKeyDialog, keys, kinds, secret_entry) -> None:
@@ -58,12 +73,13 @@ class KeyPresentation:
 
     def __init__(self, dialog: SshKeysDialog) -> None:
         self.dialog = dialog
+        dialog.use_owned_scrolling()
         self._filtering = False
         self._details = None
-        configure_dialog(dialog, _("SSH keys"),
-                         _("Manage key files on this computer and the public keys trusted by your hosts."), "sshm-key")
+        configure_compact_dialog(dialog,
+                                 _("Manage key files on this computer and the public keys trusted by your hosts."))
         dialog.buttons["generate"].get_style_context().add_class("suggested-action")
-        dialog.add_body(ActionBar(dialog.buttons["generate"], dialog.buttons["import"]))
+        dialog.add_body(scroll_actions(ActionBar(dialog.buttons["generate"], dialog.buttons["import"])))
         self.search = Gtk.SearchEntry()
         self.search.set_activates_default(False)
         self.search.set_placeholder_text(_("Search names, fingerprints, comments or paths"))
@@ -83,16 +99,16 @@ class KeyPresentation:
 
     def mount_details(self) -> None:
         dialog = self.dialog
+        bind_viewport_height(dialog.view.get_parent(), minimum_rows=5)
         dialog.add_body(self.empty)
-        actions = ActionBar(*(dialog.buttons[name] for name in ("copy", "show", "deploy", "derive")))
-        maintenance = ActionBar(*(dialog.buttons[name] for name in ("passphrase", "rename", "delete", "reveal")))
+        actions = ActionBar(*(dialog.buttons[name] for name in
+                              ("copy", "show", "deploy", "derive", "passphrase", "rename", "delete", "reveal")))
         dialog.buttons["delete"].get_style_context().add_class("destructive-action")
-        dialog.add_body(actions)
-        dialog.add_body(maintenance)
+        dialog.add_body(scroll_actions(actions))
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_propagate_natural_height(True)
-        scroll.set_max_content_height(Size.TREE_ROW * 5)
+        bind_viewport_height(scroll, minimum_rows=3, maximum_rows=5)
         scroll.add(self.inspector)
         dialog.add_body(scroll)
 
@@ -120,5 +136,5 @@ class KeyPresentation:
         self.empty.set_text(_("No matching keys. Clear the search to show all keys.") if total else
                             _("No SSH keys yet. Generate a key or import an existing private key."))
         self.empty.set_visible(shown == 0)
-        self.dialog.status.set_text(_("{shown} of {total} entries · Keys in {folder}").format(
+        _set_location_status(self.dialog.status, _("{shown} of {total} entries · Keys in {folder}").format(
             shown=shown, total=total, folder=self.dialog.controller.ssh_dir))

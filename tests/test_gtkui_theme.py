@@ -320,6 +320,32 @@ class NeutralDarkPaletteTests(unittest.TestCase):
                     with self.subTest(density=preset.density.value, selector=selector.strip()):
                         self.assertIn(" ".join(selector.split()), self.FAINT_ALLOWED)
 
+    def test_activity_rail_disabled_token_and_enabled_contrast(self) -> None:
+        import re
+        from ophion.gtkui.theme import density
+
+        rail = ".sm-window .activity-rail button.activity-rail-button"
+        for name, css_module in (("light", css_light), ("dark", css_dark)):
+            palette = PALETTES[name]
+            for preset in (density.COMPACT, density.COMFORTABLE):
+                with self.subTest(theme=name, density=preset.density.value):
+                    css = re.sub(r"/\*.*?\*/", "", css_module.css(tokens=preset), flags=re.S)
+                    rules = {" ".join(selector.split()): body
+                             for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+                             for selector in selectors.split(",")}
+                    self.assertIn("color: @sm_text_disabled", rules[rail + ":disabled"])
+                    self.assertNotIn("@sm_text_faint", rules[rail + ":disabled"])
+                    self.assertIn("color: @sm_text_secondary", rules[rail])
+                    self.assertIn("@sm_text_primary", rules[rail + ":hover"])
+                    self.assertIn("@sm_accent_text", rules[rail + ":checked"])
+                    for foreground, background in ((palette.text_secondary, palette.bg_canvas),
+                                                   (palette.text_primary, palette.bg_hover),
+                                                   (palette.accent_text, palette.accent_tint)):
+                        self.assertGreaterEqual(contrast_ratio(foreground, background), 4.5)
+                    self.assertGreaterEqual(contrast_ratio(palette.focus_ring, palette.bg_canvas), 3.0)
+                    self.assertNotIn("outline: none", rules[rail])
+                    self.assertNotIn("outline-width: 0", rules[rail])
+
     def test_no_literal_colors_outside_the_token_modules(self) -> None:
         import re
         from pathlib import Path

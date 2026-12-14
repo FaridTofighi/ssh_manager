@@ -8,11 +8,20 @@ from ..theme.tokens import Space
 
 
 def wrap_action(button: Gtk.Button) -> Gtk.Button:
-    label = button.get_child()
-    if isinstance(label, Gtk.Label):
-        label.set_line_wrap(True)
-        label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        label.set_max_width_chars(32)
+    def visit(widget):
+        if isinstance(widget, Gtk.Label):
+            widget.set_line_wrap(True)
+            widget.set_line_wrap_mode(Pango.WrapMode.WORD)
+            widget.set_max_width_chars(32)
+        elif isinstance(widget, Gtk.Container):
+            # Image buttons place their label in a native alignment/box.
+            # Keep that ownership and its mnemonic target intact.
+            for child in widget.get_children():
+                visit(child)
+
+    child = button.get_child()
+    if child is not None:
+        visit(child)
     return button
 
 

@@ -1,5 +1,704 @@
 # Ophion development checkpoint
 
+## Connection failure recovery — focused PASS, inherited security boundary, 2026-12-13
+
+Owner-authorized focused mission starts from clean
+`refactor/ui-architecture-recovery` at `5e052ab38e0e50134fc9e28377a5fdee7747fee7`
+(tree `f75bfc5585a8c720511008e9982e50604b3b0202`). This checkpoint preserves all
+previous Sidebar, credential synchronization and ProxyJump work. Earlier entries
+below remain historical evidence, not authorization to broaden this correction.
+
+The actual Paramiko abort callback invoked interactive `close_tab` while the page
+still reported Connecting. Separate error and abort callbacks each notified the
+same failure. Header Timeout was an independent TCP latency-probe result. Abort
+now finalizes the existing page's semantic failure state, retires its connector
+and retains the tab. Internal failure cleanup never requests user-close consent;
+explicit Close still checks real primary/secondary activity and pending resources.
+Native SSH now distinguishes a spawned live process from verified authentication.
+Guarded exit, bridge, preflight and reconnect callbacks cannot publish into a
+replacement attempt. Inventory projects all actual live owners, including splits.
+
+A reusable modeless Relay error dialog provides classified recovery guidance,
+allowlisted metadata, sanitized copyable details, safe-default Dismiss, exact-scope
+Retry and protected Close. Trust failures cannot use generic Retry. One foreground
+dialog slot plus per-attempt notifications preserves concurrent/bulk reporting.
+Notification history weakly references its connection; closed owners are not retained.
+Native authentication input remains local to its exact VTE, never Broadcast/Macro;
+delayed paste revalidates ownership, generation and input revisions. Connected
+LocalTerminal behavior and failed-primary/live-secondary input are preserved.
+
+**PASS:** complete focused 32-file batch **588 PASS / 0 FAIL / 0 skipped** in171.09s,
+source unchanged during execution. After the final notification-ownership correction,
+all four affected lifecycle/dialog/protection/projection files pass **94 tests**
+in27.71s, zero failures/skips, also source-bound. Counts overlap and are not summed.
+Native GTK tests use private Xvfb, synthetic transports/PTYs and real input events;
+dialog coverage includes both themes/densities, fonts10/14 and640x480 work areas.
+Fault controls cover incorrect cleanup/state/deduplication, stale callbacks, unsafe
+input routing, close-protection removal, dialog defaults and owner retention.
+Locked Ruff0.14.2/mypy1.18.2 (eight modules), API/architecture, Python3.10 grammar,
+current compilation and diff checks pass on the final technical source.
+
+**FAIL / unchanged prior owner boundary:** security batch **92 PASS / 1 FAIL**,
+zero skipped, in10.39s. The sole failure is
+`UntouchedFilesTests::test_key_and_crypto_modules_are_byte_identical_to_the_tag`:
+`secure_store.py` still contains the previous mission's checked-lock correction.
+Its bytes equal this mission's starting HEAD. No security assertion, immutable
+baseline or store implementation was changed here. The prior exact-byte contract
+proposal remains unapproved; this focused delivery does not resolve or waive it.
+
+**UNVERIFIED:** owner visual/physical interaction acceptance; production-server
+reproduction; application-wide gate (explicitly excluded by this mission).
+Paramiko cancellation suppresses late publication and closes returned transports;
+it does not interrupt a blocking connect before its configured timeout. Native
+unknown failures remain unknown; proxy-hop attribution is not invented. Existing
+password synchronization remains an explicit manual-verification fallback. No
+screen captures, visual references, runtime dependencies, remote push or merge.
+`feature/environments` remains `06993f68453ae500ff59ba8bb555d2967a3ba0be`.
+
+The authorized local commit is a provisional engineering checkpoint, not full-gate
+or merge acceptance. Exact final HEAD/tree, changed-symbol inventory, commands,
+logs/JUnit, hashes, preserved failures and requirement matrix are external in
+`/home/farid/Documents/ophion-evidence/connection-failure-20261213/`.
+Next: owner interaction review of the error/retry/close workflow and the outstanding
+security-contract decision; preserve earlier unrelated RDP/performance boundaries.
+
+## Corrective forced SSH change — manual fallback, pending security-contract decision, 2026-12-13
+
+Starting point: clean `refactor/ui-architecture-recovery` at
+`b404231370e9eb6a15397d60c2c689a4711ffbe1`. The earlier BLOCKED checkpoint below
+is historical and preserved. The owner now explicitly authorizes a secure
+manual-entry synchronization fallback when native SSH/VTE cannot establish
+trusted remote completion. Existing Sidebar corrections remain intact.
+
+First broken boundary: the preceding implementation deliberately disabled unsafe
+terminal-input inference and supplied no production detector or synchronization
+action. Debian post-authentication PAM was not supported; adding a success regex
+or delaying disconnect cleanup cannot supply a trusted result or recover a secret.
+
+The correction adds an explicit **Update saved credential…** action to an eligible
+disconnected native SSH session. It captures original Credential/store/provider,
+connection generation and effective account at the attempt; rejects changed account
+identity; and opens an application-owned default-deny dialog for independent remote
+verification and masked re-entry. Terminal text is advisory only. No automatic
+password candidate, automatic confirmation or real OpenSSH/PAM verification is
+claimed. The dialog can survive session removal after opening, but reconnect and
+application closure invalidate it. Exact encrypted password-only compare-and-replace
+rejects observed conflicts; metadata/secret cross-file serializability is not claimed.
+Future matching authentication caches refresh without restarting active transports.
+
+**PASS:** the first complete focused batch executed 376 tests, zero failures,
+errors or skips, in 103.45s, with unchanged source during the run. Real VTE/PTY
+integration simulates duplicate Debian warnings, banner/MOTD, prompts, final output
+and immediate child exit, followed by manual consent and checked persistence.
+Eight mapped cases cover both themes/densities and font sizes. Four main fault
+controls detect missing capture, missing consent, stale username and stale File
+Transfer completion. After the pool-lifetime correction, the final affected
+batch is **147 PASS / 0 FAIL / 0 skipped** in22.01s, including35 guarded-storage,
+35 cache-refresh,25 native-PTY/dialog integration and8 mapped geometry cases.
+Existing pools and live/idle transports remain owned; new backend authentication
+uses the refreshed secret. Final source remained unchanged through all checks.
+
+**FAIL / owner decision pending:** existing security batch is 92 PASS / 1 FAIL.
+The failure is the R8 pre-refactor byte-identity assertion for `secure_store.py`:
+checked compare-and-replace requires the exact removal of suppressed `flock`
+errors. A narrow exact-byte migration was proposed to the owner and has not been
+applied. No security assertion, baseline or threshold has been silently changed.
+The original failure and unapplied reviewable patch are retained externally.
+Locked Ruff0.14.2/mypy1.18.2 (eight modules), API/architecture, Python3.10 grammar,
+current-interpreter compilation and whitespace checks pass. The authorized local
+commit is a provisional checkpoint, not accepted or merge-ready while the security
+contract remains failed. Final results, logs, hashes and checkpoint commit are in
+`/home/farid/Documents/ophion-evidence/forced-password-fallback-20261213/`.
+
+Automatic remote-change verification, real OpenSSH/PAM end-to-end validation,
+unsupported providers and split/Paramiko password-change entry remain limitations.
+Owner interaction acceptance is pending. No application-wide gate, reference
+capture/activation, actual account change, production connection, dependency,
+push or merge was performed. Earlier unrelated RDP/performance/acceptance boundaries
+are unchanged. Next action: decide the exact lock-error invariant migration,
+then complete the security gate and review the explicitly manual workflow.
+
+## SSH password-change synchronization — BLOCKED, 2026-12-13
+
+Owner authorizes secure detection and explicit-consent synchronization, explicitly
+permitting an architectural blocker instead of unsafe terminal interception. Start:
+clean `refactor/ui-architecture-recovery` at
+`324604a8568d80e238d5d4b6b2bc2935359a002b`, tree
+`2eadc9bf84e1c33a650a809fc87f726e3e16f375`. Sidebar correction is preserved.
+
+**BLOCKED:** current native SSH/VTE and Paramiko bridge interfaces provide no
+trusted account-password-change completion event for the demonstrated forced PAM
+conversation. Login success, terminal text, matching entries, timers and disconnect
+cannot establish it. The existing Credential setter also has no revision-checked
+replacement contract. No managed password-change state machine, sensitive-entry or
+approval dialog, automatic shared update, cache invalidation or end-to-end PAM
+support is claimed. See [passwords](passwords.md#ssh-password-changes-current-security-boundary-2026-12-13).
+
+**PASS — bounded security correction:** retired the confirmed unsafe legacy
+keystroke/commit capture, repeat-entry inference, three-second fallback save and
+consent-free controller mutation. Compatibility signatures remain fail-closed;
+legacy candidates/timers are cleared and tracker representations expose no fields.
+Ordinary login retry/save consent, native input, Broadcast/Macro routing and existing
+storage providers remain unchanged. Manual terminal entry is not newly isolated
+from user-enabled Broadcast/recording. The explicit alternative is independent
+remote verification followed by manual editing of the intended saved Credential.
+
+**PASS:** 315 focused tests, 93 existing security tests, zero failures/errors/skips;
+security retains one existing Gtk.TreeView deprecation warning. Four historical
+behavior fault controls each fail their intended assertion. Locked Ruff 0.14.2,
+mypy 1.18.2/eight modules, API/architecture, syntax and whitespace pass. Exact
+commands, XML, source hashes and final commit identity are external under
+`/home/farid/Documents/ophion-evidence/ssh-password-change-20261213/`.
+An initial new test callback signature error (313 pass/1 fail) is retained in
+history; it was corrected without changing product behavior or weakening assertions.
+No owner profile/credential, real password change, production host, new dependency,
+full application gate, visual reference, push or merge was used. Original development
+branch and earlier blockers/acceptance records remain unchanged. Next action:
+review a bounded trusted authentication adapter and checked credential-conflict
+contract before attempting managed synchronization; do not reactivate the heuristic.
+
+## Focused Sidebar resize recovery — 2026-12-13
+
+Owner authorization supersedes the earlier broad mission only for this focused
+interaction correction. Start: clean `refactor/ui-architecture-recovery` at
+`c5e3e9380b6ea32b146b17500be8071f7c47d97c`, tree
+`03ec75cd3d1b7945ed051a0f4ab4c52670f69915`. No branch switch or unrelated edits.
+
+Confirmed native defects: the input handle was only 1 logical pixel; deferred
+maximum clamps produced alternating oversized/limited allocations; GDK compressed
+motion across the relocating handle could remain pending until another event.
+Showing the Sidebar also queued an old 407px restoration that overwrote a subsequent
+Compact 283px density choice. The correction retains native GtkPaned ownership,
+uses a 9px native input window with a 1px layout/visual divider, disables compression
+only on that handle, and applies clamp/show/narrow transitions synchronously.
+Header allocation observes the constrained position. Pointer feedback has no timers
+or geometry changes and is cleared on release, broken grab and unmap.
+
+The existing single-width persistence contract remains: no write for each motion;
+checked state saves and normal shutdown collect the live Paned position, while
+content collapse retains expanded width. No new debounce or settings field.
+Native child minima, density width tokens and narrow-window policy are unchanged.
+
+Focused pointer/geometry, existing Sidebar/density/state/shutdown and API/architecture
+checks are recorded in `/home/farid/Documents/ophion-evidence/sidebar-resize-20261213/`.
+**PASS:** 100 focused tests (zero failures/errors/skips), plus 20 cases at 2× scale;
+all four fault controls detect their intended regression. Locked Ruff/mypy,
+API/architecture ratchets, Python 3.10 syntax compilation and whitespace pass.
+The final report/state bind the local commit and exact validation source hashes.
+Real XTest interaction covers Light/Dark, Compact/Comfortable, fonts 11/14 and
+1×/2× scaling. Fault controls detect the former handle, compressed-motion,
+deferred-clamp and stale-restore defects. Physical mouse feel, compositor/Wayland
+behavior and visual acceptance remain **UNVERIFIED — OWNER INTERACTION REVIEW**.
+No screenshots, candidate/reference regeneration, full quality gate, benchmark,
+remote push or merge is authorized/performed for this correction. Earlier RDP,
+performance, reference and owner-reacceptance boundaries below remain unchanged.
+
+
+## Targeted engineering closure — partial delivery, 2026-12-13
+
+The latest validated technical revision is
+`7ed6558fd1cb0bbe7e878167719f67658a9f2276`, tree
+`3007445f5231364a084d03ccd954803a65e28e15`, on
+`refactor/ui-architecture-recovery`. Starting HEAD was `6b37c204`, tree
+`e319220915fd782b5fa7b321a3da305ab9f8016d`. The final documentation-only delivery
+identity is recorded in the external `final-state.json`; technical files remain
+byte-identical to the validated revision. `feature/environments` remains
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`. No push, merge, new permanent branch,
+reference activation or full candidate generation occurred.
+
+**PASS:** the unchanged mandatory gate completed an uninterrupted **3,530-test
+suite, zero failures/errors/skips**, with one existing GTK deprecation warning.
+All **75 original failed/blocked nodes** now pass. Its separate security batch has
+**93 PASS**; all **74 preserved geometry cases** pass within the full suite.
+Compile, patch targets, API/architecture/class-growth/shim contracts, locked Ruff
+0.14.2 and mypy 1.18.2/eight modules, cross-version persistence in both directions,
+and applicable smoke checks pass. ShellCheck 0.10.0 is verified and provisioned in
+an isolated external directory; its existing assertion executes without a skip.
+AppImage smoke remains skipped: no current AppImage artifact exists. The Docker executable is
+present; daemon/build readiness was not tested. No container image was pulled or
+release artifact built by this mission.
+
+Both previously failing snapshot fixtures pass their unchanged three-process byte
+comparison. The full 118-image legacy capture has **zero GDK critical diagnostics**;
+the full suite also has zero recorded GTK criticals. The unrealized-tree menu
+fixture now supplies a real mapped native anchor. The owner-authorized crop
+migration derives independent 246×470/350×657 dimensions from approved Sidebar,
+Activity Rail and row geometry, with fault controls. A fixture-local pulse phase
+removes a demonstrated 54-pixel animation difference without disabling animation.
+The 118 legacy and 64 supplemental scenarios and immutable reference remain intact.
+
+**FAIL:** the full gate exits 1 because approved-reference comparison remains
+**21 PASS / 97 FAIL**, and the unchanged seven-round paired benchmark reports
+**5 PASS / 13 FAIL**. Refresh-and-rebuild now passes at 199.4 ms against the current
+204.49 ms ceiling; all four previously passing metrics remain passing. Other
+improved metrics still exceed their actual paired ceilings. No threshold, dataset,
+mask, comparator or baseline was changed. All 18 before/after values and raw paired
+rounds are in `performance-7ed6558.json` and `integrated-gate/benchmark-rounds.json`.
+Historical pre-recovery failures remain recorded; they are not newly attributed
+to UI Recovery or dismissed as environment noise.
+
+**BLOCKED:** the original native RDP BadWindow/request 40 cause remains unresolved.
+The formerly interrupted toolbar/reconnect test passes setup/call/teardown inside
+this uninterrupted run. An earlier original-prefix trace and four bounded native
+lifecycle cases also passed, but captured no failed resource/caller. Installed
+native call-site analysis shows both previously observed foreign-window paths
+already have GTK traps. No global ignore, speculative trap, reconnect removal or
+unproven RDP production fix was applied. A passing current run does not establish
+the historical cause or complete its closure criterion.
+
+Retained performance changes remove repeated projection lookup/allocation,
+redundant final-form construction and call-local ancestry work while preserving
+required metadata, guards, identity, callbacks and native ownership. The exact
+SettingsPageLayout allowance tightens from 98 to 96. A further isolated option-lookup
+candidate passed 287 behavior tests on each side but was slower in the prescribed
+28-child A/B comparison; it was rejected without repository edits. Further
+performance correction still requires measured evidence; no impossibility of the
+historical targets or permission to relax them has been established.
+
+No new material interaction design was introduced. The original 34-item acceptance
+remains scoped to `3d26e2b`; the eight post-review scopes in UI/UX baseline §25 still
+require owner reacceptance. Reference/candidate approval and merge remain pending.
+The branch is **not integration/release ready**. Next action: resolve the remaining
+native cause and measured budgets without weakening contracts, then complete scoped
+owner review and source-bound reference preparation. The preceding checkpoint and
+all failed diagnostic evidence are preserved below and externally.
+
+Evidence root: `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/`.
+Primary delivery: `final-report.md`, `final-state.json`, `validation-7ed6558.json`,
+`original-node-closure.json`, `performance-7ed6558.json`, and `report-index.json`.
+
+
+
+## Targeted engineering closure — active, 2026-12-13
+
+Verified clean `refactor/ui-architecture-recovery` at
+`6b37c204dd27e1abd5c9c0bdf6e0156fe030bf95`, tree
+`e319220915fd782b5fa7b321a3da305ab9f8016d`. Technical checkpoint132bf46 and
+original `feature/environments`06993f6 are preserved. New owner authorization covers
+native RDP/GTK lifecycle closure, shared-root performance recovery, narrowly derived
+tree-crop contract migration and isolated development-only ShellCheck provisioning.
+No push, merge, reference activation, threshold weakening or broad redesign.
+
+Starting evidence remains the preceding stabilization record:3461 PASS/1 FAIL/1 SKIP
+in diagnostic aggregate,74/75 original nodes PASS,74 geometry and93 security PASS,
+volatile three-process reproduction PASS and zero-critical full legacy capture.
+The uninterrupted gate, native RDP exit,14 performance metrics, historical crop
+assertion and old-reference comparison remain failed/unresolved. ShellCheck was
+missing; its isolated provisioning is now authorized. Eight UI scopes still need
+owner reacceptance. These historical outcomes are not overwritten.
+
+Current workstreams have disjoint ownership. The unsynchronized native trace of the
+original prefix completed 2,549 tests with one existing skip; it did not reproduce
+the RDP error and does not resolve that blocker. Current baseline profiles are
+captured in exclusive measurement windows; bounded implementation is underway.
+New evidence: `/home/farid/Documents/ophion-evidence/targeted-closure-20261213/`.
+No final candidate until engineering blockers are resolved and an exact source is frozen.
+
+First focused closure checkpoint: signed Debian ShellCheck 0.10.0-1 is extracted
+outside the repository as a development tool. Its unchanged warning-level check
+initially exposed a local-array/global-string naming ambiguity in `install.sh`;
+renaming only the local array preserves installer behavior. All eight installer
+tests now pass, including ShellCheck with no skip. The keyboard-menu fixture now
+maps the real tree before querying native row geometry and asserts the exact native
+menu anchor. Its 11-test class passes with fatal GTK criticals enabled; a deliberate
+fallback mutation fails the new anchor assertion. The old native failure is retained.
+These focused results do not close the RDP, performance or full-gate blockers.
+
+The historical tree-crop migration now passes its independently derived Activity
+Rail/Sidebar geometry, all required states and three-process byte reproducibility.
+A fixture-local connecting-pulse phase correction removes an evidenced 54-pixel
+timing difference without disabling animations. The 109-test capture/reference
+batch passes; six injected geometry/phase faults fail as intended. Approved
+reference artifacts and scenario inventories are unchanged. Inventory/dialog
+performance work remains uncommitted and under controlled measurement; native
+RDP failure remains unresolved despite passing bounded lifecycle reproductions.
+
+## Engineering stabilization — partial checkpoint, 2026-12-12
+
+Dedicated shared recovery branch: `refactor/ui-architecture-recovery`.
+Starting HEAD `f204073b5f4d390a0ba49f4aff3c4bd599d3ae2e`, tree
+`005cc14d3e28c06c1f579e64877523edf5d70943`. Original development branch remains
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`. No push, merge, reference activation,
+new dependency installation or permanent workstream branch was performed.
+
+Implementation and tests are integrated into the same recovery branch. The exact
+validated technical HEAD is `132bf4613437d45ce4a27680db99a76d5f2f63e4`, tree
+`fb666ce5c6e61e01df6198ffb942ae08633b89e1`. This documentation-only checkpoint
+preserves the validated technical files byte-for-byte; the final delivery HEAD/tree
+and all local commits are recorded in the external `final-state.json`. No fully green mandatory gate exists.
+
+The owner’s 34-item visual/interactive acceptance of `3d26e2b` remains scoped to that
+revision. Material post-review corrections require the eight-surface reacceptance
+checklist in [UI/UX baseline §25](ui-ux-baseline.md#25-engineering-stabilization--2026-12-12).
+Engineering tests do not transfer owner acceptance or certify complete accessibility.
+
+### Implemented corrections and contract preservation
+
+- Reconciled Activity Rail/Favorites, authoritative Destination selection, Quick
+  Connect modal, Macro draft/plain-tooltip and mounted secondary-session fixtures.
+  Preserve original purposes, equivalent or stronger assertions and fault controls;
+  no arbitrary skip/xfail, baseline/threshold/mask relaxation or architecture exception.
+- Corrected cold concurrent connector-alias loading and fake-server channel ownership.
+  Existing authentication/trust, stable target identity and persistence remain intact.
+- Corrected Run/Keys/Forward native allocation, deferred split initialization until
+  mapped, and bounded long Keys status while retaining complete metadata access.
+  Existing frozen geometry/sweep assertions remain unchanged.
+- Removed measured redundant Destination population and unchanged-Settings recolor;
+  retained selection/expansion and changed-preview rollback behavior.
+- Corrected native snapshot overlay paint readiness and popover/action-group ownership.
+  All 118 legacy and 64 supplemental scenarios and approved artifacts remain.
+- Added fail-closed private-agent startup/cleanup. Positive key-login fixtures use an
+  unambiguous short identity; a real long-prompt test preserves no automatic secret
+  disclosure and manual continuation. Production authentication policy is unchanged.
+
+### Final validation evidence
+
+- Interrupted full suite: **3463 collected;
+  2548 PASS / 0 FAIL / 1 SKIP /
+  0 pytest errors / 914 unfinished** before native
+  RDP BadWindow exit, without a pytest summary. Separately completed final-source
+  diagnostic coverage: **3,461 PASS / 1 FAIL / 1 SKIP**, NOT an uninterrupted gate PASS.
+  Original 75-node reconciliation:
+  **74 PASS / 1 FAIL**. Categories overlap and must not be added as unique nodes.
+- **PASS:** compile, patch targets, API/class-growth/architecture/shim boundaries,
+  locked Ruff 0.14.2 and mypy 1.18.2 eight modules, security batch (93 passes), current/historical
+  persistence in both directions, applicable smoke checks and final mapped geometry (74 passes).
+  Runtime is Python 3.13.5 / GTK 3.24.49 / VTE 0.80.1; Python 3.10 syntax is checked, not a
+  claim that every supported interpreter was executed.
+- **PASS:** existing volatile snapshot three-process byte equality and capture
+  lifecycle regressions (41 passes). Full 118 capture has zero GDK critical diagnostics; the
+  previous 414 are preserved as historical failures, not erased. Three separate
+  full-suite Gtk cell-area criticals come from an unrealized menu-test fixture;
+  relevant methods are source-identical since `06993f6`, historical runtime UNVERIFIED.
+  They remain recorded separately; no all-GTK-clean claim is made.
+- **FAIL:** historical tree-crop dimension assertion pending explicit owner contract
+  disposition; fourteen of eighteen unchanged performance thresholds; approved
+  reference comparison 21 PASS/97 FAIL including six dimension mismatches.
+- **BLOCKED/SKIP:** ShellCheck absent; isolated development-tool authorization remains
+  pending and no installation occurred. AppImage smoke needs a packaged build and
+  container opt-in. Bash syntax and ordinary app smoke execute.
+- Native RDP BadWindow exit recurred during toolbar reconnect in the final gate.
+  The cause remains unresolved; passing isolated cases and an earlier completed
+  suite do not resolve this blocker or justify calling it flaky. An intermediate
+  completed gate exposed long synthetic socket paths and OpenSSH prompt truncation;
+  their failed evidence, exact causes and focused corrections remain separate from the original 75 nodes.
+
+All 18 performance metrics have stored/historical, pre-recovery069, reviewed3d,
+startingf204 and final measurements with seven alternating raw rounds and unchanged
+10%/5ms criteria. Fourteen failures reproduce before UI recovery; this attribution
+does not waive them. Remaining excess costs need measured recovery; no unproved
+architecture-rewrite requirement or environment causality is asserted.
+
+### Remaining boundaries and next action
+
+Resolve the native RDP lifecycle blocker. Decide the concrete historical tree-crop
+contract and isolated ShellCheck tooling request. Continue bounded measured recovery
+of remaining mandatory performance failures. Complete the eight-scope owner reacceptance before a stable corrected
+reference candidate. The old 182-image candidate remains bound to `3d26e2b` and must
+not be activated or relabeled. No new candidate is generated while prerequisites
+remain failed. Merge into the existing development branch: **DEFERRED TO OWNER APPROVAL**.
+
+Evidence/report absolute paths:
+
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/final-report.md`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/final-state.json`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/node-reconciliation-final.md`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/performance/attribution-final.md`
+- `/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/candidate-and-integration-procedure.md`
+
+## Final UI acceptance and engineering validation — 2026-12-12
+
+Owner reviewed exact clean recovery HEAD `3d26e2b4112e23c535c55ae3625959ffbca5186c`,
+tree `986ce7a7016a1c174ac1364c026479a359b81b6c`: all34 visual/interactive items PASS,
+“No issues found.” [Acceptance checklist](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+No implementation drift existed at mission start. Preserve scoped acceptance and
+historical risk evidence; do not infer accessibility certification or release readiness.
+
+Current authorization supersedes earlier no-GUI restrictions: full applicable gate,
+existing GTK regressions, focused synthetic geometry/lifecycle checks and source-bound
+candidate generation are authorized. Candidate activation, push and merge are not.
+No broad redesign or real owner data/infrastructure. All maintained changes remain
+on `refactor/ui-architecture-recovery`; `feature/environments` is unchanged at
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`.
+
+### Final validation checkpoint — provisional, not integration ready
+
+Local commits after acceptance:
+- `fbb16be` — persistent registered footer branches, Quick Connect footer,
+  bounded saved filters and recording status; additive mapped regressions.
+- `85f10f0` — opt-in64-scene supplement and bounded native snapshot-fixture fixes.
+
+Implementation/testing stay on the recovery branch. The first commit changes
+owner-reviewed surfaces; focused reacceptance is requested and remains pending.
+No Run Command/Keys redesign was adopted merely to silence geometry failures.
+The reviewed source and later fixes are kept distinct in all candidate provenance.
+
+Validation evidence:
+- Exact reviewed full gate (`--snapshots`, plus separate `--phase-end` invocation):
+  **FAIL**. Initial private HOME omitted installed pytest; that environment error
+  was corrected using its existing site-package path, without installation.
+  Corrected monolithic suite:49 failed/1186 passed before a real Quick Connect modal
+  blocked the old PromptDialog-patching test. Interrupted once; not a complete pass.
+- Source attribution:48 failure mechanisms/contracts predate recovery; the remaining
+  ForwardDialog625px-vs560px failure also reproduces in an exact verified06993f6
+  archive. These are still failed mandatory checks, not waived legacy tests.
+- Security batch:91 passed/2 failed in legacy split-terminal setup. Primary PATH
+  assertion passes; failures are missing secondary handler / non-widget Mock.
+  No security-policy regression is established, and the gate remains FAIL.
+- Reviewed phase-end benchmark:14/18 metrics exceed the unchanged historical
+  pre-refactor thresholds in seven alternating rounds. Recovery-specific causality
+  is unverified; no benchmark baseline or performance assertion changed.
+- Current implementation85f10f0 component gate (`--quick --snapshots`): compile,
+  patch targets3, API0, architecture0 plus4 boundary tests, cross-version both
+  directions, smoke and locked Ruff0.14.2/mypy1.18.2 eight modules PASS.
+  Security and active-reference comparison FAIL. Full suite explicitly skipped
+  in this component command; independent bounded file-level execution follows.
+  AppImage smoke skipped: required packaged build/container opt-in unavailable.
+- Final file-isolated diagnostic at85f10f0/tree42c758d: all230 files attempted,
+  3,402 nodes collected, **3,326 PASS/72 FAIL/1 skipped/3 blocked**, zero errors.
+  Repeated cases are deduplicated; empty interruption XML entries are not passes.
+  Three legacy Quick Connect tests block in real modals because their PromptDialog
+  patches no longer intercept the dialog. Other cases in those files were completed
+  separately with unchanged assertions. File isolation is not a passing monolithic
+  gate. All production/test/tool Python hashes remain unchanged during execution.
+  The only effective test skip is missing ShellCheck (bash syntax passes); an RDP
+  sensitive-folder check passed after providing an empty synthetic .ssh directory.
+  Additional failures beyond the original49:9 source-preexisting mechanisms,
+  1 recovery-related Macro tooltip getter incompatibility,3 unverified transport/
+  snapshot causes, and10 geometry failures. Preserve the plain-text tooltip fix;
+  do not restore markup interpretation to satisfy the old getter assertion.
+- Geometry:46 passed/10 failed, zero skips across56 mapped synthetic cases.
+  Run Command8 and Comfortable SSH Keys2 height failures remain. UI-021/024/036/
+  037/038 and scoped039, Quick Connect, FilePane and RDP passes are detailed in
+  [UI/UX baseline §24](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+  Actual display1920x1200 with mocked768px dialog work-area height; physical small
+  monitor/WM, broader callbacks and full assistive coverage remain unverified.
+- Additive candidate fixture suite25 passed;39 focused layout/shell tests passed.
+  These are separate batches, not an aggregate full-suite count.
+
+Candidate product source is exact reviewed3d26e2b/tree986ce7a, with capture-tooling
+bytes bound to85f10f0. The version2 base artifact has118 images; a separate64-image
+supplement covers16 states across Light/Dark and both densities. No approved
+registry/manifest/artifact, mask, threshold or comparator changed. Candidate integrity
+PASS; comparison21 PASS/97 FAIL, including6 dimension changes. Five representative
+structural changes are explained,92 failed comparisons remain unclassified. The
+base capture also emits414 GDK critical diagnostics; complete images do not make
+runtime validation clean. Candidate excludes later product fixes and retains the
+reviewed Quick Connect footer defect; it cannot silently stand for the final branch.
+
+Base artifact SHA256: `6a8dd87edcf4c1a788725014646f663773dfabddd4c121a1c7da32cf9be333e6`.
+Base manifest SHA256: `3e373e80813e29f847672a021b7f54b8caaa11f564f74a237b4a6437ddc58209`.
+Combined182-image review ZIP SHA256: `e85879c142f90f52adc445ebb36ea63cd56fe4b4d768b72736b9f63aa52994be`.
+
+Evidence root: `/home/farid/Documents/ophion-evidence/ui-final-acceptance-20261212/`.
+Candidate review: `candidate-package/candidate-review.md`; portable package:
+`candidate-package/ophion-candidate-review-182.zip`; source/hash manifests and exact
+logs remain alongside it. Final branch identities and file-level test counts are
+recorded in external `final-report.md` / `final-state.json` after this docs checkpoint.
+
+The detached reviewed validation worktree was removed cleanly. A verified external
+06993f6 archive is retained only as failure-attribution evidence; no extra branch.
+Source branch and cached origin source ref remain06993f6. Live remote/CI compatibility
+is UNVERIFIED; no fetch, push, PR, merge, reference activation or history rewrite.
+
+Next: resolve/approve appropriate disposition of failed regressions and benchmark
+criteria without weakening assertions; correct remaining confirmed geometry in a
+bounded follow-up; obtain focused reacceptance; review exact candidate differences
+and decide the appropriate revised source-bound reference. Only after explicit
+reference approval and a green mandatory gate request merge authorization. Candidate
+approval alone does not resolve the engineering blockers. Proposed eventual local
+integration (NOT executed, recheck ancestry/clean state first):
+
+```sh
+git diff --stat feature/environments...refactor/ui-architecture-recovery
+git log --oneline feature/environments..refactor/ui-architecture-recovery
+git merge-base --is-ancestor feature/environments refactor/ui-architecture-recovery
+# Only after outstanding acceptance/gate requirements and explicit merge approval:
+git switch feature/environments
+git merge --ff-only refactor/ui-architecture-recovery
+```
+
+Current delivery: **LOCAL PROVISIONAL CHECKPOINT; NOT MERGE/PUSH/RELEASE READY**.
+Dedicated shared recovery branch: refactor/ui-architecture-recovery.
+Implementation and tests are integrated into the same recovery branch.
+Merge into the existing development branch: DEFERRED TO OWNER APPROVAL.
+
+## UI architecture recovery — isolated integration, 2026-12-12
+
+Dedicated shared recovery branch: refactor/ui-architecture-recovery.
+Implementation and tests are integrated into the same recovery branch.
+Merge into the existing development branch: DEFERRED TO OWNER APPROVAL.
+
+Verified clean source branch `feature/environments`, HEAD
+`06993f68453ae500ff59ba8bb555d2967a3ba0be`, tree
+`a6d16fdf178fe6f140f472670aedbe59994029c6`. Created the recovery branch before
+any source/test/documentation edit. The source branch remains unchanged. No temporary
+branches/worktrees, merge, history rewrite or remote write. Local cached origin's
+feature branch matches the source checkpoint; remote freshness has not been queried.
+The historical `/home/farid/Documents/ssh.tgz` checksum was verified as
+`4040a8699eb170606a013612ee9b93f59d0e654aba8a39cadd0db5b8b4cf53f4`; current source
+is authoritative. Active approved visual reference remains
+`a57985e9963def1fbcc515562467ad2307c2aa4c`.
+
+The owner authorizes W0–W7 source reconciliation and justified presentation recovery,
+local commits and focused nonvisual validation. No mission-specific mapped GTK smoke
+authorization was supplied. Runtime geometry/visual/interactive acceptance is
+UNVERIFIED; no GUI initialization/widgets, screenshots, full gate or reference
+regeneration. Existing CI, thresholds, artifacts and security contracts remain.
+
+Foundation checkpoint: additive owned-scroll policy, visibility/focus-preserving form
+fallback, recoverable local label constraints with coalesced/destroy-safe updates,
+and word-boundary action labels including image-button children. Nineteen new pure
+policy tests PASS; mandatory locked Ruff/mypy8 PASS; API0 and architecture0 regressions.
+Initial extraction briefly exposed a missing compatibility attribute and import cycle;
+both were corrected before this checkpoint without changing allowlists. Parallel
+workstreams own disjoint configuration, management and session presentation files.
+Their integrated review, full thirty-item register and final validation follow below.
+External logs: `ophion-evidence/ui-recovery-20261212/`.
+
+
+### Integrated implementation checkpoint
+
+Implementation commits, in dependency order:
+
+- `740dbb7` — shared owned-scroll, local/reversible label and action contracts;
+  corresponding pure tests and authority/family documentation.
+- `ae725e9` — management-owned viewports, live density bounds, credential text
+  measurement, deployment allocation, plain Macro tooltips and output import-cycle fix.
+- `fc071e4` — Settings/footer and import page ownership; HostPicker Enter routing.
+- `3655665` — complete terminal/RDP status access and live session-tab font budgets.
+
+The [complete reconciliation register](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12)
+classifies UI-001–030 and nine additional findings. It covers all eight tools,
+configuration/selection, Application Shell, Terminal/Broadcast, Macros, File Transfer,
+RDP, shared components, density and lifecycle. Intentional fixed dimensions and
+unproven risks are retained rather than treated as observed clipping. Existing
+Credentials, Quick Connect and Run Command corrections remain in place.
+
+Integrated authorized checks at the implementation content: **678 passed,0 failed,
+0 skipped**, including75 new pure cases. Mandatory Ruff0.14.2 and mypy1.18.2/eight
+modules PASS; API0, metrics/class/private-access0, architecture cycle membership,
+alias/patch/security checks PASS. Python3.10 syntax/in-memory compilation:27 changed
+Python files PASS. No existing assertions, allowlists, security or reference gates
+were changed. An earlier integrated run had1 failure/677 passes: the pre-existing
+Run Command runtime cycle. Output composition ownership fixed it; the unchanged
+cycle-membership test and the subsequent integrated run pass. Aggregate metrics
+alone had missed it. Earlier transient foundation extraction issues were fixed
+before its commit; no final nonvisual failure remains.
+
+Final validation is repeated after the documentation commit, against that exact
+HEAD. Its full commit/tree identity, exact commands, results, source hashes and Git
+status are recorded in external `ui-recovery-20261212/final-checks.json`; no generated
+evidence is added to production commits. This record avoids a self-referential Git
+hash in the commit being validated. Additional selected native/MobaXterm commit
+regressions are included in that final batch. No full gate or GUI test is claimed.
+
+Pending owner work: actual supported work areas, both densities, theme/font/locale
+changes, keyboard/assistive interactions, active-session/operation behavior and
+consolidated reference maintenance. Particularly inspect combined Run Command
+minima, Keys/Tunnels chrome, large filter popovers and narrow RDP/transfer controls.
+No speculative layout change was made for those unverified risks. Existing broader
+Environment, performance, Folder concurrency and acceptance debt remains.
+
+No push, PR, merge, temporary branch/worktree, history rewrite or real infrastructure
+operation. Leave `refactor/ui-architecture-recovery` checked out for owner comparison.
+`feature/environments` still names the exact source commit/tree above. Cached origin
+matches that source; live remote/CI compatibility has not been queried and no complete
+merge/release readiness is claimed. Owner review is the next acceptance boundary.
+
+Comparison commands:
+
+```bash
+git log --oneline feature/environments..refactor/ui-architecture-recovery
+git diff --stat feature/environments...refactor/ui-architecture-recovery
+git diff feature/environments...refactor/ui-architecture-recovery
+```
+
+
+## Quick Connect constructor failure correction, 2026-12-12
+
+Owner runtime traceback invalidated the preceding source-only opening assumption.
+Starting clean at `de8dd85` on `feature/environments`, the picker passed a
+`cell_area` keyword to PyGObject's TreeViewColumn constructor. That Python override
+interprets extra keywords as renderer attribute mappings and called add_attribute
+with a missing renderer. GTK typelib method-existence checks did not cover this
+Python constructor behavior. The prior nonvisual pass did not establish UI startup.
+
+Use GTK's `TreeViewColumn.new_with_area(area)` factory to retain the intended
+vertical primary/secondary renderers without entering that constructor wrapper.
+No layout, selection, authentication or service behavior otherwise changes. One
+additive nonvisual regression executes the installed override's exact constructor
+body against plain ports: it reproduces the reported TypeError before the fix and
+passes afterward, checking retained area and name/username bindings. No GTK objects
+or initialization. Integrated focused tests: **144 passed, zero final failures/skips**.
+Mandatory Ruff0.14.2/mypy1.18.2 eight modules, API0, architecture0, Python3.10 syntax/
+compilation and whitespace PASS. The one pre-fix regression failure is intentional
+and retained in `ophion-evidence/quick-connect-column-fix-20261212/before.log`.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+No app launch, GUI tests, real credentials, screenshots, full gate or remote push.
+Reference governance and pending owner review remain unchanged. Local follow-up
+fix commit authorized by the ongoing corrective mission; next action is owner
+reopening Quick Connect and continuing the picker review.
+
+
+## Corrective checkpoint — Quick Connect credential picker, 2026-12-12
+
+Previous Credential Picker UI: REJECTED BY OWNER.
+
+Owner-authorized focused correction starts from clean `02fd120` on
+`feature/environments`; one local commit is authorized, no remote push.
+Source inspection found one combined metadata string per generic list row,
+a selection tied to the visible filtered row, a full-width Manage action and
+implicit whole-body scroll wrapping after natural-height measurement. Initial
+Address focus could scroll its section heading partially out of view. This is
+source-based diagnosis; no screenshot measurement or UI launch was performed.
+
+The new reusable native `CredentialPicker` uses a ListStore/TreeModelFilter and
+separate vertically arranged name/username renderers, a semantic icon, density
+padding, bounded ellipsis and complete plain-text tooltips. No per-record widget
+hierarchy, secret reads or invented authentication types. Click/Enter commits an
+ID; native cursor navigation and search never commit an identity automatically.
+One metadata-only selection state backs both the card and form submission. The
+selected card replaces search/list, uses an explicit label/checkmark and reserved
+Clear selection icon. Clear is always visible, stronger on hover/focus, restores
+search focus and removes only this form's selection. Rename refresh retains the
+same ID; deletion/unavailability/incompatibility invalidate without substitution.
+
+Quick Connect now owns an explicit scrollable form between its compact semantic
+header and persistent feedback/Cancel/Connect footer. Initial scroll is reset once
+after Address focus; its idle callback is removed on destruction. Existing work-area
+clamping remains, with no second automatic outer scroller. Manage credentials is
+start-aligned. The existing compact management shell is reused unchanged; all new
+picker CSS is scoped. Shared SearchableList, Settings fields, BaseDialog and other
+tool layouts are unchanged. Retained selection is revalidated when returning from
+Manual or credential management. Manual/saved branch exclusion, secret lifetime,
+URL/alias/protocol/port parsing and final secure validation remain authoritative.
+
+Validation: **143 passed, zero final failures/skips** across new metadata/clear/
+selection/GTK-typelib/lifecycle cases and existing Quick Connect form/controller,
+temporary-credential and shared GTK-contract regressions. No GTK initialization,
+widget construction, real credentials, remote connections, screenshots or full gate.
+Mandatory Ruff0.14.2 and mypy1.18.2/eight modules PASS. API and architecture checks
+PASS with zero regressions; Python 3.10 syntax/in-memory compilation and whitespace
+PASS. Initial Ruff reported two obsolete unused imports, corrected as compatibility
+re-exports. One later mypy process crashed with exit139; the identical unchanged
+mandatory command reran successfully. Its failure log is retained, not counted as
+a pass. Evidence: sibling `ophion-evidence/quick-connect-correction-20261212/`.
+
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+
+Actual geometry, hover/focus, accessibility and theme/density rendering remain
+unverified pending owner inspection. Authentication type is omitted because the
+existing choice DTO exposes only ID/name/username. Registry synchronization retains
+the existing focus/Manage/submission refresh points, not a new subscription service.
+Intentional Quick Connect scenes await consolidated reference maintenance; active
+`a57985e9963def1fbcc515562467ad2307c2aa4c`, artifacts, comparators, masks and CI are
+unchanged. Implementation completion is not visual acceptance or full merge readiness.
+Next action: owner checks unselected/search/selected/clear and both auth sources.
+
+
 ## Corrective checkpoint — Credentials full-width list, 2026-12-12
 
 Previous UI implementation: REJECTED BY OWNER.

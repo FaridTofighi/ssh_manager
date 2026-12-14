@@ -15,6 +15,7 @@ from ..widgets.forms import FormRow
 from ..widgets.management import ActionBar, DetailsInspector as DetailsInspector, configure_dialog
 from ..widgets.icon_button import set_accessible_name
 from ..widgets.settings_forms import SettingsSection
+from .operation_layout import scroll_actions
 
 if TYPE_CHECKING:
     from .multirun import MultiRunDialog
@@ -51,7 +52,7 @@ def build_options(dialog: MultiRunDialog, defaults: RunOptions) -> None:
         section.add_widget(widget)
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    scroll.set_propagate_natural_height(True)
+    scroll.set_propagate_natural_height(False)
     from .multirun_output import size_viewport
     size_viewport(scroll, options=True)
     scroll.add(section)
@@ -63,6 +64,15 @@ def compose_workspace(dialog: MultiRunDialog, setup: Gtk.Widget, run_row: Gtk.Wi
     """Two independent allocations; execution controls belong to configuration."""
     from .multirun_output import initial_split
 
+    scroll_actions(dialog.tools)
+    scroll_actions(actions)
+    editor = dialog.command.get_parent()
+    setup.remove(editor)
+    setup.remove(dialog.options_box)
+    editing = Gtk.Box(spacing=Space.S)
+    editing.pack_start(editor, True, True, 0)
+    editing.pack_start(dialog.options_box, False, True, 0)
+    setup.pack_start(editing, True, True, 0)
     setup.pack_start(run_row, False, False, 0)
     results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
     heading = Gtk.Label(label=_("Execution results"), xalign=0)
@@ -112,7 +122,8 @@ def configure_command_shell(dialog: MultiRunDialog) -> None:
         body.set_spacing(Space.S)
         for side in ("start", "end", "top", "bottom"):
             getattr(body, "set_margin_" + side)(Space.S)
-        footer.set_margin_bottom(Space.S)
+        # The content already supplies the outer bottom inset around this footer.
+        footer.set_margin_bottom(0)
         footer.set_margin_start(0)
         footer.set_margin_end(0)
 
@@ -150,7 +161,7 @@ def build_results_toolbar(view: ResultsView, filters: Sequence[tuple[str, str]])
     view.diff_button = Gtk.Button.new_with_mnemonic(_("Show _Differences"))
     view.diff_button.set_tooltip_text(_("The selected host's output against the output most hosts have"))
     view.diff_button.connect("clicked", lambda *_a: view.differences())
-    return ActionBar(chips, view.group_toggle, view.diff_button)
+    return scroll_actions(ActionBar(chips, view.group_toggle, view.diff_button))
 
 
 def build_target_filters(dialog: TargetChooserDialog) -> SettingsSection:
@@ -194,15 +205,10 @@ def confirmation_review(dialog: RunConfirmDialog, command: str) -> SettingsSecti
 
 
 def build_output_identity(view: ResultsView, output: Gtk.Box) -> None:
-    from .multirun_output import ResultIdentity
+    """Compatibility entry point for the output-owned metadata composition."""
+    from .multirun_output import build_output_identity as compose_identity
 
-    view.output_heading = Gtk.Label(label=_("Select a host to inspect its output"), xalign=0)
-    view.output_heading.set_ellipsize(Pango.EllipsizeMode.END)
-    view.output_heading.set_width_chars(1)
-    view.output_heading.get_style_context().add_class("section-title")
-    output.pack_start(view.output_heading, False, False, 0)
-    view.inspector = ResultIdentity()
-    output.pack_start(view.inspector, False, False, 0)
+    compose_identity(view, output)
 
 
 def ask_command_name(parent: Gtk.Window) -> Optional[str]:

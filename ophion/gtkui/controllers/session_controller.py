@@ -8,7 +8,7 @@ import datetime
 import logging
 import shlex
 import threading
-from functools import partial
+from functools import partial as partial
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Dict, List, Optional
@@ -32,7 +32,7 @@ from ..dialogs.confirm import confirm  # noqa: E402
 from ..constants import RowKind  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
-from . import details_presenter, session_initialization  # noqa: E402
+from . import connection_errors, details_presenter, session_initialization, session_status  # noqa: E402
 from .temporary_connection import is_temporary, connection_provider  # noqa: E402
 from .base import ControllerBase  # noqa: E402
 from .split_connection import bind_split_connection, connection_permitted  # noqa: E402
@@ -99,33 +99,9 @@ class SessionController(ControllerBase):
         return self._rdp_runtime
 
     def bind_tab_status(self, tab, host: HostEntry) -> None:
-        if is_temporary(host):
-            return
-        host_key = self.win.creds.host_key(host)
-        notified = {"connected": False}
+        session_status.bind(self, tab, host)
 
-        def on_status(tab, _alias, connected: bool) -> None:
-            status = getattr(tab, "status", None)
-            state = status.value if status is not None else ("connected" if connected else "unknown")
-            self.win.tree.set_host_status_for_key(host_key, state)
-            if connected and not notified["connected"]:
-                notified["connected"] = True
-                self.notify_connection_success(host)
-
-        def on_closed(_tab, _alias, exited_normally: bool) -> None:
-            self.win.tree.set_host_status_for_key(host_key, "unknown" if exited_normally else "failed")
-
-        def on_destroy(*_args) -> None:
-            if self.win.tree.host_status.get(host_key) != "failed":
-                self.win.tree.set_host_status_for_key(host_key, "unknown")
-
-        try:
-            tab.connect("status-changed", on_status)
-            tab.connect("session-closed", on_closed)
-            tab.connect("destroy", on_destroy)
-        except Exception:
-            LOGGER.debug("session: the tab's status signals could not be connected", exc_info=True)
-
+    @connection_errors.bulk_open
     def open_hosts(self, hosts: List[HostEntry], source: Optional[str] = None) -> None:
         if not hosts:
             if source:
@@ -184,6 +160,7 @@ class SessionController(ControllerBase):
                                                       password_service=self.win.creds)
             session_initialization.seed_manual(self, tab, resolved)
             self.bind_tab_status(tab, resolved)
+            connection_errors.install(self, tab)
         bind_split_connection(self, tab, host_obj, provider, confirm)
         self.start_session_tunnels(host_obj, tab)
         return resolved.alias
@@ -303,30 +280,14 @@ class SessionController(ControllerBase):
                                                   password_provider=password_provider, password_service=self.win.creds)
         session_initialization.seed_manual(self, tab, host)
         self.bind_tab_status(tab, host)
-        host_cfg = self.build_host_config(host)
-        state_machine = ConnectionStateMachine()
-        connector = Connector(
-            self.win._password_dialog,
-            self.secure_store,
-            self.settings,
-            state_machine,
-        )
-        self.paramiko_connectors[tab] = connector
-        connector.add_connect_success_callback(lambda session, tab=tab: self.on_paramiko_success(tab, session))
-        connector.add_aborted_callback(lambda reason, tab=tab: self.on_paramiko_aborted(tab, reason))
-        connector.add_error_callback(lambda message, tab=tab: self.notify_error(message))
-        connector.add_warning_callback(lambda message, tab=tab: self.notify_warning(message))
-        # A typed password that logged in: the tab asks "Save this password for this host?" (nothing auto-saved).
-        connector.add_password_verified_callback(tab.offer_save_password)
+        connection_errors.install(self, tab)
+        tab._paramiko_reconnect = lambda: connection_errors.start_paramiko(self, tab, Connector, ConnectionStateMachine)
         tab.connect("destroy", lambda *_: self.cleanup_paramiko_connector(tab))
-        initial_provider = (partial(session_initialization.first_paramiko_password, tab, password_provider)
-                            if is_temporary(host) and tab._session_password else password_provider)
-        connector.connect_to_host(host_cfg, password_provider=initial_provider,
-                                  describe_source=self.win.creds.describe_password_source)
+        tab._paramiko_reconnect()
         return tab
 
     def cleanup_paramiko_connector(self, tab) -> None:
-        self.paramiko_connectors.pop(tab, None)
+        connection_errors.retire(self, tab)
 
     def on_paramiko_success(self, tab, session) -> None:
         self.cleanup_paramiko_connector(tab)
@@ -337,21 +298,9 @@ class SessionController(ControllerBase):
                 pass
             return
         tab.attach_session(session)
-        try:
-            if not is_temporary(tab.host):
-                self.win.tree.set_host_status(tab.host, "connected")
-        except Exception:
-            LOGGER.debug("session: the host could not be marked connected", exc_info=True)
 
     def on_paramiko_aborted(self, tab, reason: str) -> None:
-        self.cleanup_paramiko_connector(tab)
-        self.log_event(reason or "Authentication cancelled.", False)
-        try:
-            if not is_temporary(tab.host):
-                self.win.tree.set_host_status(tab.host, "failed")
-        except Exception:
-            LOGGER.debug("session: the host could not be marked failed", exc_info=True)
-        self.win.terminal_tabs.close_tab(tab)
+        connection_errors.aborted(self, tab, reason)
 
     def build_host_config(self, host: HostEntry) -> UIHostConfig:
         hostname, port, username = self.win.creds.host_connection_params(host)

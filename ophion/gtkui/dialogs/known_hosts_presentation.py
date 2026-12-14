@@ -23,6 +23,7 @@ class KnownHostsPresentation:
     def __init__(self, dialog: KnownHostsDialog, views: Sequence[tuple[str, str]],
                  columns: Sequence[tuple[str, int, bool, bool]], sensitive_column: int, tooltip_column: int) -> None:
         self.dialog = dialog
+        dialog.use_owned_scrolling()
         configure_dialog(dialog, _("Known Hosts"),
                          _("Inspect stored SSH host keys. Verification compares keys; it does not change trust."),
                          Icons.KEY)

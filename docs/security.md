@@ -190,3 +190,61 @@ rerun finds what is already done and continues.
 **If it is interrupted** (crash, power loss), the next start sees the marker
 or the `*.pre-keybox` copies. It asks for the master password, runs the
 steps again and cleans up.
+
+
+## Remote password-change synchronization boundary
+
+The 2026-12-13 security correction retires terminal-input password-change
+inference. Untrusted text, repeated typed entries, timers and session exit never
+authorize credential mutation. Compatibility callbacks reject these requests
+without reading a store, invoking unlock, retaining a candidate or logging input.
+The tracker representation does not expose its legacy fields. Python immutable
+strings cannot be guaranteed zeroized; no such guarantee is made.
+
+Transparent expiration-and-sync remains unsupported because native SSH/VTE has no
+trusted remote-change completion boundary. The corrective mission adds only an
+explicit manual fallback after independent owner verification: application-owned
+masked re-entry, safe default Keep unchanged, exact original Credential/account
+binding, generation invalidation and encrypted compare-and-replace. Untrusted text
+can supply an advisory tooltip, never authorization or a password candidate.
+
+The new `credential_sync` helper uses the authoritative encrypted store and its
+strict exclusive lock. An opaque HMAC guard detects competing secret updates;
+identity/provider/registry guards reject observed changes. Registry and secret
+files do not share a cross-process transaction, so serializable metadata updates
+are not claimed. Lock failure, deletion, provider replacement and uncertain writes
+fail closed with sanitized errors. No plaintext format or keylogging is added.
+Local re-entry is not routed to VTE, Broadcast, Macro or Clipboard; unmanaged remote
+terminal input retains its existing input-routing policy. Existing active jobs are
+not reauthenticated. See [passwords](passwords.md#ssh-password-changes-current-security-boundary-2026-12-13)
+for eligibility, cache refresh, shutdown, failure and verification limitations.
+
+
+## Connection-failure presentation
+
+The connection-error coordinator consumes established connector/authentication
+outcomes. Untrusted output may select a diagnostic category, never authorize a
+credential write, trust exception or automatic retry. Raw exception/terminal text
+is not retained in the dialog or its Clipboard payload. Metadata is limited to
+connection facts with existing secret masking plus exact short-secret removal;
+proxy commands and secret-bearing arguments are omitted. Unknown causes remain
+unknown; exit255 alone is not treated as timeout or authentication failure.
+
+Trust failures keep strict blocking and the existing trust-management path.
+Ordinary authentication retry limits and password-change consent remain unchanged.
+Cancellation is checked after modal password entry and before authentication;
+late transports/callbacks cannot adopt a replacement session. Close protection
+continues to use actual pending/live resources, including surviving split panes.
+
+A classified failed transport is also an ended session only after its child/bridge
+resources are gone. The existing manual Credential-update fallback remains available
+then under the same independent-verification and default-deny consent contract.
+FAILED state never supplies proof of a successful remote password change or triggers
+an automatic synchronization dialog or write.
+
+Connection presentation no longer doubles as permission to enter a login response.
+A live native Connecting terminal accepts local keys/paste through its existing VTE;
+that path bypasses input observers and never broadens Broadcast/Macro destinations.
+Delivery checks exact pane ownership and asynchronous clipboard generation/revision.
+A connecting secondary pane cannot receive peer command playback. This adds no
+input recorder, password recovery or credential-write authority.

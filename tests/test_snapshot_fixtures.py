@@ -1,5 +1,6 @@
 """Volatile snapshot fixtures reproduce independently while retaining real widget/report state."""
 import hashlib
+import json
 import os
 import subprocess
 import struct
@@ -42,6 +43,27 @@ def checked(window, path, *args, **kwargs):
         assert {e.name:e.size for e in entries if e.size is not None} == {
             "notes.txt":1200, "photo.jpg":2400000, "site.tar.gz":9800000}
         assert len(tab.remote_pane.entries) == 8
+        panes = (tab.local_pane, tab.remote_pane)
+        selected = [[entry.name for entry in pane.selected_entries()] for pane in panes]
+        assert selected == [[], ["deploy.sh"]]
+        entries_before = [list(pane.entries) for pane in panes]
+        original_ready = kwargs.get("before_capture")
+        assert original_ready is not None, "file-list native scrollbars require explicit readiness"
+        def ready():
+            positions = [pane.view.get_parent().get_vadjustment().get_value() for pane in panes]
+            original_ready()
+            assert [pane.view.get_parent().get_vadjustment().get_value() for pane in panes] == positions
+        def rendered(_holder):
+            assert [list(pane.entries) for pane in panes] == entries_before
+            assert [[entry.name for entry in pane.selected_entries()] for pane in panes] == selected
+            for pane in panes:
+                scroller = pane.view.get_parent()
+                adjustment = scroller.get_vadjustment()
+                if adjustment.get_upper() > adjustment.get_page_size():
+                    bar = scroller.get_vscrollbar()
+                    assert bar.get_mapped() and bar.get_opacity() == 1.0
+        kwargs["before_capture"] = ready
+        kwargs["on_rendered"] = rendered
         if path.name.startswith("file-browser-log-"):
             text = tab.connection_log.text()
             assert "Authenticated as alice" in text
@@ -224,6 +246,20 @@ COVERAGE_SCENES = (
     "tree-icons-dark-compact", "tree-icons-light-compact",
 )
 
+# Approved Activity Rail contract: total sidebar, rail, row pitch, root gap, top gap.
+# docs/ui-design-system.md:147,464-469; theme/density.py; session_tree.py:162-170.
+TREE_CROP_CONTRACTS = {
+    "compact": (284, 37, 30, 3, 6),
+    "comfortable": (408, 57, 41, 7, 20),
+}
+
+
+def _tree_crop_size(density):
+    total, rail, pitch, gap, top = TREE_CROP_CONTRACTS[density]
+    # Eight hosts + seven visible groups; two later roots; existing overlay clearance.
+    return total - 1 - rail, top + 15 * pitch + 2 * gap + 8
+
+
 COVERAGE_CAPTURE = r'''
 import json, sys
 from pathlib import Path
@@ -264,15 +300,86 @@ assert set(Gtk.Window.list_toplevels()) == before_windows
 assert not (Path(sys.argv[1]) / "must-not-exist.png").exists()
 window.destroy()
 
+# Fixture phase control stays local to each real tree and is safe to prepare twice.
+prepare_tree = snapshots.prepare_tree_icons
+prepared_trees = []
+def checked_prepare(window):
+    animations = window.tree_view.get_settings().get_property("gtk-enable-animations")
+    prepare_tree(window)
+    tree = window.tree_view
+    handler = tree._snapshot_phase_handler
+    prepare_tree(window)
+    assert tree._snapshot_phase_handler == handler and tree.handler_is_connected(handler)
+    assert tree.get_settings().get_property("gtk-enable-animations") == animations
+    assert animations, "fixture phase must not disable native animations"
+    phases = []
+    painted = []
+    tree.connect("draw", lambda view, _cr: phases.append(view.row_renderer.pulse_phase) or False)
+    tree.connect_after("draw", lambda view, _cr: painted.append(
+        (view.get_mapped(), view.row_renderer.saw_connecting, view.pulsing)) or False)
+    prepared_trees.append((tree, handler, phases, painted))
+snapshots.prepare_tree_icons = checked_prepare
+
 extent = snapshots._tree_icons_extent
 def checked_extent(window):
     height = extent(window)
     tree = window.tree_view
+    assert prepared_trees[-1][0] is tree
+    phases = prepared_trees[-1][2]
+    assert phases and set(phases) == {0.0}, "connecting badge must paint at the fixture phase"
+    # A later unmap may legitimately stop the timer; validate it at the mapped paint boundary.
+    assert (True, True, True) in prepared_trees[-1][3], prepared_trees[-1][3]
     model = tree.get_model()
     path = Gtk.TreePath.new_first()
+    from ophion.gtkui.theme import density
+    from ophion.gtkui.views.session_tree import RelayRowRenderer, font_pixel_size
+    from tests.test_snapshot_fixtures import TREE_CROP_CONTRACTS, _tree_crop_size
+    tokens = density.active()
+    name = tokens.density.value
+    total, rail, pitch, gap, top_gap = TREE_CROP_CONTRACTS[name]
+    expected_width, expected_height = _tree_crop_size(name)
+    sidebar = window._sidebar
+    assert tokens.size.SIDEBAR == total
+    assert tokens.size.ICON_BUTTON + 2 * tokens.space.S + 1 == rail
+    assert tokens.size.TREE_ROW == tokens.size.TREE_GROUP_ROW == pitch
+    assert tokens.tree.GROUP_GAP == gap and tokens.sidebar.TREE_TOP_GAP == top_gap
+    # Check native style inputs, never infer the expected pitch from allocated rectangles.
+    assert round(font_pixel_size(tree)) == tokens.font.TREE == (13 if name == "compact" else 16)
+    assert max(pitch, round(pitch * font_pixel_size(tree) / tokens.font.TREE)) == pitch
+    separator = int(tree.style_get_property("vertical-separator"))
+    assert 0 <= separator < pitch
+    assert window._paned.get_position() == sidebar.get_allocated_width() == total - 1
+    assert sidebar.rail.get_allocated_width() == rail
+    assert sidebar.stack.get_allocated_width() == expected_width
+    assert sidebar._scroller.get_margin_top() == top_gap
+    _, tree_top = tree.translate_coordinates(sidebar.stack, 0, 0)
+    assert tree_top == top_gap
+    assert sidebar._scroller.get_vadjustment().get_value() == 0
     hosts = {}
+    rows = []
+    next_top = top_gap
+    roots = []
+    probe = RelayRowRenderer({})
     while True:
         row = model[path]
+        indices = path.get_indices()
+        is_root = len(indices) == 1
+        row_gap = gap if is_root and indices[0] > 0 else 0
+        column = tree.get_column(0)
+        probe.props.kind = row[TreeColumn.KIND]
+        probe.props.depth = len(indices) - 1
+        probe.props.gap = row_gap
+        preferred = probe.get_preferred_height(tree)
+        assert tuple(preferred) == (pitch + row_gap - separator,) * 2
+        rect = tree.get_background_area(path, column)
+        _, row_y = tree.convert_bin_window_to_widget_coords(rect.x, rect.y)
+        assert rect.height == pitch + row_gap
+        assert tree_top + row_y == next_top
+        rows.append(dict(path=path.to_string(), kind=row[TreeColumn.KIND],
+                         top=next_top, height=rect.height))
+        next_top += pitch + row_gap
+        if is_root:
+            roots.append(row[TreeColumn.PARENT])
         if row[TreeColumn.HOST] is not None:
             rect = tree.get_background_area(path, tree.get_column(0))
             _, y = tree.convert_bin_window_to_widget_coords(rect.x, rect.y)
@@ -283,6 +390,9 @@ def checked_extent(window):
                                                top=top+y, bottom=top+y+rect.height)
         if not snapshots._next_visible_path(tree, path):
             break
+    assert len(rows) == 15 and len(roots) == 3
+    assert set(roots) == {"legacy", "pardis", "staging"}
+    assert height == next_top + 8 == expected_height
     assert set(hosts) == {"web-stage-01", "web-stage-02", "broker-01", "10.60.110.74",
                          "apzkrfpspst0103.fns", "apzkrfpspst0107.fns", "zk-connecting", "zk-shared"}
     assert hosts["zk-connecting"]["status"] == "connecting"
@@ -299,7 +409,8 @@ def checked_extent(window):
         raise AssertionError("truncated fixture must not silently crop required rows")
     finally:
         window._sidebar.stack.get_allocated_height = real_height
-    records.append(dict(kind="tree", height=height, hosts=hosts))
+    records.append(dict(kind="tree", density=name, width=expected_width, height=height,
+                        separator=separator, rows=rows, hosts=hosts))
     return height
 snapshots._tree_icons_extent = checked_extent
 
@@ -337,6 +448,9 @@ snapshots.capture_window = checked_capture
 output = Path(sys.argv[1])
 snapshots.run(output)
 assert len(records) == 6, records
+assert len(prepared_trees) == 4
+assert all(not tree.handler_is_connected(handler) and not tree.pulsing
+           for tree, handler, phases, painted in prepared_trees)
 (output / "coverage-state.json").write_text(json.dumps(records, indent=2))
 '''
 
@@ -356,9 +470,16 @@ def test_scrollbar_phase_and_complete_tree_coverage_in_three_processes(tmp_path)
         assert "FAILED" not in result.stdout and " failed:" not in result.stdout, result.stdout
         images = {p.stem: p.read_bytes() for p in output.glob("*.png")}
         assert set(images) == set(COVERAGE_SCENES)
+        records = json.loads((output / "coverage-state.json").read_text())
+        tree_records = [record for record in records if record["kind"] == "tree"]
+        assert len(tree_records) == 4
+        for density in TREE_CROP_CONTRACTS:
+            matching = [record for record in tree_records if record["density"] == density]
+            assert len(matching) == 2
+            assert matching[0] == matching[1], "both themes must retain identical full-row geometry and state"
         for name, data in images.items():
-            expected = (1280, 800) if name.startswith("tile-") else (
-                (407, 653) if name.endswith("comfortable") else (283, 476))
+            expected = ((1280, 800) if name.startswith("tile-")
+                        else _tree_crop_size(name.rsplit("-", 1)[1]))
             assert struct.unpack(">II", data[16:24]) == expected
         captures.append(images)
     assert captures[0] == captures[1] == captures[2]

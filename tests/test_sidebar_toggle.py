@@ -139,8 +139,18 @@ class WindowToggleTests(unittest.TestCase):
         from gi.repository import Gtk
 
         sidebar = self.win._sidebar
-        self.assertFalse(hasattr(sidebar, "collapse_button"))
-        self.assertEqual(sidebar._footer.get_children(), [sidebar.settings_link, sidebar.keys_link])
+        self.assertEqual(set(sidebar._footer.get_children()), {sidebar.keys_link, sidebar.collapse_button})
+        self.assertIs(sidebar.settings_link, sidebar.rail.settings_button)
+        self.assertIs(sidebar.settings_link.get_parent(), sidebar.rail)
+        self.assertEqual(sidebar.settings_link.get_action_name(), "win.settings")
+        sidebar.collapse_button.clicked()
+        self.assertTrue(self.win.layout.sidebar_visible)
+        self.assertFalse(sidebar.content_visible)
+        self.assertTrue(sidebar.rail.get_visible())
+        sidebar.rail.buttons["favorites"].clicked()
+        self.assertTrue(sidebar.content_visible)
+        self.assertEqual(self.win.environments.sidebar.mode, "favorites")
+        self.assert_state(True)
         self.assertIs(self.win._header.sidebar_expand_button, self.win._header.sidebar_toggle_button)
         found = []
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol
 
 from . import Component
-from . import input_targets
+from . import input_targets, connection_input
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Gdk, Vte  # type: ignore
@@ -51,7 +51,7 @@ class TabBroadcast(Component):
 
     def feed_input(self, data: str) -> None:
         term = self._tab._active_terminal()
-        if term and data and input_targets.allowed(self._tab):
+        if term and data and input_targets.allowed(self._tab) and connection_input.ready(self._tab, term):
             term.feed_child(data.encode("utf-8"))
 
     def _on_terminal_key_press(self, _term: Vte.Terminal, event: Gdk.EventKey) -> bool:
@@ -64,6 +64,9 @@ class TabBroadcast(Component):
         if direction is not None and self._tab.focus_neighbor(direction):
             return True  # Alt+arrow moved focus to another pane (otherwise the terminal gets it)
 
+        local = connection_input.key(self._tab, _term, lower, modifiers, self._g)
+        if local is not None:
+            return local
         if lower == self._g.Gdk.KEY_r and modifiers == 0:
             if not self._tab._session_active:
                 self._tab._request_reconnect()
@@ -79,8 +82,6 @@ class TabBroadcast(Component):
             return blocked
         payload = self._g.terminal_key_event_payload(event)
         if payload:
-            self._tab._last_key_input = (_term, payload, self._g.time.monotonic())
-            self._tab._observe_terminal_input(_term, payload)
             if self._tab._input_observer:
                 self._tab._input_observer(self._tab, payload)
         return False

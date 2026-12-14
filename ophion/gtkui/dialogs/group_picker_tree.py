@@ -107,11 +107,7 @@ class DestinationTree(Gtk.Box):
             while ancestor is not None:
                 self.expanded.add(ancestor.id)
                 ancestor = self._nodes.get(ancestor.parent_id)
-        self.rebuild()
-        selected = self._iters.get(self.selected_id)
-        if selected is not None:
-            self.view.scroll_to_cell(self.store.get_path(selected), None, True, 0.5, 0.0)
-        self.changed()
+        _select_existing(self)
 
     def show_preview(self, ref: Destination) -> None:
         """Reveal a staged branch without changing the authoritative snapshot."""
@@ -156,6 +152,7 @@ class DestinationTree(Gtk.Box):
 
     def rebuild(self) -> None:
         query = self.search.get_text().strip()
+        self._rendered_query = query
         self._searching = bool(query)
         nodes = filter_nodes(self._display_model, query)
         matches = sum(query.casefold() in node.path.casefold() for node in nodes) if query else 0
@@ -174,8 +171,9 @@ class DestinationTree(Gtk.Box):
                 tooltip = f"{node.path}\n{hint}"
                 if count:
                     tooltip += "\n" + _("{count} directly in this group (excluding subfolders).").format(count=count)
-                self._iters[node.id] = self.store.append(
-                    self._iters.get(node.parent_id), [node.id, label, GLib.markup_escape_text(tooltip), count])
+                self._iters[node.id] = self.store.insert_with_values(
+                    self._iters.get(node.parent_id), -1, [0, 1, 2, 3],
+                    [node.id, label, GLib.markup_escape_text(tooltip), count])
             self.view.set_model(self.store)
             for node in nodes:
                 if self._searching or node.id in self.expanded:
@@ -279,3 +277,24 @@ class DestinationTree(Gtk.Box):
         for cell in (self.icon, self.text, self.count):
             cell.set_padding(Space.XS, Space.XS)
         self.view.queue_resize()
+
+
+def _select_existing(tree: DestinationTree) -> None:
+    """Restore selection on the existing snapshot without rebuilding its rows."""
+    if tree.search.get_text().strip() != tree._rendered_query:
+        tree.rebuild()
+    tree._updating = True
+    try:
+        selected = tree._iters.get(tree.selected_id)
+        if selected is None:
+            tree.view.get_selection().unselect_all()
+        else:
+            path = tree.store.get_path(selected)
+            parent_path = path.copy()
+            if parent_path.up():
+                tree.view.expand_to_path(parent_path)
+            tree.view.get_selection().select_iter(selected)
+            tree.view.scroll_to_cell(path, None, True, 0.5, 0.0)
+    finally:
+        tree._updating = False
+    tree.changed()

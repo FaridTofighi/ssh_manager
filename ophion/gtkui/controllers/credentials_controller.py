@@ -160,45 +160,12 @@ class CredentialController(ControllerBase):
         return host_connection_params(host)
 
     def save_detected_password_change(self, host: HostEntry, password: str) -> bool:
-        """Persist a password changed inside an active terminal session.
+        """Reject the retired terminal heuristic: no verified result or consent.
 
-        A host with its own (private) password gets only that updated; other
-        hosts keep the previous behaviour (per-host secret, bound credential).
+        Manual Credential editing remains the explicit stored-secret update path.
+        Keep this API fail-closed for older callers and stale callbacks.
         """
-
-        if temporary_connection.is_temporary(host):
-            return False
-        if self.private_credential_for_host(host) is not None:
-            try:
-                return self.credential_store.update_private(self.credential_key(host), password=password)
-            except SecureStoreError as exc:
-                LOGGER.warning("host password update failed: %s", type(exc).__name__)
-                return False
-
-        resolved = self.host_with_resolved_identity(host)
-        hostname, port, user = self.host_connection_params(resolved)
-        if not hostname:
-            return False
-
-        saved_any = False
-        required_sources_ok = True
-        try:
-            self.secure_store.set(hostname, port, user, password)
-            saved_any = True
-        except SecureStoreError as exc:
-            LOGGER.warning("per-host password update failed: %s", exc)
-
-        cred_id = self.credential_store.binding_for_host(self.credential_key(host))
-        if cred_id and self.credential_store.get(cred_id):
-            required_sources_ok = False
-            try:
-                self.credential_store.set_password(cred_id, password)
-                saved_any = True
-                required_sources_ok = True
-            except SecureStoreError as exc:
-                LOGGER.warning("credential password update failed: %s", exc)
-
-        return saved_any and required_sources_ok
+        return False
 
     def host_with_resolved_identity(self, host: HostEntry) -> HostEntry:
         if temporary_connection.is_temporary(host):

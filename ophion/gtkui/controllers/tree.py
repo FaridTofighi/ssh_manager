@@ -602,6 +602,8 @@ def _item_for_iter(owner, tree_iter):
 
 
 def _selection_path(owner, kind, data):
+    if not kind:
+        return None
     view = owner.win.tree_view
     if kind == RowKind.HOST.value:
         for key, host in owner.host_lookup.items():

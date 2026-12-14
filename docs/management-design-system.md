@@ -187,3 +187,75 @@ are run for this mission. All eight tools and associated dialogs intentionally c
 appearance. Consolidated owner acceptance and visual-reference maintenance remain
 pending; approved artifacts, comparison thresholds, masks, CI and reference
 approval requirements remain unchanged.
+
+## Recovery layout contract — 2026-12-12
+
+Use the [five presentation families](ui-architecture.md#presentation-families-and-scroll-ownership)
+when composing compatible tools. A modern surface does not require a section card
+around every region. Credentials retains its compact native-title/full-width-list
+correction; Run Command retains configuration/results and list/output splits.
+Their previous owner rejection is historical evidence, not acceptance of the fixes.
+
+Compositions that already own expanding viewports call
+`BaseDialog.use_owned_scrolling()` before mapping: Credentials, Known Hosts, SSH
+Keys, Tunnels and public-key deployment. Header, search, contextual actions and
+response footer are not automatically wrapped when content is tall. Fixed chrome
+still needs a bounded minimum; this policy does not override GTK child minima.
+Quick Connect, Run Command and Destination Picker retain existing compatible
+explicit scrolling/clamping implementations.
+
+`dialogs.management_layout.bind_viewport_height` updates existing token-derived
+SSH Keys/Tunnels bounds on style changes, without replacing content or selection.
+CredentialPicker uses native renderer text-height requests alongside the existing
+density floor. Known Hosts' intentional bounded90–180px metadata region remains.
+Deployment's result grid and table receive the section's expandable allocation;
+its remote installation and local Inventory outcomes remain distinct.
+
+`DetailsInspector` continues to accept explicit non-secret fields. Its reuse of
+SettingsSection alone is not a reason to replace it. Keep optional metadata bounded
+and independently scrollable; essential actions must not depend on a narrow
+inspector. Full values use selectable text/plain tooltips. Ordinary action labels
+wrap at word boundaries, including native image-button labels; technical values
+may retain character wrapping. Native FlowBox grouping preserves action handlers
+and keyboard paths. Do not introduce a second toolbar or secret-preview system.
+
+Search occupies a distinct flexible row, keeps clear behavior and authoritative
+selection independent of the visible filter. Native list models remain preferred.
+A persistent footer contains only necessary status and response actions, with
+native focus and response registration retained. No new universal shell, global
+CSS provider, token values or action dispatch layer was added.
+
+Current evidence and all thirty findings are in
+[UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12).
+That source-only recovery checkpoint deferred mapped testing. The subsequent
+owner acceptance and authorized full validation are recorded in
+[UI/UX baseline §24](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+Run Command and Comfortable SSH Keys constrained-height failures remain open;
+focused post-review corrections require reacceptance. Candidate generation is
+authorized, but reference activation and integration remain pending.
+
+## Stabilization of dense operational controls — 2026-12-12
+
+The subsequent stabilization corrects the measured constrained-height failures;
+the preceding failed evidence remains historical. Dense Run Command and SSH Keys
+action groups reuse `ActionBar` inside a native horizontal scroll viewport. Labels
+retain their complete single-line text and styled height; keyboard focus reveals
+offscreen actions. Other ActionBar consumers retain their established wrapping.
+This local composition is not a replacement toolbar framework.
+
+Run Command keeps its vertical configuration/results split and horizontal
+host/output split. Expanded options share the editor region with independent
+scrolling, while Run/Cancel remain below it. Native font metrics protect at least
+two editor/output lines; density-bound option minima update in a valid order.
+Initial splitter fractions are applied only after mapping, then callbacks detach
+so user adjustments remain authoritative. The body owns the outer footer inset.
+
+SSH Keys uses the compact existing shell and one selection-action strip, with at
+least five table rows and a bounded, independently scrollable metadata inspector.
+Its storage-location summary occupies one ellipsized visual line, with complete
+plain-text tooltip and accessible name; long paths must not displace the list or
+actions. The selected key's complete path remains available in the inspector.
+ForwardDialog retains all three forwarding choices in a native maximum-two-column
+flow, fitting its existing width contract without changing defaults or validation.
+These visible changes require scoped owner reacceptance; mapped engineering checks
+do not replace it. See the current checkpoint and UI/UX baseline for actual results.

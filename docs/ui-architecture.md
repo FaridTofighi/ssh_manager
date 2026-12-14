@@ -1,5 +1,76 @@
 # Ophion GTK UI architecture
 
+## Presentation families and scroll ownership
+
+The recovery branch introduces an additive allocation policy, not another window
+hierarchy. Native widgets and existing Relay components remain shared. A family
+chooses its expanding region, scroll owner and response placement explicitly:
+
+| Family | Expands / scrolls | Header and footer | Width, resize and focus contract |
+|---|---|---|---|
+| Application Shell | Workspace and session panes; Sidebar tree and tabs have independent navigation | Existing header/Activity Rail/status stay in shell | Preserve approved Sidebar minima and terminal grids; bounded labels expose full values; retain widgets through density changes. |
+| Configuration | Retained Settings/Host pages, Quick Connect form, export/import configuration | Page identity and response controls outside the owned scroller | Height-for-width labels and native work-area clamp; page/draft state survives selection and resizing. Simple short dialogs retain automatic body fallback. |
+| Management | Native resource list/table; optional bounded metadata inspector | Compact contextual actions and persistent Close | Main list owns expansion; essential actions stay outside narrow inspectors. No permanent Credentials inspector. |
+| Operations | Command editor/results splits, deployment results or transfer panes | Operation controls remain adjacent to configuration; responses stay outside results | Native splitters preserve user allocation; independent viewports retain models/output/jobs. Minimum-size tradeoffs require mapped evidence. |
+| Selection | Destination or Host target tree/list | Search/context and selected summary/actions remain distinct | Stable IDs, own expansion/search state, no persistence from generic selector; direct parent selection and eligibility stay domain-owned. |
+
+`BaseDialog.use_owned_scrolling()` is an opt-in before mapping for compositions
+that already own viewports. It prevents generic outer-body reparenting while
+retaining the established 85% work-area height clamp. It does not magically solve
+oversized fixed chrome: consumers still own meaningful minima and accessible
+responses. Existing compatible private overrides remain available. Simple dialogs
+continue using automatic form scrolling. That fallback now shows only its new
+wrappers, retaining child visibility, packing and focus; it does not call show_all
+on existing content. Retain the direct content branch containing the registered
+response area: GTK may place the ButtonBox inside a wrapper. Comparing only the
+ButtonBox to direct children incorrectly moves that wrapper into the viewport.
+Quick Connect and the form fallback share `content_branch` for this purpose.
+Never put persistent responses inside a scrollable page.
+
+`dialogs.layout_policy` keeps automatic width constraints separate from authored
+label caps, uses actual local allocation when available, and coalesces resize/style
+updates with destroy cleanup. Enlarging/re-scaling may restore an automatic cap;
+explicit caller changes replace it. This is native request negotiation, not geometry
+acceptance or a substitute for local container design. Ordinary action labels wrap
+at word boundaries, including labels nested in native image buttons. Technical paths
+and metadata may retain WORD_CHAR wrapping for full-value access. Shared
+DetailsInspector remains non-secret and optional; its configuration-card ancestry
+alone is not evidence of a defect. Bounded consumer viewports are preferred over
+placing essential controls inside it.
+
+The source-only recovery checkpoint did not establish runtime fit. The later
+scoped owner acceptance and authorized mapped validation, including remaining
+failures and unverified conditions, are recorded in
+[UI/UX baseline §24](ui-ux-baseline.md#24-owner-acceptance-of-ui-architecture-recovery--2026-12-12).
+No general accessibility or all-work-area acceptance is implied.
+
+### Current presentation dependencies
+
+`BaseDialog` supports simple-form fallback plus the additive owned-scroll policy.
+Settings and Host share `PreferencesLayout`/`SettingsPage`; native/MobaXterm import
+share current-page scroll composition. Generic `configure_dialog` still supplies
+identity styling, not a mandatory scroller. `configure_compact_dialog` remains the
+Credentials/list-specific shell; `configure_command_shell` and `compose_workspace`
+retain Run Command's correction. No common helper chooses or mutates domain targets.
+
+Management presenters own their native table, search and action regions. Optional
+`DetailsInspector` consumers are Known Hosts, SSH Keys, Tunnels and deployment;
+Credentials uses its existing editor instead. Management ActionBar consumes the
+shared wrapping action group; session icon toolbars retain their distinct existing
+icon-button composition. Macro tooltip adapters reuse management's plain-text helper.
+
+Quick Connect's `_CredentialList` compatibility surface derives from CredentialPicker;
+pure CredentialSelection remains the effective identity. Destination consumers share
+GroupPickerDialog/destinations; command and key deployment share TargetChooserDialog.
+A destination is a writable container, a target is an eligible existing Host. These
+selection models are not merged. The output module owns output metadata composition;
+the previous Run Command layout function remains a compatible delegate.
+
+One existing application theme provider owns scoped Settings/management/session CSS.
+New layout helpers introduce no provider or tokens. Source dependency inventory and
+method-preservation manifests are retained externally with recovery evidence;
+name-based call counts are not treated as proof of dynamic runtime ownership.
+
 ## Management and operations tools
 
 The [Management and Operations Workspace standard](management-design-system.md)
@@ -9,8 +80,9 @@ multi-host commands, public-key deployment, Host moves and Ophion export.
 Relay tokens; domain presenters keep models/actions explicit. Existing controllers,
 registries, engines and persistence remain authoritative. Target selection remains
 distinct from writable destination selection. No generic executor or serializer is
-introduced. The current owner exemption defers GUI/visual acceptance and consolidated
-reference maintenance while retaining focused nonvisual and static checks.
+introduced. Historical GUI exemptions and later owner acceptance/full validation
+authorization are recorded separately in development state; reference activation
+remains an explicit owner decision.
 
 ## Universal session creation and temporary authentication (2026-12-11)
 
@@ -18,7 +90,11 @@ reference maintenance while retaining focused nonvisual and static checks.
 selection-independent Workspace header and SessionStrip. Window actions remain
 `new-local-tab` and `quick-connect`; no connection code lives in the widget.
 `dialogs/quick_connect.py` reuses SettingsSection, ChoiceCards, SecretEntry and
-SearchableList. A pure request value excludes inactive authentication fields and
+the metadata-only `widgets.credential_picker.CredentialPicker`. Its pure
+`CredentialSelection` owns the effective ID independently of native row navigation
+and filtering. Click/Enter commits selection; Clear removes only that form reference.
+The explicit QuickConnectLayout retains fields in one form scroller, with header,
+feedback and response actions outside it. A pure request value excludes inactive authentication fields and
 secret-bearing repr output. `controllers/quick_connect.py` owns parsing, modal
 reentrancy, owner/context revalidation and the synchronous request handoff.
 
@@ -797,3 +873,82 @@ No new store, recorder, executor, security policy, persistence format or depende
 The owner explicitly defers GUI/visual testing for this mission; only pure/source/
 static checks run. Runtime interaction, allocation and accessibility await owner
 review; visual CI/reference infrastructure is unchanged.
+
+## Engineering stabilization boundaries — 2026-12-12
+
+Dense operation allocation now uses the existing ActionBar through a small local
+`dialogs/operation_layout.py` composition. Configuration, result identity, handlers,
+services and job ownership remain with their existing controllers/dialogs. Native
+split initialization waits for mapping; it never resets a later user adjustment.
+The management design standard describes the bounded Run Command, SSH Keys and
+ForwardDialog corrections and their pending scoped owner reacceptance.
+
+DestinationTree reuses its populated snapshot when changing only initial selection;
+a pending search-text change still rebuilds the projection before selection. Native
+bulk row insertion retains all metadata, escaping and identities. Selecting a folder
+expands its ancestors, not the folder itself. Cancelling unchanged Settings avoids
+an unnecessary Inventory recolor; changed previews still roll back through the
+existing authoritative color path. Neither optimization caches secrets or bypasses
+submission validation, source identity or persistence.
+
+SFTP socket setup resolves the completed `ophion.connector` alias through the import
+lock before reading its existing patchable proxy function. This closes a demonstrated
+concurrent cold-import race without changing the shim, proxy/security policy or
+backend API. Secondary-session tests exercise the existing mounted asynchronous
+SplitConnection lifecycle; production spawn/authentication ownership is unchanged.
+
+Snapshot capture remains the existing framework. Its native popover ownership and
+paint-readiness fixes affect capture lifecycle, not application presentation or
+reference approval. Approved artifacts, masks, comparison thresholds and activation
+requirements remain immutable. Optional benchmark evidence records original rounds
+without changing timing methodology or gate verdicts.
+
+## Targeted closure: measured construction work — 2026-12-13
+
+SessionTreeView's lookup index belongs to one completed native model population.
+It preserves first matching scoped/unscoped row identity and invalidates on external
+insert, delete, reorder, row change or model replacement. Native lookup remains the
+fallback. Signal ownership ends with the view; no index survives a fresh population.
+Ungrouped Environment decoration traverses once and returns detached rows while
+retaining original Host objects and all metadata. Immutable icon descriptors contain
+only fixed icon names/roles; protocol resolution and theme colors remain live.
+No secret, permission, mutable Inventory or cross-rebuild authority cache is added.
+
+Configuration pages construct their final shell header/navigation composition
+without first creating disposable labels. Plain SettingsPage keeps its inline
+heading. Dynamic rows, selection, search, descriptions and draft controls retain
+existing ownership. Destination ancestry reuse is local to a fresh snapshot and
+does not replace required Store reads, source validation or submission checks.
+
+Store Environment capture materializes every key/value before callbacks and builds
+only the final guarded values. Connection token, raw metadata, ownership and
+permissions retain their per-Host evaluation order; replaced snapshot aliases and
+Folder file provenance remain supported. No write/persistence/authentication policy
+changes. These optimizations are covered by behavior and fault tests; their measured
+improvements do not waive the still-failed historical performance gate.
+
+
+## Main Sidebar resize ownership
+
+The main GtkPaned remains the width/gesture/keyboard owner. Its Sidebar child stays
+`resize=False, shrink=False`; the Workspace expands with its native minimum.
+LayoutController applies the existing maximum synchronously in `on_paned_position`,
+then synchronizes the Header brand request. Show and narrow-mode transitions set
+position synchronously; no idle width setter may override a later density change
+or drag. Collapse/reopen and startup retain their existing explicit transitions.
+Header requests do not write the Paned position. State collection reads that
+position when expanded, otherwise the retained expanded width; shutdown saves it
+through the existing checked UI-state writer. Drag notifications do not write disk.
+
+Scoped main-paned CSS gives the separator a 9px border/input box and symmetric −4px
+margins, preserving the 1px layout gap and centered 1px line. Hover and native
+keyboard focus use Relay semantic colors; a widget-owned event-after observer adds
+active-drag color without changing allocation or consuming input. The observer
+clears on release, broken grab or unmap. On realization, only the native handle's
+motion compression is disabled: crossing that moving window must not leave the
+latest motion queued until a subsequent event. No replacement gesture, custom
+pointer grab, polling timer, global event handler or new persistence field is used.
+
+Native pointer evidence and owner-review limitations are recorded in development
+state and the focused Sidebar resize report. Existing width/density tokens and
+Sidebar/rail/tree crop geometry remain unchanged.

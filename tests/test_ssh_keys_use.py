@@ -31,7 +31,12 @@ class TerminalPassphraseTests(unittest.TestCase):
         (root / "srv").mkdir()
         self.server.__enter__()
         self.addCleanup(self.server.__exit__)
-        self.key = K.generate_key(root / "keys" / "id_ed25519", comment="t", passphrase=PASS)
+        # OpenSSH prints only 100 bytes of this filename in its passphrase prompt.
+        # Positive autofill tests need an unambiguous full identity; server and
+        # known_hosts deliberately keep the caller's possibly long TMPDIR.
+        key_directory = tempfile.TemporaryDirectory(prefix="ophion-key-", dir="/tmp")
+        self.addCleanup(key_directory.cleanup)
+        self.key = K.generate_key(Path(key_directory.name) / "id_ed25519", comment="t", passphrase=PASS)
         (root / "srv" / ".ssh").mkdir(mode=0o700)
         (root / "srv" / ".ssh" / "authorized_keys").write_text(self.key.public_line + "\n")
         self.known = root / "known_hosts"
@@ -81,6 +86,33 @@ class TerminalPassphraseTests(unittest.TestCase):
         pump(0.5)
         self.assertEqual(len(fed), 1)  # the second prompt is left to the user
         self.assertEqual(self.server.sessions_opened, 0)
+
+    def test_truncated_long_key_prompt_never_requests_or_feeds_a_saved_passphrase(self) -> None:
+        from ophion import ssh_keys as K
+        from ophion.auth_flow import passphrase_prompt
+
+        # Deliberately exceed OpenSSH's displayed filename without shortening the
+        # requested identity or accepting a prefix as evidence of identity.
+        path = Path(self.tmp.name) / ("long-key-directory-" * 7) / "id_ed25519"
+        self.key = K.generate_key(path, comment="long", passphrase=PASS)
+        (Path(self.server.root) / ".ssh" / "authorized_keys").write_text(self.key.public_line + "\n")
+        self.assertGreater(len(os.fsencode(path)), 100)
+        tab, asked, fed = self.open(PASS)
+        self.assertTrue(pump(15, until=lambda: passphrase_prompt(tab._terminal_tail(tab._terminal)) is not None))
+        displayed = passphrase_prompt(tab._terminal_tail(tab._terminal))
+        self.assertEqual(displayed, os.fsdecode(os.fsencode(path)[:100]))
+        self.assertNotEqual(displayed, str(path))
+        self.assertTrue(pump(2, until=lambda: tab._passphrase_check_id == 0))
+        self.assertEqual(asked, [])
+        self.assertEqual(fed, [])
+        self.assertEqual(self.server.sessions_opened, 0)
+        self.assertFalse(tab._authenticated)
+        # The unanswered local ssh prompt remains usable by the user.
+        self.assertIsNotNone(tab._child_pid)
+        tab._terminal.feed_child((PASS + "\n").encode())
+        self.assertTrue(pump(15, until=lambda: self.server.sessions_opened > 0), "manual key login failed")
+        self.assertEqual(asked, [])
+        self.assertEqual(fed, [(PASS + "\n").encode()])
 
 
 @unittest.skipUnless(display_available(), "needs a display")

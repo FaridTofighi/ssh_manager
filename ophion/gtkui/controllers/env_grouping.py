@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from copy import copy
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Callable, Sequence
 
@@ -114,30 +115,39 @@ def environment_rows(rows: Sequence[TreeRow], registry: EnvironmentRegistry,
     resolved = {}
     styles = {env.name: (registry.color_of(env), badge_text(env)) for env in registry.items}
     unknown: set[str] = set()
-    for top in rows:
-        for row in top.walk():
-            if row.kind is not RowKind.HOST:
-                continue
-            raw = (row.host.metadata or {}).get("environment", "") if row.host else ""
-            value = "" if raw is None else str(raw)
-            if value not in resolved:
-                resolved[value] = registry.resolve(value)
-            env = resolved[value]
-            values[id(row)] = (value, env)
-            if value and env is None:
-                unknown.add(value)
+
+    def resolve(row):
+        raw = (row.host.metadata or {}).get("environment", "") if row.host else ""
+        value = "" if raw is None else str(raw)
+        if value not in resolved:
+            resolved[value] = registry.resolve(value)
+        return value, resolved[value]
+
+    if grouped:
+        for top in rows:
+            for row in top.walk():
+                if row.kind is not RowKind.HOST:
+                    continue
+                value, env = values[id(row)] = resolve(row)
+                if value and env is None:
+                    unknown.add(value)
 
     def decorated(row: TreeRow, scope: str = "") -> TreeRow:
-        value, env = values[id(row)]
+        value, env = values[id(row)] if grouped else resolve(row)
         color, badge = styles[env.name] if env else ("", "")
-        return replace(row, env_name=env.name if env else "", env_color=color,
-                       env_badge=badge, env_scope=scope, children=[],
-                       tooltip=row.tooltip + ("\n" + _("Environment: {name}").format(name=env.name) if env else ""))
+        result = copy(row)
+        result.env_name, result.env_color = env.name if env else "", color
+        result.env_badge, result.env_scope, result.children = badge, scope, []
+        result.tooltip = row.tooltip + ("\n" + _("Environment: {name}").format(name=env.name) if env else "")
+        return result
 
     def folders(row: TreeRow) -> TreeRow:
         if row.kind is RowKind.HOST:
             return decorated(row)
-        return replace(row, children=[folders(child) for child in row.children], env_scope="")
+        result = copy(row)
+        result.children = [folders(child) for child in row.children]
+        result.env_scope = ""
+        return result
 
     if not grouped:
         return [folders(row) for row in rows]

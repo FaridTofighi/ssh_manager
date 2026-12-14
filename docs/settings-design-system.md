@@ -5,6 +5,36 @@ extends these components to existing resource managers and operations tools.
 Settings action-group compatibility functions delegate to shared native helpers;
 the accepted Settings composition and behavior remain unchanged.
 
+## Saved credential selection (corrective standard, 2026-12-12)
+
+Use `widgets.credential_picker.CredentialPicker` for compatible single-credential
+selection, supplied with authoritative non-secret `CredentialChoice` metadata.
+Quick Connect is the first consumer; existing Host selectors are not redesigned.
+Native model/filter rows contain a credential icon and separate primary name and
+secondary username cells. Search matches names/usernames, never IDs or secrets.
+No authentication type is inferred from absent metadata. Native arrow navigation
+is distinct from click/Enter commitment. Search/population never choose a credential.
+
+The selected card replaces the list, names the effective ID's metadata and exposes
+an explicit selected label/checkmark. Its trailing Clear selection icon reserves
+space, remains visible without hover, strengthens on hover/focus and returns focus
+to search. Clear is not deletion. A single pure selection state is authoritative
+for both card and form; refresh updates renamed records by ID and invalidates
+missing/ineligible ones without selecting a replacement. The owner supplies registry
+refreshes and performs final secure validation; the widget cannot resolve secrets.
+
+Use a bounded independent list scroller, density-derived row padding, ellipsis and
+full plain-text metadata tooltips. Manage credentials is a compact secondary action.
+Quick Connect keeps its semantic description/header and response/footer outside an
+explicit scrolling form, with initial Address section reveal and destroy-safe idle
+cleanup. The opt-in compact management shell is reused; do not change generic
+Settings cards, SearchableList or BaseDialog sizing for unrelated consumers.
+
+Previous Credential Picker UI: REJECTED BY OWNER.
+Corrected visual and interactive UI testing: DEFERRED TO OWNER — EXPLICITLY AUTHORIZED.
+Intentional picker and Quick Connect geometry changes await consolidated owner
+inspection and reference maintenance. No approved artifacts or CI rules change.
+
 ## Inventory destination selection
 
 `GroupPickerDialog` is the reusable Choose destination surface. Its public
@@ -226,3 +256,29 @@ The owner's 2026-12-08 mission waives GUI/visual validation only for this redesi
 No GUI tests, screenshots, snapshots or reference candidates were run/generated
 for this mission. Existing CI tests and reference governance remain unchanged;
 intentional Host reference deltas require future consolidated maintenance.
+
+## Stable page ownership — architecture recovery, 2026-12-12
+
+Settings/Host shared footer mounting opts BaseDialog consumers into owned scrolling.
+The retained navigation, page stack and registered response buttons stay outside
+an automatic whole-body wrapper. Host's existing explicit clamp-only override is
+preserved. Page switching and density changes do not reconstruct fields or drafts.
+The existing reversible wide-label policy remains; sixteen characters is a wide
+form-column budget, not a universal window minimum.
+
+Native and MobaXterm import use one small `dialogs.import_layout` composition helper:
+nonhomogeneous stacks consider the current page; ordinary forms own a page scroller,
+while table, mapping and report pages keep their existing viewports. Long complete
+names/mappings can scroll horizontally. Compose wrappers before mapping and never
+show_all retained conditional controls as part of resizing. Import planning,
+credentials, cancellation, checked commits and reports remain authoritative.
+
+Export's passphrase controls already expand through SecretEntry and vertical-box
+fill; no protection/default/encryption change was needed. Quick Connect retains its
+explicit form scroller, selected CredentialPicker card and persistent Connect/Cancel.
+Destination selection retains its tree-owned scroller and operation-specific identity
+validation. HostPicker search Enter now invokes the existing selection action,
+without activating the enclosing dialog's Save response.
+
+See [UI/UX baseline §23](ui-ux-baseline.md#23-master-ui-architecture-recovery--2026-12-12)
+for source evidence, unchanged intentional dimensions and pending runtime acceptance.

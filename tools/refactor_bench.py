@@ -103,6 +103,14 @@ def main(argv: List[str]) -> int:
             old_runs.append(measure(tree, startup))
             new_runs.append(measure(ROOT, startup))
     before, now = medians(old_runs), medians(new_runs)
+    if report := os.environ.get("OPHION_BENCH_REPORT"):
+        Path(report).write_text(json.dumps({
+            "reference": tag, "repeat": REPEAT, "rounds": ROUNDS,
+            "limit": LIMIT, "floor_ms": FLOOR_MS,
+            "reference_rounds": old_runs, "current_rounds": new_runs,
+            "reference_medians": before, "current_medians": now,
+            "failures": check(now, before),
+        }, indent=2) + "\n", encoding="utf-8")
     for name in sorted(before):
         print(f"bench: {name:55} {before[name]:9.1f} -> {now.get(name, float('nan')):9.1f} ms")
     problems = check(now, before)

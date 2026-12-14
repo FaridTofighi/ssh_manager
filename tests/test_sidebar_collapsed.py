@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from ophion.config import GroupConfig, HostEntry
+from tests.stabilization_helpers import captured_group_choice
 
 
 def _display() -> bool:
@@ -353,7 +354,7 @@ class WindowTests(unittest.TestCase):
 
     def test_move_host_reveals_the_target(self) -> None:
         self.win.tree.select_host("prod", "web.conf", "web-01")
-        with mock.patch.object(type(self.win.hosts), "pick_group", return_value=("staging", "hosts.conf", False)):
+        with captured_group_choice(self.win.hosts, "staging", "hosts.conf"):
             self.win.hosts.move_selected()
         self.assertEqual(self.selected_text(), ["web-01"])
         self.assertIn(("child", "staging", "hosts.conf"), self.view.expanded_keys)

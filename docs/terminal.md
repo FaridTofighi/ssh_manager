@@ -191,3 +191,51 @@ and screen's own variables. `ssh` sends `TERM` to the server, and a server
 without that terminfo entry fails with "'tmux-256color': unknown terminal type"
 in `clear`, `less`, `top` …. A profile's own `TERM` (profile environment
 variables) still wins. Code: `local_shell.terminal_env`.
+
+
+## SSH connection failures and close protection
+
+A failed SSH attempt stays in its Session Tab. The foreground failure opens a
+modeless **Connection timed out**, authentication, network, trust or transport
+error dialog with the available host/address/port/account metadata. Configured
+timeout duration is shown only when supplied by the actual connector. Suggested
+network/service checks are guidance, not a confirmed cause. With an ambiguous
+proxy route, the dialog does not attribute the failure to a particular hop.
+
+**Dismiss** (also Escape/window close) retains the tab and its terminal output.
+**Retry connection** starts one new attempt for that session, using existing
+credential and trust rules. A host-verification failure has no generic Retry:
+resolve it through the existing trust workflow. **Close session** closes an ended
+pane/tab; if the requested scope includes another live pane or operation, normal
+close protection still applies. The dialog never reconnects automatically.
+
+Each attempt has one failure notification with a **Details** action. Background
+and bulk failures remain available there without opening many dialogs. At most
+one connection-error dialog is open per application window. Technical details
+and their Copy action contain only a classified outcome and available exit status,
+not raw SSH output, command arguments or authentication conversations.
+
+Session status, status-bar spinner, pane/tab indicators and Inventory use the
+completed lifecycle state. A native child PID alone is not proof of authentication;
+it remains a protected connecting resource until login succeeds or exit completes.
+The host header's independent TCP latency measurement is still a separate fact:
+its **Timeout** value is not evidence of an SSH login failure or success. Another
+live connection to the same Inventory identity remains connected when one fails.
+Last Connected changes only on the existing successful-connection path.
+
+Internal failure cleanup does not ask to close active sessions. Explicitly closing
+a live connection or pending attempt still does. Native child and Paramiko callback
+generation guards reject old results after reconnect. A Paramiko network call
+already in progress may finish at its configured timeout after cancellation;
+its result is retired and any returned client is closed, never adopted by a new
+attempt. A password dialog returning after cancellation cannot begin authentication.
+Failed authenticated split panes retain their failure controls; ordinary clean
+remote exits preserve the existing automatic split-close behavior.
+
+
+Native authentication input is separate from authenticated session status. Typing
+and explicit paste into a still-running SSH authentication conversation stay with
+that exact terminal; they do not become Broadcast or Macro input. Asynchronous
+paste delivery revalidates the owning connection and generation. A connecting
+secondary pane is not a destination for peer Broadcast or Macro playback. Existing
+connected-session routing and membership remain unchanged.

@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 from tests.gtk_window_fixture import display_available
+from tests.stabilization_helpers import captured_group_choice
 
 
 class KeyRemapTests(unittest.TestCase):
@@ -86,17 +87,58 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(self.saved()[1], {"prod::web.conf::www-01": "#aa3344"})
 
     def test_moved_hosts_keep_their_colour(self) -> None:
+        from copy import deepcopy
+
+        from ophion.credentials import CredentialStore
+        from ophion.secure_store import InMemoryKeyring, SecureStore
+
+        original = deepcopy(self.h.host("web-01"))
+        original.metadata["environment"] = "Production"
+        self.assertTrue(self.win.manager.update_host("prod", "web.conf", "web-01", original)[0])
+        self.win.tree.rebuild(refresh=True)
+        original = deepcopy(self.h.host("web-01"))
+        credentials = CredentialStore(SecureStore(InMemoryKeyring()),
+                                      path=self.h.sandbox.root / "move-credentials.json")
+        self.win._credential_store = credentials
+        credential = credentials.add("Synthetic move credential", "test-user", "synthetic-password")
+        old_key = self.win.creds.credential_key(original)
+        credentials.bind_host(old_key, credential.id)
+        self.h.star("web-01")
         self.h.select("web-01")
-        with mock.patch.object(self.win.hosts, "pick_group", return_value=("staging", "hosts.conf", False)):
+        with captured_group_choice(self.win.hosts, "staging", "hosts.conf"):
             self.win.hosts.move_selected()
+        moved = self.h.host("web-01")
+        self.assertEqual((moved.parent_group, moved.child_group), ("staging", "hosts.conf"))
+        self.assertEqual((moved.id, moved.options, moved.metadata),
+                         (original.id, original.options, original.metadata))
+        new_key = self.win.creds.credential_key(moved)
+        self.assertEqual(credentials.binding_for_host(new_key), credential.id)
+        self.assertEqual(credentials.get_password(credential.id), "synthetic-password")
+        self.assertTrue(self.win.favorites.is_favorite_host(moved))
+        if self.store:
+            self.assertEqual(new_key, old_key)
+        else:
+            self.assertNotEqual(new_key, old_key)
+            self.assertIsNone(credentials.binding_for_host(old_key))
         self.assertEqual(self.color("staging", "hosts.conf", "web-01"), "#aa3344")
         self.h.select("web-01", "web-02")
-        with mock.patch.object(self.win.hosts, "pick_group", return_value=("prod", "db/primary.conf", False)):
+        with captured_group_choice(self.win.hosts, "prod", "db/primary.conf"):
             self.win.hosts.bulk_move_selected()
         self.assertEqual(self.color("prod", "db/primary.conf", "web-01"), "#aa3344")
         self.win.dnd._drop_hosts([{"parent": "prod", "child": "db/primary.conf", "alias": "web-01"}],
                                  {"type": "child", "parent": "staging", "child": "hosts.conf"})
         self.assertEqual(self.colors.host_colors, {"staging::hosts.conf::web-01": "#aa3344"})
+
+    def test_move_refuses_uncaptured_destination_without_metadata_changes(self) -> None:
+        self.h.select("web-01")
+        before = self.saved()
+        with mock.patch.object(self.win.hosts, "pick_group", return_value=("staging", "hosts.conf", False)), \
+                mock.patch.object(self.win.manager, "move_hosts") as move:
+            self.win.hosts.move_selected()
+        move.assert_not_called()
+        self.assertEqual(self.saved(), before)
+        self.assertEqual((self.h.host("web-01").parent_group, self.h.host("web-01").child_group),
+                         ("prod", "web.conf"))
 
     def test_renamed_and_moved_groups_keep_their_colours(self) -> None:
         self.win.tree.select_parent_group("prod")

@@ -15,6 +15,7 @@ from ..i18n import _
 from ..theme.density import active
 from ..theme.settings import geometry
 from ..widgets.icon_button import set_accessible_name
+from .base import BaseDialog
 from .settings_layout import SettingsPage, SettingsPageLayout
 
 
@@ -45,6 +46,12 @@ def _label(text: str, style: str = "") -> Gtk.Label:
     if style:
         label.get_style_context().add_class(style)
     return label
+
+
+class _ConfigurationPage(SettingsPage):
+    """Configuration pages use the shell's persistent title and description."""
+
+    _inline_header = False
 
 
 class PreferencesLayout(SettingsPageLayout):
@@ -150,18 +157,17 @@ class PreferencesLayout(SettingsPageLayout):
 
     def new_page(self, page_id: str, title: str, description: str = "") -> SettingsPage:
         self._descriptions[page_id] = description
-        page = SettingsPage(page_id, title, description)
-        # The shared header is fixed, outside each existing page's scrolling body.
-        for child in page.body.get_children():
-            page.body.remove(child)
+        page = _ConfigurationPage(page_id, title, description)
         page.body.set_border_width(geometry(active()).page_padding)
         page.body.set_spacing(geometry(active()).gap)
         return self.add_page(page)
 
     def add_page(self, page: SettingsPage) -> SettingsPage:
-        super().add_page(page)
-        row = self._rows[page.page_id]
-        row.remove(row.get_child())
+        return super().add_page(page)
+
+    def _navigation_row(self, page: SettingsPage) -> Gtk.ListBoxRow:
+        row = Gtk.ListBoxRow()
+        row.page_id = page.page_id
         content = Gtk.Box(spacing=10)
         group, icon, _keywords = self.page_metadata.get(
             page.page_id, (len(self.page_groups) - 1, "preferences-system-symbolic", ""))
@@ -175,9 +181,7 @@ class PreferencesLayout(SettingsPageLayout):
         row.add(content)
         set_accessible_name(row, page.title)
         row.set_tooltip_text(page.title)
-        self._sidebar.invalidate_sort()
-        self._sidebar.invalidate_headers()
-        return page
+        return row
 
     def show_page(self, page_id: str) -> None:
         if page_id in self._pages:
@@ -232,6 +236,9 @@ class PreferencesLayout(SettingsPageLayout):
         if group is None or group == previous:
             row.set_header(None)
         else:
+            header = row.get_header()
+            if isinstance(header, Gtk.Label) and header.get_text() == group.upper():
+                return
             label = _label(group.upper(), "settings-eyebrow")
             label.set_margin_top(14)
             label.set_margin_bottom(8)
@@ -245,6 +252,8 @@ class PreferencesLayout(SettingsPageLayout):
 
     def mount_footer(self, dialog: Gtk.Dialog) -> None:
         """Keep GTK's registered response buttons, in the fixed main-column footer."""
+        if isinstance(dialog, BaseDialog):
+            dialog.use_owned_scrolling()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             area = dialog.get_action_area()

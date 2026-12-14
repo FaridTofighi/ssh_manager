@@ -414,6 +414,24 @@ def main(argv=None) -> int:
     print(f"toast_shown: {ok} after {time.monotonic() - started:.2f}s")
     print(f"toasts_visible: {[m.text for m in win._toasts.visible]}")
     print(f"history: {[m.text for m in win._toasts.history.items()][:6]}")
+    failure_dialog = getattr(win.sessions, '_connection_error_dialog', None)
+    print(f"failure_dialog_shown: {failure_dialog is not None and failure_dialog.get_visible()}")
+    print(f"failure_dialog_modal: {failure_dialog.get_modal() if failure_dialog is not None else None}")
+    failed_tabs = tuple(win.terminal_tabs.tabs())
+    if failure_dialog is not None:
+        failure_dialog.dismiss_button.clicked()
+        pump(1.0, until=lambda: not failure_dialog.get_visible())
+    print(f"failure_dismiss_retained_tabs: {tuple(win.terminal_tabs.tabs()) == failed_tabs}")
+    # Isolate the sticky error before computing click coordinates. Otherwise the
+    # unrelated Opening toast may expire between XTest motion and button press.
+    from ophion.gtkui.theme.tokens import Level
+    for message in tuple(win._toasts.visible):
+        if message.level is not Level.ERROR:
+            win._toasts.dismiss(message.id)
+    settled = pump(2.0, until=lambda: all(
+        toast.message.level is Level.ERROR and toast.get_child_revealed()
+        for toast in win._toast_overlay._stack.get_children()))
+    print(f"error_toast_layout_settled: {settled}")
     from ophion.gtk_terminal import TerminalTab as _TT
     _tabs = []
 

@@ -430,7 +430,6 @@ class EncryptedFileKeyring:
         return (json.dumps(dict(self._header(), nonce=nonce, data=sealed), indent=1) + "\n").encode("utf-8")
 
     def _change(self, apply) -> None:
-        import contextlib
         import fcntl
 
         from .keybox import write_private_atomic
@@ -443,8 +442,7 @@ class EncryptedFileKeyring:
             except OSError as exc:
                 raise KeyringError(f"The password file cannot be locked ({exc.strerror or exc}).") from None
             try:
-                with contextlib.suppress(OSError):
-                    fcntl.flock(handle, fcntl.LOCK_EX)
+                fcntl.flock(handle, fcntl.LOCK_EX)
                 self._reload(force=True)  # what another instance wrote meanwhile
                 if self.error:
                     raise KeyringError("Password file is locked; refusing to overwrite it.")

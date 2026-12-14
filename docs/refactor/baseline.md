@@ -417,3 +417,64 @@ No current-image promotion or regeneration-authenticity requirement is introduce
 Earlier absent-reference and historical failure records above remain historical.
 Activation alone does not establish full-gate or remote CI success; actual results
 and final Step9 disposition are recorded in development state and the Mission02 report.
+
+### Recovery candidate preparation — 2026-12-12, not activated
+
+The owner accepted34 application-review items at `3d26e2b4112e23c535c55ae3625959ffbca5186c`
+and separately authorized candidate generation/full validation. Activation remains
+unauthorized. Existing approved source `a57985e9963def1fbcc515562467ad2307c2aa4c`,
+its ZIP/manifest/approval registry and comparator remain unchanged.
+
+The candidate preserves the exact118-scene version2 artifact/manifest contract.
+An additional64-scene supplement uses the same `ui_snapshots` capture architecture,
+opt-in `run(..., recovery=True)` and synthetic public metadata with operation guards.
+It covers16 management/configuration/operations states in Light/Dark and both densities.
+It is separate evidence, not an expanded approved registry or alternate comparator.
+Default CLI and all existing scenarios are retained. Any future CI approval-schema
+extension for supplementary coverage needs an explicit governed decision.
+
+Capture provenance binds exact accepted product bytes to a read-only archive and
+hashed tooling overlay from `85f10f0`; current post-review product fixes are excluded.
+`Gtk.Container.add` avoids invoking a dialog's domain Add method when restoring its
+capture container. The Sidebar fixture triggers GTK's actual overlay fade through a
+one-pixel adjustment and restores the exact original scroll in finally; the existing
+mapped/full-opacity readiness predicate is unchanged. Initial missing-scene evidence
+is retained. Successful scene generation does not dismiss GDK warnings or establish
+that all pixel differences are intended.
+
+External candidate review package, hashes, full inventory and comparison classification:
+`/home/farid/Documents/ophion-evidence/ui-final-acceptance-20261212/`.
+Do not activate this source-bound candidate as if it included later footer/popover/
+recording-status corrections. Those need scoped reacceptance and an appropriate
+subsequent candidate disposition. Full mandatory validation is not green.
+
+### Engineering stabilization evidence — 2026-12-12
+
+The historical benchmark remains seven alternating reference/current rounds,
+five samples per Inventory operation, best-of-five startup, and the unchanged
+conjunction of more than 10% and more than 5ms regression. Optional
+`OPHION_BENCH_REPORT=/absolute/new-report.json` retains all round measurements,
+medians and the same verdict from `tools/refactor_bench.py check`; it does not
+replace the stored baseline, alter sampling or waive a failure. Use a new external
+path for each run and avoid concurrent heavyweight validation. Controlled four-source
+attribution and the final gate's raw rounds are in the external stabilization evidence.
+
+Snapshot tooling now waits for actual native paint after restoring overlay-scrollbar
+positions and preserves GtkPopover ownership when moving content to an offscreen
+window. Success and exception paths restore anchors, visibility and action ownership.
+Native critical diagnostics are not suppressed. The 118 legacy and 64 opt-in supplemental
+scenarios, three-process byte-equality checks, comparator, masks and approved artifacts
+remain unchanged. The historical tree-crop dimension assertion is retained pending
+an explicit owner contract decision; current narrower content includes an Activity Rail
+within the same total Sidebar allocation.
+
+Do not use `regenerate --tag` as an unapproved-candidate generator: that command
+reproduces an already approved source. A future candidate must render a verified
+immutable archive of its exact corrected source through the existing renderer,
+authenticate its draft manifest and ZIP, and remain explicitly unapproved until the
+owner makes a separate activation decision. Engineering blockers and scoped owner
+reacceptance precede a new consolidated candidate. The older 182-image package remains
+bound to `3d26e2b` and is not relabeled as the stabilized implementation.
+
+Evidence and the proposed, unexecuted candidate/integration procedure:
+`/home/farid/Documents/ophion-evidence/engineering-stabilization-20261212/`.

@@ -37,8 +37,23 @@ def let_shrink(widget: Gtk.Widget, column: Collection[Gtk.Widget] = ()) -> None:
         widget.forall(lambda child: let_shrink(child, column))
 
 
+def _page_header(body: Gtk.Box, title: str, description: str) -> None:
+    heading = Gtk.Label(label=title)
+    heading.set_xalign(0.0)
+    heading.get_style_context().add_class("title-1")
+    body.pack_start(heading, False, False, 0)
+    if description:
+        desc = Gtk.Label(label=description)
+        desc.set_xalign(0.0)
+        desc.set_line_wrap(True)
+        desc.get_style_context().add_class("section-description")
+        body.pack_start(desc, False, False, 0)
+
+
 class SettingsPage(Gtk.ScrolledWindow):
     """One scrollable page with a consistent header."""
+
+    _inline_header = True
 
     def __init__(self, page_id: str, title: str, description: str = "") -> None:
         Gtk.ScrolledWindow.__init__(self)
@@ -47,16 +62,8 @@ class SettingsPage(Gtk.ScrolledWindow):
         self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.M)
         self.body.set_border_width(Space.L)
-        heading = Gtk.Label(label=title)
-        heading.set_xalign(0.0)
-        heading.get_style_context().add_class("title-1")
-        self.body.pack_start(heading, False, False, 0)
-        if description:
-            desc = Gtk.Label(label=description)
-            desc.set_xalign(0.0)
-            desc.set_line_wrap(True)
-            desc.get_style_context().add_class("section-description")
-            self.body.pack_start(desc, False, False, 0)
+        if self._inline_header:
+            _page_header(self.body, title, description)
         Gtk.ScrolledWindow.add(self, self.body)
 
     def append(self, widget: Gtk.Widget, *, expand: bool = False) -> Gtk.Widget:
@@ -66,8 +73,19 @@ class SettingsPage(Gtk.ScrolledWindow):
         return widget
 
 
+def _page_navigation_row(page: SettingsPage) -> Gtk.ListBoxRow:
+    row = Gtk.ListBoxRow()
+    label = Gtk.Label(label=page.title)
+    label.set_xalign(0.0)
+    row.add(label)
+    row.page_id = page.page_id
+    return row
+
+
 class SettingsPageLayout(Gtk.Box):
     """Navigation sidebar on the start side, pages in a stack."""
+
+    _navigation_row = staticmethod(_page_navigation_row)
 
     def __init__(self) -> None:
         Gtk.Box.__init__(self, orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
@@ -92,11 +110,7 @@ class SettingsPageLayout(Gtk.Box):
 
     def add_page(self, page: SettingsPage) -> SettingsPage:
         self._stack.add_named(page, page.page_id)
-        row = Gtk.ListBoxRow()
-        label = Gtk.Label(label=page.title)
-        label.set_xalign(0.0)
-        row.add(label)
-        row.page_id = page.page_id  # type: ignore[attr-defined]
+        row = self._navigation_row(page)
         self._sidebar.add(row)
         self._pages[page.page_id] = page
         self._rows[page.page_id] = row

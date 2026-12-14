@@ -21,6 +21,7 @@ from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
 from ..constants import Icons  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..menu_spec import MenuItemSpec, MenuSection  # noqa: E402
+from ..shell_presentation import set_full_text, status_label  # noqa: E402
 from ..theme.tokens import Size, Space  # noqa: E402
 from ..widgets.icon_button import IconButton, IconToggleButton, set_accessible_name  # noqa: E402
 from ..widgets.icons import make_icon  # noqa: E402
@@ -67,9 +68,7 @@ class RdpToolbar(Gtk.Box):
             self.buttons[key] = widget
             return widget
 
-        self.status = Gtk.Label()
-        self.status.set_xalign(0.0)
-        self.status.get_style_context().add_class("dim-label")
+        self.status = status_label()
         bar.pack_start(self.status, True, True, 0)
         items = [
             button("send_keys", Icons.INTERRUPT, _("Send Ctrl+Alt+Del"), lambda: self._call(self.on_send_keys)),
@@ -197,7 +196,7 @@ class RdpToolbar(Gtk.Box):
                 widget.set_tooltip_text(reason)
 
     def set_status(self, text: str) -> None:
-        self.status.set_text(text)
+        set_full_text(self.status, text)
 
     def set_keyboard_state(self, grabbed: bool, hint: str) -> None:
         widget = self.buttons["keyboard"]

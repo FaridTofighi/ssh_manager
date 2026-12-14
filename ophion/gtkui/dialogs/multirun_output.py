@@ -19,17 +19,29 @@ def initial_split(paned: Gtk.Paned, fraction: float) -> None:
     """Set an initial proportion once, leaving later user resizing untouched."""
     def allocated(widget: Gtk.Paned, allocation) -> None:
         span = allocation.width if widget.get_orientation() == Gtk.Orientation.HORIZONTAL else allocation.height
-        if span > 1:
+        if widget.get_mapped() and span > 1:
             widget.disconnect(handler)
+            widget.disconnect(mapped)
             widget.set_position(round(span * fraction))
 
     handler = paned.connect("size-allocate", allocated)
+    # Gtk.Stack can allocate hidden children at a temporary width. Wait for the
+    # first allocation after mapping, then leave every user adjustment intact.
+    mapped = paned.connect("map", lambda widget: widget.queue_resize())
 
 
 def size_viewport(viewport: Gtk.ScrolledWindow, *, options: bool = False, rows: int = 2) -> None:
     """Small density-aware minima, with bounded scrolling only for expanded options."""
     def density(_widget: Gtk.Widget) -> None:
-        viewport.set_min_content_height(Size.BUTTON if options else rows * Size.BUTTON)
+        minimum = 3 * Size.BUTTON if options else rows * Size.BUTTON
+        child = viewport.get_child()
+        if isinstance(child, Gtk.TextView):
+            metrics = child.get_pango_context().get_metrics(None, None)
+            line = (metrics.get_height() + Pango.SCALE - 1) // Pango.SCALE
+            minimum = max(minimum, 2 * line)
+        if options:
+            viewport.set_max_content_height(-1)
+        viewport.set_min_content_height(minimum)
         if options:
             viewport.set_max_content_height(3 * Size.BUTTON)
 
@@ -59,12 +71,20 @@ class ResultIdentity(Gtk.Box):
         self.state.set_text(message)
 
 
+def build_output_identity(view: ResultsView, output: Gtk.Box) -> None:
+    view.output_heading = Gtk.Label(label=_("Select a host to inspect its output"), xalign=0)
+    view.output_heading.set_ellipsize(Pango.EllipsizeMode.END)
+    view.output_heading.set_width_chars(1)
+    view.output_heading.get_style_context().add_class("section-title")
+    output.pack_start(view.output_heading, False, False, 0)
+    view.inspector = ResultIdentity()
+    output.pack_start(view.inspector, False, False, 0)
+
+
 class OutputPresentation:
     """Own output-only layout state; the ResultsView keeps its models and callbacks."""
 
     def __init__(self, view: ResultsView, text_view: Callable, scrolled: Callable) -> None:
-        from .multirun_layout import build_output_identity
-
         self.view = view
         self.progress: Gtk.ProgressBar | None = None
         self.actions: Gtk.Widget | None = None

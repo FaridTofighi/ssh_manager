@@ -253,8 +253,8 @@ class ControllerTests(unittest.TestCase):
     def test_in_session_password_change_updates_only_the_host_password(self) -> None:
         self.creds.save_host_password(self.web, SECRET)
         self.secure.set("web.internal", 22, "ops", "legacy-pw")
-        self.assertTrue(self.creds.save_detected_password_change(self.web, "changed-in-shell"))
-        self.assertEqual(self.creds.resolve_password(self.web).password, "changed-in-shell")
+        self.assertFalse(self.creds.save_detected_password_change(self.web, "changed-in-shell"))
+        self.assertEqual(self.creds.resolve_password(self.web).password, SECRET)
         self.assertEqual(self.secure.get("web.internal", 22, "ops"), "legacy-pw")
         self.assertEqual(self.store.get_password(self.shared.id), "shared-pw")
 
@@ -423,7 +423,7 @@ class TabFlowTests(unittest.TestCase):
         self.login(tab)
         self.offers[-1].on_done(Decision.DONT_SAVE)  # also what Escape does
         self.assertEqual(self.service.saved, [])
-        tab._set_status("Disconnected", False)
+        tab._on_child_exited(tab._terminal, 0)  # release the actual synthetic child before reconnect
         tab.reconnect()
         _argv, envv = self.started(tab)
         self.assertIn(f"SSHPASS={SECRET}", envv)  # this tab keeps using it

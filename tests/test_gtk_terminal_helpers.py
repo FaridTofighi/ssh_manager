@@ -209,7 +209,8 @@ class GtkTerminalHelperTests(unittest.TestCase):
         TerminalTab._observe_terminal_input(dummy, term, "new-secret\r")
         TerminalTab._observe_terminal_input(dummy, term, "new-secret\r")
 
-        self.assertEqual(staged, [("new-secret", term)])
+        self.assertEqual(staged, [])
+        self.assertIsNone(dummy._password_change_tracker.pending_candidate)
 
     def test_password_change_poll_persists_success_output(self) -> None:
         persisted = []
@@ -234,7 +235,7 @@ class GtkTerminalHelperTests(unittest.TestCase):
         result = TerminalTab._poll_password_change_output(dummy)
 
         self.assertFalse(result)
-        self.assertEqual(persisted, ["new-secret"])
+        self.assertEqual(persisted, [])
         self.assertEqual(dummy._password_prompt_poll_source_id, 0)
 
     def test_auth_failure_output_detects_permission_denied_retry_prompt(self) -> None:
@@ -341,6 +342,7 @@ class GtkTerminalHelperTests(unittest.TestCase):
 
     def test_terminal_key_press_observes_input_even_with_commit_handler(self) -> None:
         observed = []
+        forwarded = []
         term = object()
         event = type("Event", (), {"keyval": Gdk.KEY_n, "state": 0, "string": "n"})()
         dummy = type(
@@ -349,7 +351,7 @@ class GtkTerminalHelperTests(unittest.TestCase):
             {
                 "_session_active": True,
                 "_input_commit_handlers": {term: 1},
-                "_input_observer": None,
+                "_input_observer": lambda self, tab, text: forwarded.append((tab, text)),
                 "_observe_terminal_input": lambda self, observed_term, text: observed.append((observed_term, text)),
             },
         )()
@@ -357,9 +359,9 @@ class GtkTerminalHelperTests(unittest.TestCase):
         handled = TerminalTab._on_terminal_key_press(dummy, term, event)
 
         self.assertFalse(handled)
-        self.assertEqual(observed, [(term, "n")])
-        self.assertEqual(dummy._last_key_input[0], term)
-        self.assertEqual(dummy._last_key_input[1], "n")
+        self.assertEqual(observed, [])
+        self.assertEqual(forwarded, [(dummy, "n")])
+        self.assertFalse(hasattr(dummy, "_last_key_input"))
 
     def test_strip_ansi_removes_csi_osc_and_bell(self) -> None:
         text = "\x1b[31mred\x1b[0m\x1b]0;title\x07bell\x07\x1b]2;tab\x1b\\done"
