@@ -269,17 +269,7 @@ def _validate_endpoint(values: dict[str, list[str]]) -> None:
         raise LinkedSSHError('Invalid effective SSH port in linked route.')
 
 
-def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
-            user_config: Path | None = None, system_config: Path | None = None,
-            ssh: str | None = None, cancelled: Callable[[], bool] | None = None) -> Lease:
-    """Validate ordered IDs and return an unstarted native route/file lease.
-
-    Config paths default to the normal user/system files; explicit paths support
-    isolated profiles/tests. Match and executable/dynamic directives are rejected.
-    Neither credentials nor known-hosts files are read or changed by this helper.
-    """
-    preparation = _Preparation(cancelled)
-    preparation.check()
+def _explicit_legs(destination: HostEntry, hops: Sequence[HostEntry]) -> list[tuple[str, str]]:
     ids = [host.id for host in hops]
     if destination.protocol != 'ssh' or any(host.protocol not in {'ssh', 'sftp'} for host in hops):
         raise LinkedSSHError('Linked terminal routes require SSH destinations and SSH-capable hops.')
@@ -310,13 +300,32 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
     referenced = {item for host in (*hops, destination) for item in host.metadata.get('proxy_jump_ids', [])}
     if referenced != set(ids):
         raise LinkedSSHError('Unreferenced hosts in linked route.')
+    return [_leg(host, marker=bool(host.metadata.get('proxy_jump_ids'))) for host in (*hops, destination)]
+
+
+def validate_explicit(destination: HostEntry, hops: Sequence[HostEntry]) -> None:
+    """Validate Inventory inputs only; no files, processes or effective-config claims."""
+    _explicit_legs(destination, hops)
+
+
+def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
+            user_config: Path | None = None, system_config: Path | None = None,
+            ssh: str | None = None, cancelled: Callable[[], bool] | None = None) -> Lease:
+    """Validate ordered IDs and return an unstarted native route/file lease.
+
+    Config paths default to the normal user/system files; explicit paths support
+    isolated profiles/tests. Match and executable/dynamic directives are rejected.
+    Neither credentials nor known-hosts files are read or changed by this helper.
+    """
+    preparation = _Preparation(cancelled)
+    preparation.check()
+    legs = _explicit_legs(destination, hops)
     program = shutil.which(ssh or 'ssh')
     if program is None:
         raise LinkedSSHError('OpenSSH is unavailable.')
     program = str(Path(program).resolve())
     user = Path(user_config) if user_config is not None else Path.home() / '.ssh' / 'config'
     system = Path(system_config) if system_config is not None else Path('/etc/ssh/ssh_config')
-    legs = [_leg(host, marker=bool(host.metadata.get('proxy_jump_ids'))) for host in (*hops, destination)]
     preparation.check()
     directory = Path(tempfile.mkdtemp(prefix='ophion-linked-'))
     lease = Lease(directory, [])

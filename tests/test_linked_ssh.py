@@ -538,3 +538,95 @@ def test_lease_destination_endpoint_uses_final_effective_configuration(tmp_path)
         assert lease.argv[-1] == 'target.invalid'
         options['user_config'].write_text('Host *\n HostName changed.invalid\n')
         assert lease.destination_endpoint == ('final.invalid', 2207, 'final_user')
+
+
+def test_closing_native_pty_at_pending_hop_auth_ends_owned_descendants(tmp_path, monkeypatch):
+    import signal
+    import time
+    from tests.fake_sftp import _Server
+    empty_requests = []
+    original_auth = _Server.check_auth_password
+    def observe_auth(server, username, password):
+        empty_requests.append(password == '')
+        return original_auth(server, username, password)
+    monkeypatch.setattr(_Server, 'check_auth_password', observe_auth)
+    with ExitStack() as stack:
+        route = Route(tmp_path, stack, hops=2, aliases=True)
+        lease = lease_for(route)
+        process = start(route, lease)
+        route.trust(process, 0)
+        process.expect_exact(f"{route.nodes[0][2]}@{route.nodes[0][4]}'s password:")
+        def running(pid):
+            try:
+                return Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0] != 'Z'
+            except FileNotFoundError:
+                return False
+        pending, owned = [process.pid], []
+        while pending:
+            owned.extend(pending)
+            children = []
+            for pid in pending:
+                path = Path(f'/proc/{pid}/task/{pid}/children')
+                if path.exists():
+                    children.extend(int(value) for value in path.read_text().split())
+            pending = children
+        assert len(owned) >= 3
+        # Emergency fixture cleanup only runs after the native-close assertion.
+        def cleanup():
+            for pid in owned:
+                if running(pid):
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+        stack.callback(cleanup)
+        # Close only the controlling PTY master. pexpect.close() would send
+        # additional signals and conceal whether native terminal teardown works.
+        process.ptyproc.fileobj.close()
+        process.ptyproc.closed = process.closed = True
+        process.ptyproc.fd = process.child_fd = -1
+        deadline = time.monotonic() + 2
+        while any(running(pid) for pid in owned) and time.monotonic() < deadline:
+            time.sleep(.02)
+        assert not any(running(pid) for pid in owned), 'SSH descendants survived controlling PTY closure'
+        process.isalive()  # reap the direct child only after observing termination
+        # OpenSSH can submit an empty password when its native prompt sees EOF.
+        assert all(empty_requests)
+        assert len(empty_requests) == route.nodes[0][1].password_attempts
+        assert all(server.password_attempts == 0 for _name, server, _user, _password, _identity in route.nodes[1:])
+        assert all(server.sessions_opened == 0 for _name, server, _user, _password, _identity in route.nodes)
+        lease.close()
+        assert not lease.directory.exists()
+
+
+@pytest.mark.parametrize('case', ['valid', 'sftp', 'protocol', 'transfer', 'ids', 'guard', 'policy'])
+def test_validate_explicit_is_shared_and_performs_no_io(tmp_path, monkeypatch, case):
+    import ophion.linked_ssh as module
+    destination, hops, _options = simple(tmp_path)
+    if case == 'sftp':
+        hops[0].protocol = 'sftp'
+    elif case == 'protocol':
+        destination.protocol = 'sftp'
+    elif case == 'transfer':
+        hops[0].protocol = 'sftp'
+        hops[0].metadata['transfer'] = {'anonymous': True}
+    elif case == 'ids':
+        destination.metadata['proxy_jump_ids'] = ['missing']
+    elif case == 'guard':
+        destination.options.clear()
+    elif case == 'policy':
+        hops[0].options['PermitLocalCommand'] = 'no'
+    def no_io(*args, **kwargs):
+        pytest.fail('Pure explicit validation performed filesystem/process work')
+    monkeypatch.setattr(module.shutil, 'which', no_io)
+    monkeypatch.setattr(module.tempfile, 'mkdtemp', no_io)
+    monkeypatch.setattr(module.subprocess, 'run', no_io)
+    monkeypatch.setattr(module.os, 'open', no_io)
+    if case in {'valid', 'sftp'}:
+        assert module.validate_explicit(destination, hops) is None
+    else:
+        with pytest.raises(LinkedSSHError) as explicit:
+            module.validate_explicit(destination, hops)
+        with pytest.raises(LinkedSSHError) as prepared:
+            prepare(destination, hops)
+        assert str(prepared.value) == str(explicit.value)
