@@ -13,6 +13,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
 from ... import linked_ssh
+from ...linked_route_guard import unsupported as has_link_marker
 from ...host_utils import with_user
 from ...tasks import CancelToken
 from ...secure_store import SecureStoreError
@@ -40,7 +41,7 @@ def _route_key(key):
 
 
 def visible_extra(host, key):
-    return not (FIELD in host.metadata and key == "proxycommand" and host.options[key] == GUARD)
+    return not (str(key).lower() in {"proxycommand", "proxy_command"} and host.options[key] == GUARD)
 
 
 def _permitted(row):
@@ -62,9 +63,10 @@ class RouteDraft:
         self.graph = None
         raw = original.metadata.get(FIELD)
         self.ids = list(raw) if isinstance(raw, list) and all(isinstance(i, str) for i in raw) else []
-        self.needs_repair = FIELD in original.metadata and not (
+        marked = has_link_marker(original)
+        self.needs_repair = marked and not (
             valid_ids(raw) and guarded(original.protocol, original.options))
-        self.mode = ("linked" if FIELD in original.metadata else
+        self.mode = ("linked" if marked else
                      "manual" if any(_route_key(k) for k in original.options) else "direct")
 
     def current(self):

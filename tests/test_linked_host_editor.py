@@ -508,3 +508,15 @@ def test_credential_metadata_failure_blocks_verification_and_clears_summary(lab)
     assert not editor.validate(c.dialog)
     assert "private context" not in c.details.set_text.call_args.args[0] + c.summary.set_text.call_args.args[0]
     assert "Team login" not in c.details.set_text.call_args.args[0]
+
+
+def test_orphan_guard_requires_explicit_route_repair(lab):
+    original = replace(lab.dest, options={"proxycommand": GUARD}, metadata={})
+    state = editor.RouteDraft(lab.win, original)
+    assert state.mode == "linked" and state.needs_repair
+    assert not editor.visible_extra(original, "proxycommand")
+    with pytest.raises(RouteError, match="invalid"):
+        state.stage(original)
+    state.mode = "direct"
+    assert "proxycommand" not in state.stage(original).options
+    assert original.options == {"proxycommand": GUARD}
