@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
 
-from . import Component, connection_lifecycle
+from . import Component, connection_lifecycle, route_trust
 from ..controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
@@ -352,11 +352,10 @@ class TabAuth(Component):
         generation = self._tab._preflight_generation
         self._tab._terminal.reset(True, True)
         self._tab._set_status("Connecting…", False)
-        ssh_argv = self._tab._ssh_arguments()
 
         def work() -> None:
             try:
-                result = self._g.host_key_preflight.check(ssh_argv)
+                result = self._g.host_key_preflight.launch_check(argv, envv, probe_unknown=True)
             except Exception as exc:  # never block a connect on the check itself: ssh still verifies the key
                 self._g.LOGGER.warning("host-key pre-flight failed: %s", type(exc).__name__)
                 result = self._g.host_key_preflight.Preflight(self._g.host_key_preflight.SKIP)
@@ -367,6 +366,10 @@ class TabAuth(Component):
     def _on_preflight(self, generation: int, result, argv: List[str], envv: List[str]) -> bool:
         if generation != self._tab._preflight_generation or self._tab._destroyed:
             return self._g.GLib.SOURCE_REMOVE  # reconnected or closed meanwhile
+        if (result.state == self._g.host_key_preflight.SKIP and result.target is None
+                or result.target is not None and result.target.proxied):
+            route_trust.start(self._tab, argv, envv)
+            return self._g.GLib.SOURCE_REMOVE
         alias = self._tab._host.alias
         if result.state == self._g.host_key_preflight.UNREADABLE:
             connection_lifecycle.preflight_failure(self._tab, result.error)
@@ -433,6 +436,9 @@ class TabAuth(Component):
 
         if not _temporary_attempt_allowed(self):
             return False, None
+        if getattr(self._tab, '_interactive_ssh_route', False):
+            self._tab._password_source = "manual"
+            return True, None
         helper_available = self._g.shutil.which("sshpass") is not None
         alias = self._tab._host.alias
         if override_password is not None:
@@ -525,7 +531,7 @@ class TabAuth(Component):
             self._g.GLib.source_remove(self._tab._auth_watch_source_id)
         if self._tab._marker is not None:
             self._tab._auth_watch_source_id = self._g.GLib.timeout_add(250, self._tab._poll_marker)
-        else:
+        elif not getattr(self._tab, "_interactive_ssh_route", False):
             self._tab._auth_watch_source_id = self._g.GLib.timeout_add_seconds(self._g.HEURISTIC_DELAY_S, self._tab._poll_heuristic)
 
     def _check_marker_now(self) -> bool:

@@ -1,5 +1,38 @@
 # Ophion development checkpoint
 
+## ProxyJump host-key recovery — native terminal verified, 2026-12-17
+
+The focused correction starts at `f1849aa4682ae5cdb89b4c3a556a7c7d987182d9`
+on `refactor/ui-architecture-recovery`. The original routed password launch
+reproduced exit 255 before either synthetic server received authentication.
+The password wrapper prevented the jump client's first-use question from
+reaching the user. The earlier destination preflight already excluded routed
+key probes. Destination-only failure text could misidentify the failing hop.
+
+The OpenSSH terminal now leaves routed trust and credential entry to the
+controlling terminal. Config-only routes use the actual session arguments
+and profile environment for effective config resolution. A changed-key route
+warning opens the general Known Hosts manager without offering to erase a
+destination entry. The Paramiko destination handshake can identify a destination
+mismatch. Its batch forwarding subprocess still lacks a typed, interactive
+jump-key confirmation channel. There is no GUI-derived hop index or automatic
+credential entry for a routed terminal. See [Known Hosts](known-hosts.md).
+
+Final private-display focused validation: **371 passed**, zero skipped,
+19 deprecation warnings, 65.50 seconds. This includes 17 real OpenSSH PTY cases
+and five mapped VTE cases, plus an effective-config case. Coverage includes
+independent keys and accounts through two jump servers, cancellation during
+the jump prompt, trust-store write failure and subsequent hashed-key reuse.
+Certificate/CA routes have no end-to-end case here. Locked Ruff 0.14.2,
+mypy 1.18.2 (eight modules), API, architecture and Python syntax checks passed.
+The separate security batch had **92 passed, one failed**. The immutable
+`secure_store.py` check still differs from `pre-refactor`. Its blob matches
+this mission's starting HEAD. Owner disposition of that earlier baseline,
+interactive Paramiko first-use support and owner interaction review remain open.
+Evidence is in `ophion-evidence/proxyjump-route-20261217/` (final-focused XML
+and log, mission-security XML and log, and static-check logs). Scope excludes
+the application-wide gate and reference changes.
+
 ## Connection failure recovery — focused PASS, inherited security boundary, 2026-12-13
 
 Owner-authorized focused mission starts from clean

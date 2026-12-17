@@ -79,6 +79,13 @@ def _valid_port(value: Optional[str]) -> Optional[str]:
     return None
 
 
+def has_proxy_route(host: HostEntry) -> bool:
+    """Match command construction, including ProxyCommand precedence and 'none'."""
+    proxy = host.option("proxycommand", "proxy_command")
+    jump = host.option("proxyjump", "proxy_jump", "jump_host")
+    return (proxy or jump or "none").lower() != "none"
+
+
 def build_connection_option_args(options: Mapping[str, Any], *, port_flag: str = "-p") -> List[str]:
     """Return SSH-compatible option argv entries for a host option mapping."""
 

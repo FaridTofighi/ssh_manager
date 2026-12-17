@@ -90,8 +90,8 @@ way ssh will, off the main window's thread:
     sent.
   - **Cancel** ends in "Connection cancelled". Nothing is written or sent.
 - **Unreachable:** "Could not read the server's key…"; nothing is sent.
-- **Left to ssh, unchanged:** your own `StrictHostKeyChecking` (`yes`, `no`,
-  `accept-new`) and hosts behind `ProxyJump` / `ProxyCommand`.
+- OpenSSH enforces any explicitly configured `StrictHostKeyChecking` policy.
+  Routed sessions use the interactive path described below.
 
 If sshpass still exits 6, the tab says "Host key for *host* is not trusted
 yet. Click to review it.", and **Review Host Key…** runs the check again.
@@ -101,6 +101,39 @@ Hosts and port forwards never ask about an unknown key on their own and
 never trust one. They say "Host key not trusted yet — open the session once
 to accept it." (Run Command's **Details…** and starting a tunnel yourself
 still offer the same dialog.)
+
+## Connecting through a jump host in the OpenSSH terminal
+
+OpenSSH verifies each server as the connection reaches it. At a first-use
+question, compare the **identity, port and complete fingerprint** in the
+terminal with the value supplied by that server’s administrator. Answer the
+current OpenSSH question to continue, or decline to stop the attempt. After a
+jump server accepts your login, another question can appear for the next jump
+or the destination. Each client reads its own applicable SSH configuration.
+A key already accepted for an earlier hop remains saved if you cancel later.
+
+The terminal’s host-key bar can display and copy the fingerprint. OpenSSH owns
+both the decision and the write to the effective Known Hosts file. If it reports
+a write failure, the current connection may still succeed after confirmation
+and the next connection may ask again. Ophion does not infer successful
+persistence from a successful login.
+
+A routed terminal uses native password and key prompts. Enter the credential
+appropriate to the identity OpenSSH displays. Ophion withholds automatic
+password and passphrase entry on the shared terminal. When the ordinary
+destination login marker is unavailable, Ophion also withholds heuristic
+login confirmation and the input-sharing features that depend on it.
+
+A route-wide verification error can occur before the destination is reached.
+For an ambiguous changed-key warning, open **Known Hosts…** and verify the
+affected identity independently. The route warning offers no one-click removal.
+A destination mismatch reported by the Paramiko destination handshake can be
+identified separately.
+
+Interactive first-use approval is available on the native OpenSSH terminal
+path. Paramiko forwarding and background consumers that open an SSH proxy pipe
+still require the jump key to satisfy their existing batch policy. A trusted
+jump can still lead to a destination that needs its own verification.
 
 ## File browser, SSH tunnels, Test Connection, remote stats
 

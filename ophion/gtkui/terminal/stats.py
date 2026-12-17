@@ -143,8 +143,10 @@ class TabStats(Component):
         return self._tab._resolve_password().password
 
     def _fetch_stats_via_ssh_command(self) -> Optional[Dict[str, object]]:
+        from ...connection_failure import routed
+        route = routed(self._tab)
         try:
-            password = self._tab._stored_stats_password()
+            password = None if route else self._tab._stored_stats_password()
             command, env = self._g.build_remote_stats_command(
                 self._tab._ssh_arguments(),
                 password=password,
@@ -158,10 +160,13 @@ class TabStats(Component):
                 capture_output=True,
                 text=True,
                 timeout=9,
-                env=env,
+                env=_batch_env(self._g.os.environ) if route else env,
+                start_new_session=route,
             )
             if proc.returncode == 0 and proc.stdout.strip():
                 return self._g.parse_remote_stats_output(proc.stdout)
+            if route:
+                return None  # A failed probe does not establish which hop was responsible.
             failure = self._g.stats_failure(proc.returncode, proc.stderr)
             if failure:
                 return {"error": failure}
@@ -264,3 +269,12 @@ class TabStats(Component):
             self._tab._disk_label.set_text("Disk: N/A")
         self._g.apply_stat_level(self._tab._disk_label, disk_pct)
         return False
+
+
+
+def _batch_env(environ):
+    env = dict(environ)
+    env.pop('SSHPASS', None)
+    env.pop('SSH_ASKPASS', None)
+    env['SSH_ASKPASS_REQUIRE'] = 'never'
+    return env

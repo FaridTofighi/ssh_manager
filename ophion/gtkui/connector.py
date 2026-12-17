@@ -230,6 +230,7 @@ class Connector:
         self._describe_source = describe_source
         if self._worker_thread and self._worker_thread.is_alive():
             raise RuntimeError("Connection already in progress.")
+        self.destination_key_mismatch = False
         if self.state_machine.state != ConnectionState.DISCONNECTED:
             self._cleanup()
             self.state_machine.reset()
@@ -419,6 +420,7 @@ class Connector:
                 message="Authentication failed.",
             )
         except paramiko.BadHostKeyException as exc:
+            self.destination_key_mismatch = True  # Raised by this client's destination handshake.
             client.close()
             return TryResult(
                 ok=False,

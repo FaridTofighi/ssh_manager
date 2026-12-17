@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from gi.repository import GLib
 
-from ...connection_failure import Failure, classify
+from ...connection_failure import Failure, classify, routed
 from ...i18n import _
 from ..theme.tokens import Level, ConnectionStatus
 
@@ -55,7 +55,7 @@ def closed(tab, normal: bool) -> None:
 
 
 def native_failure(tab, message: str, exit_code: int) -> None:
-    route = bool(tab.host.option('proxyjump', 'proxycommand', 'proxy_jump', 'jump_host'))
+    route = routed(tab)
     failed(tab, classify(message, exit_code=exit_code, route=route))
 
 

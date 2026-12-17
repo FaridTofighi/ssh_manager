@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
+from ...connection_failure import routed, route_trust_message
 from . import Component
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
@@ -88,6 +89,7 @@ class TabHostKeys(Component):
         self._tab._host_key_label.show()
         self._tab._host_key_buttons = {
             "details": bar.add_button(self._g._("_Details…"), self._g._RESPONSE_HOST_KEY_DETAILS),
+            "manage": bar.add_button(self._g._("_Known Hosts…"), self._g.Gtk.ResponseType.HELP),
             "remove": bar.add_button(self._g._("_Remove Old Key and Reconnect…"), self._g._RESPONSE_HOST_KEY_REMOVE),
             "copy": bar.add_button(self._g._("_Copy Fingerprint"), self._g._RESPONSE_HOST_KEY_COPY),
             "review": bar.add_button(self._g._("_Review Host Key…"), self._g._RESPONSE_HOST_KEY_REVIEW),
@@ -100,14 +102,15 @@ class TabHostKeys(Component):
 
     def _show_host_key_bar(self, kind: str, text: str) -> None:
         bar = self._tab._host_key_bar
-        changed = kind == "changed"
+        changed = kind in {"changed", "route-changed"}
         bar.set_message_type(self._g.Gtk.MessageType.WARNING if changed else self._g.Gtk.MessageType.INFO)
         self._tab._host_key_icon.set_from_icon_name("dialog-warning-symbolic" if changed else "dialog-information-symbolic",
                                                self._g.Gtk.IconSize.BUTTON)  # never colour only
         self._tab._host_key_label.set_markup(text)
         for name, button in self._tab._host_key_buttons.items():
             button.set_visible(name in {"changed": ("details", "remove", "dismiss"),
-                                        "untrusted": ("review", "dismiss")}.get(kind, ("copy", "dismiss")))
+                                        "untrusted": ("review", "dismiss"),
+                                        "route-changed": ("manage", "dismiss")}.get(kind, ("copy", "dismiss")))
         self._g.set_accessible_name(bar, self._g._("SSH host key"))  # after set_message_type, which names it "Warning"
         bar.get_accessible().set_description(self._tab._host_key_label.get_text())
         bar.show()
@@ -133,6 +136,8 @@ class TabHostKeys(Component):
         found = detector.changed(exited=True)
         if found is None:
             return False
+        if routed(self._tab):
+            return _route_changed(self._tab, self._g)
         self._tab._host_key_prompt = None
         self._tab._host_key_change = self._g.ChangedKey(
             host_label=self._tab._host.alias, names=self._tab._host_key_names(found.host), new_fingerprint=found.new_fingerprint,
@@ -162,8 +167,13 @@ class TabHostKeys(Component):
         if prompt != self._tab._host_key_prompt:
             self._tab._host_key_prompt = prompt
             text = self._g._("{host} is not known yet. Compare its {type} fingerprint with the one you expect, then answer "
-                     "ssh in the terminal:").format(host=self._g.GLib.markup_escape_text(self._tab._host.alias),
+                     "ssh in the terminal:").format(host=self._g.GLib.markup_escape_text(
+                         self._g._("An SSH host in the configured route") if routed(self._tab) else self._tab._host.alias),
                                                     type=self._g.GLib.markup_escape_text(prompt.key_type))
+            if routed(self._tab):
+                # Advisory display only. OpenSSH reads the decision from its controlling tty.
+                reported = self._g.GLib.markup_escape_text(prompt.host[:256])
+                text += "\n" + self._g._("Identity shown by SSH: {name}").format(name=reported)
             self._tab._show_host_key_bar("unknown", f"{text}\n<tt>{self._g.GLib.markup_escape_text(prompt.fingerprint)}</tt>")
         return self._g.GLib.SOURCE_REMOVE
 
@@ -172,6 +182,10 @@ class TabHostKeys(Component):
         window = self._tab.get_toplevel() if isinstance(self._tab.get_toplevel(), self._g.Gtk.Window) else None
         if response == self._g._RESPONSE_HOST_KEY_DISMISS:
             self._tab._hide_host_key_bar()
+        elif response == self._g.Gtk.ResponseType.HELP and routed(self._tab):
+            dialogs = getattr(window, "app_dialogs", None)
+            if dialogs is not None:
+                dialogs.open_known_hosts()
         elif response == self._g._RESPONSE_HOST_KEY_REVIEW:
             self._tab._hide_host_key_bar()
             self._tab.reconnect()  # the pre-flight reads the key again and asks
@@ -197,7 +211,8 @@ class TabHostKeys(Component):
 
         self._tab._passphrase_check_id = 0
         fill = getattr(self._tab, "_passphrase_fill", None)
-        if fill is None or self._tab._authenticated or self._tab._child_pid is None or self._tab.passphrase_provider is None:
+        if (routed(self._tab) or fill is None or self._tab._authenticated
+                or self._tab._child_pid is None or self._tab.passphrase_provider is None):
             return self._g.GLib.SOURCE_REMOVE
         path = self._g.passphrase_prompt(self._tab._terminal_tail(self._tab._terminal))
         if path is None or not fill.should_fill(path):
@@ -210,7 +225,7 @@ class TabHostKeys(Component):
         return self._g.GLib.SOURCE_REMOVE
 
     def remove_host_key(self, window: Optional[Gtk.Window], change: ChangedKey) -> bool:
-        return self._g.remove_old_key(window, change, action=self._g._("_Remove and Reconnect"))
+        return not routed(self._tab) and self._g.remove_old_key(window, change, action=self._g._("_Remove and Reconnect"))
 
     def _on_banner_destroy(self, _banner) -> None:
         self._tab._banner_alive = False
@@ -224,3 +239,12 @@ class TabHostKeys(Component):
         if reveal:
             self._tab._banner.show()
         self._tab._banner.set_revealed(reveal)
+
+
+def _route_changed(tab, module) -> bool:
+    # Terminal output cannot bind a warning to a trusted destination identity.
+    tab._host_key_prompt = tab._host_key_change = None
+    text = route_trust_message() + ' ' + module._(
+        'Identify and verify the affected hop in the native SSH diagnostic before changing any saved host key.')
+    tab._show_host_key_bar("route-changed", module.GLib.markup_escape_text(text))
+    return True

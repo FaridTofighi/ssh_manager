@@ -8,6 +8,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .i18n import _
+from .ssh_command import has_proxy_route
+
+
+def routed(tab) -> bool:
+    """An effective native route or explicit supported proxy option needs hop attribution."""
+    host = getattr(tab, 'host', None) or tab._host
+    return bool(getattr(tab, '_interactive_ssh_route', False)) or has_proxy_route(host)
+
+
+def route_trust_message() -> str:
+    return _('SSH host key verification failed somewhere in the configured connection route.')
 
 
 @dataclass(frozen=True)
@@ -18,6 +29,7 @@ class Failure:
     guidance: str
     details: str
     retry_allowed: bool = True
+    trust_scope: str = ""
 
 
 def classify(message: str, *, exit_code: int | None = None, route: bool = False) -> Failure:
@@ -73,8 +85,15 @@ def classify(message: str, *, exit_code: int | None = None, route: bool = False)
         kind, title = 'unknown', _('SSH connection failed')
         description = _('The SSH transport ended without completing the requested connection.')
         guidance = _('Review the connection settings and the retained terminal output before retrying.')
-    if route and kind not in {'trust', 'cancelled'}:
-        description += ' ' + _('A proxy route is configured; the affected hop is not established by this diagnostic.')
+    if route and kind == 'trust':
+        title = _('SSH host key verification failed')
+        description = route_trust_message()
+        guidance = _('Identify and verify the affected hop before changing any saved host key. '
+                     'Review the native SSH diagnostic; the requested destination may not be the failing host.')
+    elif route and kind != 'cancelled':
+        description = _('The configured SSH connection route failed; the affected hop is not established by this diagnostic.')
+        if kind == 'authentication':
+            title = _('Authentication failed')
     details = _('Outcome: {kind}').format(kind=kind)
     if exit_code is not None:
         details += '\n' + _('SSH exit status: {code}').format(code=exit_code)

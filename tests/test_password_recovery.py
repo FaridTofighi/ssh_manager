@@ -502,8 +502,11 @@ class TabFlowTests(unittest.TestCase):
         self.assertEqual(self.offers, [])
 
     def test_missing_sshpass_never_prompts_or_offers(self) -> None:
+        from tests.test_local_terminal import pump
+
         with mock.patch("ophion.gtk_terminal.shutil.which", return_value=None):
             tab = self.tab()
+            self.assertTrue(pump(2, until=lambda: tab._terminal.spawn_async.called))
             self.started(tab)
             self.login(tab)
         self.assertEqual((self.requests, self.offers), ([], []))

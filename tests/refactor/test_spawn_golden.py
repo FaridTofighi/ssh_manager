@@ -77,6 +77,7 @@ class SpawnGoldenTests(unittest.TestCase):
         with mock.patch.dict(os.environ, ENVIRON, clear=True), \
                 mock.patch("ophion.gtk_terminal.shutil.which",
                            side_effect=lambda name: f"/usr/bin/{name}" if (name != "sshpass" or sshpass) else None), \
+                mock.patch("ophion.host_key_preflight._ssh_config", return_value={"hostname": "synthetic"}), \
                 mock.patch("ophion.gtk_terminal.new_marker_path", return_value=MARKER), \
                 mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn, \
                 mock.patch("ophion.gtk_terminal.TerminalTab._preflight_then_start") as preflight, \
@@ -89,6 +90,8 @@ class SpawnGoldenTests(unittest.TestCase):
                 tab._spawn(override, password_origin="prompt")
             else:
                 tab._spawn()
+            if not record["asked_password"]:
+                self.assertTrue(pump(lambda: spawn.called or preflight.called, timeout=2))
             if preflight.called:
                 argv, envv = preflight.call_args[0]
                 record.update(path="preflight", argv=list(argv), env=list(envv))
@@ -115,8 +118,24 @@ class SpawnGoldenTests(unittest.TestCase):
             with self.subTest(case=name):
                 record = self.run_case(options, resolution, sshpass, override, profile_env)
                 password = override or (resolution[0] if resolution and sshpass else None)
+                if name in {"proxy_jump", "proxy_command_wins"}:
+                    self.assert_r8(record, None)
+                    self.assertFalse(any(x.startswith("SSHPASS=") for x in record["env"]))
+                    self.assert_route_spawn(name, record)
+                    continue
                 self.assert_r8(record, password)
                 golden.check(self, f"spawn_{name}", golden.mask(record, SECRETS))
+
+    def assert_route_spawn(self, name, record):
+        expected = json.loads((golden.GOLDEN / f"spawn_{name}.json").read_text())
+        if name == "proxy_jump":
+            self.assertEqual(expected["argv"][:2], ["sshpass", "-e"])
+            expected["argv"] = expected["argv"][2:]
+        expected["env"] = [s for s in expected["env"] if not s.startswith("SSHPASS=")]
+        expected["env"].append("SSH_ASKPASS_REQUIRE=never")
+        expected.update(path="spawn", password_source="manual", pty_flags=0, spawn_flags=33554436,
+                        workdir=None, logs=[])
+        self.assertEqual(record, expected)
 
     def test_secondary_pane(self) -> None:
         """The mounted split retains spawn invariants and adds shared authentication."""
@@ -125,6 +144,7 @@ class SpawnGoldenTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, ENVIRON, clear=True), \
                 mock.patch("ophion.gtk_terminal.shutil.which", return_value=None), \
+                mock.patch("ophion.host_key_preflight._ssh_config", return_value={"hostname": "synthetic"}), \
                 mock.patch("ophion.gtk_terminal.new_marker_path", return_value=MARKER), \
                 mock.patch("ophion.gtk_terminal.Vte.Terminal.spawn_async") as spawn:
             tab = GT.TerminalTab(host(hostname="10.0.0.5", user="deploy", port="2200"), lambda *a: None,

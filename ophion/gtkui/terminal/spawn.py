@@ -12,8 +12,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol, Tuple
 
+from ...ssh_command import has_proxy_route
 from . import Component
-from . import connection_lifecycle, password_sync
+from . import connection_lifecycle, password_sync, route_trust
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from gi.repository import Vte  # type: ignore
@@ -140,6 +141,7 @@ class TabSpawn(Component):
         """Start (or restart) the SSH child process for this session."""
 
         connection_lifecycle.begin(self._tab)
+        self._tab._interactive_ssh_route = has_proxy_route(self._tab._host)
         password_sync.begin(self._tab)
         self._tab._reset_attempt_state()
         proceed, password = self._tab._password_for_attempt(override_password, password_origin)
@@ -149,10 +151,12 @@ class TabSpawn(Component):
         self._tab._attempt_password = password
         self._tab._flow.attempt(self._tab._password_source, password)
         argv, envv = self._tab._spawn_command(password)
-        if password:
+        if self._tab._interactive_ssh_route:
+            route_trust.start(self._tab, argv, envv)
+        elif password:
             self._tab._preflight_then_start(argv, envv)
         else:
-            self._tab._start_child(argv, envv)  # plain ssh asks about an unknown key itself (the host-key bar)
+            route_trust.start_plain(self._tab, argv, envv)
 
     def _spawn_command(self, password: Optional[str]) -> Tuple[List[str], List[str]]:
         argv = self._tab._ssh_arguments()

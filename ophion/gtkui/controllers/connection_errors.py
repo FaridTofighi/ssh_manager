@@ -5,10 +5,12 @@ The generation guards callbacks, not a separate session-state registry.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import wraps, partial
 from weakref import ref
 
-from ...connection_failure import classify
+from ...i18n import _
+from ...connection_failure import classify, routed
 from ...connection_state import ConnectionStateMachine
 from ...host_utils import host_connection_params
 from ...secret_mask import mask_secrets
@@ -37,10 +39,11 @@ def _safe(tab, value) -> str:
 
 def metadata(tab, failure):
     host, port, user = host_connection_params(tab.host)
-    values = [('Host', tab.host.alias), ('Address', host), ('Port', port),
+    values = [('Destination' if routed(tab) else 'Host', tab.host.alias), ('Address', host), ('Port', port),
               ('Protocol', 'SSH'), ('Username', user), ('Outcome', failure.kind)]
-    if tab.host.option('proxyjump', 'proxycommand', 'proxy_jump', 'jump_host'):
-        values.append(('Route', 'Configured SSH proxy route; affected hop unknown'))
+    if routed(tab):
+        values.append(('Route', _('Configured SSH proxy route; destination verification failed')
+                       if failure.trust_scope == 'destination' else _('Configured SSH proxy route; affected hop unknown')))
     timeout = getattr(tab, '_connection_timeout', None)
     if isinstance(timeout, (int, float)) and timeout > 0:
         values.append(('Configured connect timeout', f'{timeout:g} s'))
@@ -92,7 +95,8 @@ def present(controller, tab, failure) -> None:
         dialog.show_all()
         dialog.present()
 
-    controller.notify(f'{_safe(tab, tab.host.alias)}: {failure.title}',
+    summary = failure.description if routed(tab) and failure.kind == 'trust' else f'{_safe(tab, tab.host.alias)}: {failure.title}'
+    controller.notify(summary,
                       Level.INFO if failure.kind == 'cancelled' else Level.ERROR,
                       action_label='Details', action=show)
     if (failure.kind != 'cancelled' and not getattr(page, '_connection_background', False)
@@ -142,9 +146,16 @@ def retire(controller, tab) -> None:
 
 
 def aborted(controller, tab, reason: str) -> None:
+    connector = controller.paramiko_connectors.get(tab)
     retire(controller, tab)
-    route = bool(tab.host.option('proxyjump', 'proxycommand', 'proxy_jump', 'jump_host'))
-    connection_lifecycle.failed(tab, classify(reason, route=route))
+    route = routed(tab)
+    failure = classify(reason, route=route)
+    if route and getattr(connector, 'destination_key_mismatch', False) is True:
+        host, port, _user = host_connection_params(tab.host)
+        failure = replace(classify("Host key changed"), trust_scope="destination", description=_(
+            "Host key verification failed for SSH destination {host} on port {port}.").format(
+                host=_safe(tab, host), port=port))
+    connection_lifecycle.failed(tab, failure)
 
 
 def bulk_open(method):

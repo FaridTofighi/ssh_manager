@@ -1,5 +1,15 @@
 # Test edits (R4)
 
+## 2026-12-17 — Routed terminal trust
+
+The spawn matrix retains its committed historical fixture. For the two explicit
+proxy cases it checks the complete native SSH arguments and environment after
+the approved removal of password automation, with the existing PTY and spawn
+flags. Direct sessions retain their original comparisons. The spawn fixture
+and missing-sshpass case wait for the effective-config worker to deliver
+the launch before inspecting it. The new route suites use disposable keys,
+loopback forwarding and real OpenSSH and VTE processes.
+
 ## 2026-12-12 — Credentials layout recovery
 
 Additive `test_credential_presentation_state.py` contains 23 nonvisual cases covering

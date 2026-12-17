@@ -72,11 +72,17 @@ class Preflight:
 def ssh_config(ssh_argv: Sequence[str]) -> Dict[str, str]:
     """``ssh -G`` for the session's own arguments (``ssh`` first, the destination last)."""
 
+    return _ssh_config(ssh_argv, None)
+
+
+def _ssh_config(ssh_argv: Sequence[str], env: Optional[Dict[str, str]]) -> Dict[str, str]:
     program = shutil.which("ssh")
     if program is None or len(ssh_argv) < 2:
         return {}
     done = subprocess.run([program, "-G", *ssh_argv[1:]], capture_output=True, text=True, timeout=10,
-                          stdin=subprocess.DEVNULL)
+                          stdin=subprocess.DEVNULL, env=env)
+    if done.returncode:
+        return {}
     values: Dict[str, str] = {}
     for line in done.stdout.splitlines():
         key, _sep, value = line.partition(" ")
@@ -122,18 +128,33 @@ def is_known(target: Target) -> bool:
 def check(ssh_argv: Sequence[str], *, probe: Optional[Callable[..., Tuple[str, str]]] = None) -> Preflight:
     """Run in a worker thread (``ssh -G`` and the key exchange may take a moment)."""
 
-    from .known_hosts import probe_host_key
-
     try:
         target = target_from(ssh_config(ssh_argv))
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         return Preflight(SKIP, error=type(exc).__name__)  # ssh then behaves as it always did
+    return _check_target(target, probe)
+
+
+def launch_check(argv: Sequence[str], envv: Sequence[str], *, probe_unknown: bool) -> Preflight:
+    """Resolve the actual session options and profile environment without passing its password to ssh -G."""
+    command = argv[2:] if list(argv[:2]) == ["sshpass", "-e"] else argv
+    env = dict(item.split("=", 1) for item in envv if "=" in item and not item.startswith("SSHPASS="))
+    try:
+        target = target_from(_ssh_config(command, env))
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        return Preflight(SKIP, error=type(exc).__name__)
+    return _check_target(target, None) if probe_unknown else Preflight(SKIP, target)
+
+
+def _check_target(target: Optional[Target], probe: Optional[Callable[..., Tuple[str, str]]]) -> Preflight:
+    from .known_hosts import probe_host_key
+
     if target is None or target.strict not in ("ask",):
         return Preflight(SKIP, target)  # the user's own StrictHostKeyChecking: ssh decides
-    if is_known(target):
-        return Preflight(KNOWN, target)
     if target.proxied:
         return Preflight(PROXIED, target)  # the key cannot be read past a jump host / ProxyCommand
+    if is_known(target):
+        return Preflight(KNOWN, target)
     try:
         key_type, key_b64 = (probe or probe_host_key)(target.hostname, target.connect_port, timeout=PROBE_TIMEOUT_S)
     except Exception as exc:  # unreachable, refused, not SSH: say so, accept nothing
