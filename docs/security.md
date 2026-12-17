@@ -248,3 +248,39 @@ that path bypasses input observers and never broadens Broadcast/Macro destinatio
 Delivery checks exact pane ownership and asynchronous clipboard generation/revision.
 A connecting secondary pane cannot receive peer command playback. This adds no
 input recorder, password recovery or credential-write authority.
+
+## Authentication on Inventory-linked routes
+
+The personal Inventory Store owns the relationship. OpenSSH verifies the
+cryptographic identity of each endpoint, including the destination. An
+Inventory UUID authorizes neither a new key nor replacement of an existing
+key. Each OpenSSH client uses its own effective hostname, user, port, SSH
+identity and trust options. Its controlling terminal carries first-use trust
+questions, complete fingerprints, passwords, key passphrases and interactive
+challenges. Review each native prompt before responding. A generic route
+failure does not establish which endpoint failed verification.
+
+Ophion resolves the bound Credential's username separately for each host.
+The nested SSH clients share a controlling terminal, which provides no
+trusted hop identifier for submitting a saved password. The route therefore
+requires manual entry for password-based authentication. Ophion does not
+unlock the Credential Store for this purpose, offer a hop password to the
+destination, or synchronize a jump password from a terminal conversation.
+Use the Credential editor to update a saved password. Key files and an
+already-configured local agent can authenticate individual hops.
+
+A linked attempt owns short-lived private OpenSSH configuration files.
+Ophion checks supported configuration with local `ssh -G` before launching
+the connection. OpenSSH then performs authentication and trust verification
+on the actual routed connection. The resolver rejects conflicting effective
+routes, unsupported dynamic configuration, multiplexing, forwarding and
+unsafe executable directives. Explicit `PermitLocalCommand` policies that
+prevent Ophion from installing its destination login marker also block the
+attempt. The marker keeps input local during authentication. Other sessions
+cannot inherit the route's password entry. The configuration files contain
+no saved credentials. Closing or replacing an attempt releases its files.
+
+Linked routes run in the native interactive SSH terminal. File transfers,
+the Paramiko terminal, tunnels, Run Command and key deployment have separate
+authentication contracts. When given a linked host they stop before opening a
+direct connection. Quick Connect retains its temporary-host contract.

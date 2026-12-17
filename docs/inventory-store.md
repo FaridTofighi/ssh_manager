@@ -202,3 +202,51 @@ These are tested in `tests/test_inventory_store.py` and
 - inserting 2,000 hosts in one transaction takes about 65 ms (target < 1 s);
 - loading the tree for 5,000 hosts takes well under the 300 ms target;
 - there are no per-host refreshes.
+
+## Inventory-linked SSH routes
+
+An SSH destination in the personal Store can use an ordered list of jump hosts.
+In the host editor, choose **Select from Inventory**, find a host, and review
+the route before saving. The Manual mode retains an OpenSSH alias or jump
+chain. Direct removes the route in the host record. OpenSSH settings outside
+Ophion still apply. Choosing a host or previewing a route makes no connection.
+The path preview shows the ordered Inventory topology. **Verify local SSH
+configuration** uses the same configuration preparation as the native terminal
+and discards its private files on completion. Verification covers the current
+draft and local configuration. A subsequent connection still performs its own
+resolution, authentication and host-key verification.
+
+The destination stores the ordered Store UUIDs in its JSON metadata under
+`proxy_jump_ids` and the reserved `proxycommand=/usr/bin/false` option.
+Addresses, passwords and key material are absent from the relationship.
+Renaming or moving a Store host preserves its UUID. Each new native terminal
+attempt, reconnect or split looks up that UUID again. Changing a bastion
+affects future attempts without rewriting its dependents.
+
+`RouteGraph` expands each intermediary's linked upstreams before that
+intermediary. For example, selecting gateway B, which uses bastion A, gives
+A → B → destination. Explicitly selecting A and B when B already requires A
+repeats A and is rejected. Cycles, missing IDs, manual routes on intermediaries
+and chains over 16 expanded hops also block the connection. A dangling ID
+remains available for explicit repair in the editor. A new host with the same
+address or display name cannot take its place.
+
+Host Details shows the number of visible dependent hosts. **View dependent
+hosts** opens a searchable list and distinguishes a direct reference from an
+inherited dependency. Reveal navigates to the selected UUID. Deleting hosts
+or groups checks the surviving dependency impact again inside the Store write
+transaction after confirmation. If the targets or impact changed, review the
+deletion again. Confirmed deletion leaves each dependent in place, with its
+missing link visible for repair.
+
+The legacy Folder and shared OpenSSH inventories identify a stanza by its
+location and alias. Neither supplies an immutable ID that survives external
+moves and distinguishes deletion followed by recreation. Use Manual routing
+there. Using Folder entries as durable linked intermediaries would require an
+identity and migration contract across external editors, writers and copies.
+
+Use a linked Store only with a linked-route-aware version of Ophion. The
+guard blocks legacy SSH command construction on an intact record. An earlier
+editor or exporter can lose relationship metadata, and an already-open old
+application can hold an earlier host snapshot. Close older instances before
+adding links. Use the native archive format to transfer relationships.

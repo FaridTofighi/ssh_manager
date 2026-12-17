@@ -1,5 +1,70 @@
 # Ophion development checkpoint
 
+## Inventory-linked ProxyJump — nonvisual engineering checkpoint, 2026-12-18
+
+Work began on a clean `refactor/ui-architecture-recovery` at
+`301c39b7b1bcfdff7abd37b393f06eb20bc29268`, tree
+`5b59705203970603de8affd8530d3b19c2a24409`. This revision already included
+the Sidebar, credential synchronization, routed SSH trust, session lifecycle
+and Hybrid Search corrections.
+
+The personal Store owns ordered bastion relationships. The editor, dependency
+review, native archives and native SSH attempt share the same graph rules.
+The legacy Folder backend retains Manual routes. Its stanza/path identity
+does not support durable links across moves and replacements. Unsupported
+consumers reject linked destinations, including stale copies of Store hosts.
+Native password prompts stay with the original SSH connection. A saved
+Credential supplies a per-host username without automatic secret submission.
+See [Inventory Store](inventory-store.md), [Security](security.md) and
+[export and import](export-import.md) for compatibility boundaries.
+
+**Synthetic transport evidence.** Actual OpenSSH clients ran against local
+disposable servers with independent password and key authentication, private
+Known Hosts files and nonstandard ports. The Store integration starts at
+`TabSpawn._spawn`, substitutes a controlling PTY for the VTE spawn, and runs
+the production route preparation, login sentinel and environment. Reconnect
+used the edited bastion port. A split established a separate route while
+its parent's shell continued to exchange data. Rejection, revoked and changed
+keys, cancellation at a native prompt and PTY closure were covered. These
+tests do not establish end-to-end behavior for enterprise PAM/MFA, host
+certificates, agent hardware, or native GTK/VTE presentation.
+
+**Scale evidence.** Five-run synthetic medians at 1,200 / 5,000 / 10,000
+hosts measured maximum picker owner-thread capture slices of 0.98 / 1.45 /
+2.06 ms, worker preparation of 38.83 / 169.36 / 340.23 ms and a worker query
+of 6.36 / 27.71 / 58.09 ms. Native result insertion is paged in lots of 100.
+These are model measurements, not timings of a rendered dialog.
+
+**Owner acceptance pending.** In a disposable Store, review Direct, Manual
+and Inventory modes, search and reorder two hops by keyboard, check the
+preview, and reveal a selected hop without losing form edits. Exercise a
+rename, reconnect, independent trust prompts and a cancelled deletion.
+Confirm that deliberate deletion leaves a visibly broken route. Check focus,
+readability and the available work area in the supported themes and densities.
+The editor, picker and Host Details changes are intentional and await
+consolidated visual-reference maintenance.
+
+**Final nonvisual validation.** The code checkpoint is
+`46cfdf133ebc459e0a77694c12931dc5e904ca41`, tree
+`3045dd403bf9aa810fb102ffdbb032ac0fcebcd1`. The isolated, no-display
+bundle ran 760 cases on Python 3.13.5 with OpenSSH 10.0p2. It recorded
+759 passes, one failure, zero skips and 37 Python `forkpty` deprecation
+warnings in 35.65 seconds. All 361 linked-feature cases passed. The
+remaining failure is the historical byte-identity assertion for
+`ophion/secure_store.py` against `pre-refactor`. Its Git blob at the start
+and end of this mission is `732fcc520a8d1a5b24583ed02dbedf1307943bbf`.
+That baseline decision remains with the owner. The aggregate exited 1.
+
+`tools/refactor_gate.sh --lint-only` passed locked Ruff 0.14.2 and mypy
+1.18.2 on eight modules. The API surface and architecture metrics checks
+reported zero regressions. All 58 changed Python files parsed with Python
+3.10 syntax and compiled on the installed interpreter. Alias shims, patch
+targets, persistence goldens and Git whitespace checks passed. The exact
+pytest invocation, JUnit XML, console output and static logs are in the
+external evidence directory `inventory-linked-proxyjump-20261218`.
+Visual acceptance remains with the owner. The full application gate and
+visual-reference workflows were outside this validation scope.
+
 ## Hybrid Inventory Search — functional checkpoint, 2026-12-17
 
 Starting revision on `refactor/ui-architecture-recovery` was
