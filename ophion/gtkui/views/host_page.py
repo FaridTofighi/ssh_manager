@@ -79,7 +79,6 @@ def _move(widget: Gtk.Widget, target: Gtk.Box, *, end: bool = False, expand: boo
 @dataclass
 class HostPageContent:
     """Everything the host page shows for the current selection."""
-
     kind: str = "empty"  # "host" | "group" | "multi" | "empty"
     crumbs: List[Crumb] = field(default_factory=list)
     title: str = ""
@@ -100,6 +99,7 @@ class HostPageContent:
     activity: List[ActivityEvent] = field(default_factory=list)
     now: float = 0.0
     favorite: Optional[bool] = None  # the star next to the title; None = no star (a multi-selection, shared items)
+    view_dependents: Optional[Callable[[], None]] = None
 
 
 def _caps(text: str, css: str) -> Gtk.Label:
@@ -390,6 +390,23 @@ class HostHeader(Gtk.Box):
         self.prefix.show()
 
 
+def _detail_extras(card, content):
+    if content.view_dependents:
+        button = Gtk.Button.new_with_label(_("View dependent hosts"))
+        button.set_halign(Gtk.Align.START)
+        button.connect("clicked", lambda *_: content.view_dependents())
+        card.pack_start(button, False, False, 0)
+    if content.chips:
+        from ..widgets.chips import ChipFlow
+        chips_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
+        chips_box.pack_start(_caps(_("Tags"), "detail-key"), False, False, 0)
+        flow = ChipFlow()
+        flow.set_halign(Gtk.Align.START)
+        flow.set_chips(content.chips)
+        chips_box.pack_start(flow, False, False, 0)
+        card.pack_start(chips_box, False, False, 0)
+
+
 class DetailsCard(Gtk.ScrolledWindow):
     """Definition list of host facts (one column inside the host panel)."""
 
@@ -432,16 +449,7 @@ class DetailsCard(Gtk.ScrolledWindow):
             cell.set_hexpand(True)
             grid.attach(cell, index % columns, index // columns, 1, 1)
         self.card.pack_start(grid, False, False, 0)
-        if content.chips:
-            from ..widgets.chips import ChipFlow
-
-            chips_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=Space.XS)
-            chips_box.pack_start(_caps(_("Tags"), "detail-key"), False, False, 0)
-            flow = ChipFlow()
-            flow.set_halign(Gtk.Align.START)
-            flow.set_chips(content.chips)
-            chips_box.pack_start(flow, False, False, 0)
-            self.card.pack_start(chips_box, False, False, 0)
+        _detail_extras(self.card, content)
         if not content.facts and not content.chips:
             empty = Gtk.Label(label=_("Select a host to see its details."))
             empty.get_style_context().add_class("dim-label")

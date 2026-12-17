@@ -15,6 +15,7 @@ from ..i18n import _, ngettext  # noqa: E402
 from ..theme.tokens import Level  # noqa: E402
 from ..validation import validators_for  # noqa: E402
 from .guards import requires_editable_inventory  # noqa: E402
+from . import linked_dependencies  # noqa: E402
 from .base import ControllerBase  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -296,17 +297,10 @@ class GroupActions(ControllerBase):
         if kind != RowKind.PARENT.value:
             return
         name = data["parent"]
-        count = self._host_count(name)
-        if not self.win._confirm(
-            _("Delete group “{name}”?").format(name=name),
-            detail=ngettext("Its subgroups and {n} host are deleted (saved credentials are kept). "
-                            "This cannot be undone.",
-                            "Its subgroups and {n} hosts are deleted (saved credentials are kept). "
-                            "This cannot be undone.", count).format(n=count),
-            confirm_label=_("_Delete Group"),
-        ):
+        result = linked_dependencies.remove_group(self, name, "")
+        if result is None:
             return
-        success, msg = self.win.manager.delete_parent_group(name)
+        success, msg = result
         self.log_event(msg, success)
         if success:
             self.win.creds.unbind_credential_prefix(f"{name}::")
@@ -320,19 +314,10 @@ class GroupActions(ControllerBase):
             return
         parent = data["parent"]
         child = data["child"]
-        count = self._host_count(parent, child)
-        if not self.win._confirm(
-            _("Delete group “{name}”?").format(name=f"{parent}/{child}") if self._store_names
-            else _("Delete child group “{name}”?").format(name=f"{parent}/{child}"),
-            detail=ngettext("The group, its subgroups and {n} host are deleted (saved credentials are kept). "
-                            "This cannot be undone.",
-                            "The group, its subgroups and {n} hosts are deleted (saved credentials are kept). "
-                            "This cannot be undone.", count).format(n=count) if self._store_names
-            else _("The config file and every host in it are deleted. This cannot be undone."),
-            confirm_label=_("_Delete Child Group"),
-        ):
+        result = linked_dependencies.remove_group(self, parent, child)
+        if result is None:
             return
-        success, msg = self.win.manager.delete_child_group(parent, child)
+        success, msg = result
         self.log_event(msg, success)
         if success:
             self.win.creds.unbind_credential_prefix(f"{parent}::{child}::")

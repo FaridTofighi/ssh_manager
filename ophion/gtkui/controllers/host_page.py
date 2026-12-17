@@ -43,6 +43,7 @@ from ..theme.tokens import Level  # noqa: E402
 from ..views.host_page import HostPageContent, HostPageView, PanelPage, latency_css  # noqa: E402
 from ..widgets.menus import build_menu, popup_menu  # noqa: E402
 from ..widgets.ready_state import ReadyState  # noqa: E402
+from .linked_dependencies import with_dependents  # noqa: E402
 from .shortcuts import accel_label, accel_tooltip  # noqa: E402
 from .base import ControllerBase  # noqa: E402
 
@@ -291,7 +292,7 @@ class HostPageController(ControllerBase):
         else:
             primary, outlined = _("_Connect"), False
             tip = _("Open a session (Enter)") if perms.get("can_connect", True) else _("Connecting is disabled; you will be asked to confirm")
-        return HostPageContent(
+        return with_dependents(self, host, HostPageContent(
             kind="host",
             crumbs=breadcrumb_for(RowKind.HOST, host.parent_group, host.child_group, host.alias),
             title=host.alias,
@@ -314,7 +315,7 @@ class HostPageController(ControllerBase):
             chips=tags,
             activity=self.history.events(key),
             now=now,
-        )
+        ))
 
     def _item_color(self, parent: str, child: str, alias: str = "") -> str:
         colors = getattr(self.win, "colors", None)

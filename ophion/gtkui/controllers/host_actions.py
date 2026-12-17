@@ -322,25 +322,33 @@ class HostActions(ControllerBase):
         if self.win.tree.current_item_is_read_only():
             self.notify(_("Editing this host is disabled by local permissions."), Level.INFO)
             return
+        from . import linked_dependencies
+
         hosts = self.win.tree.selected_hosts()
-        if len(hosts) > 1:
-            self.notify(_("Select a single item to delete."), Level.INFO)
+        if not hosts:
             return
-        host = self.win.tree.selected_host()
-        if not host:
+        host = hosts[0]
+        if any(self.win.creds.host_is_read_only(item) for item in hosts):
+            self.notify(_("Editing this host is disabled by local permissions."), Level.INFO)
             return
-        if not self.win._confirm(
-            _("Delete host “{alias}”?").format(alias=host.alias),
-            detail=_("The host entry is removed from {path}.").format(path=f"{host.parent_group}/{host.child_group}"),
-            confirm_label=_("_Delete Host"),
-        ):
+        single = len(hosts) == 1
+        title = (_("Delete host “{alias}”?").format(alias=host.alias) if single else
+                 _("Delete {n} selected hosts?").format(n=len(hosts)))
+        detail = (_("The host entry is removed from {path}.").format(path=f"{host.parent_group}/{host.child_group}")
+                  if single else _("Selected hosts: {names}. This cannot be undone.").format(
+                      names=", ".join(item.alias for item in hosts[:3]) + ("…" if len(hosts) > 3 else "")))
+        result = linked_dependencies.remove(
+            self, title, detail, _("_Delete Host") if single else _("_Delete Hosts"),
+            lambda: self.win.manager.delete_host(host.parent_group, host.child_group, host.alias), hosts=hosts)
+        if result is None:
             return
-        success, msg = self.win.manager.delete_host(host.parent_group, host.child_group, host.alias)
+        success, msg = result
         self.log_event(msg, success)
         if success:
-            self.win.creds.bind_credential(self.win.creds.credential_key(host), None)
-            self.win.colors.forget_host(host.parent_group, host.child_group, host.alias)
-            self.win.sessions.audit_log("delete", host)
+            for item in hosts:
+                self.win.creds.bind_credential(self.win.creds.credential_key(item), None)
+                self.win.colors.forget_host(item.parent_group, item.child_group, item.alias)
+                self.win.sessions.audit_log("delete", item)
             self.win.tree.rebuild(refresh=True)
 
     @requires_editable_inventory

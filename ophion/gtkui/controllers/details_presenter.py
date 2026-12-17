@@ -156,6 +156,10 @@ def multi_detail(hosts: Sequence[HostEntry], callbacks: DetailCallbacks) -> Deta
 
     names = ", ".join(host.alias for host in hosts[:4]) + ("…" if len(hosts) > 4 else "")
     count = len(hosts)
+    destructive = []
+    if all(host.id for host in hosts):
+        destructive.append(DetailAction(_("Delete selected hosts…"), callbacks.delete_selected, Icons.DELETE,
+                                        overflow=True, destructive=True))
     return DetailContent(
         title=ngettext("{n} host selected", "{n} hosts selected", count).format(n=count),
         subtitle=names,
@@ -163,6 +167,7 @@ def multi_detail(hosts: Sequence[HostEntry], callbacks: DetailCallbacks) -> Deta
             DetailAction(_("Connect _Selected"), callbacks.bulk_connect_selected, Icons.CONNECT, primary=True),
             DetailAction(_("Move…"), callbacks.bulk_move_selected, Icons.MOVE, tooltip=_("Move selected hosts")),
             DetailAction(_("Tag or Color…"), callbacks.bulk_tag_selected, Icons.TAG, tooltip=_("Tag or color selected hosts")),
+            *destructive,
         ],
     )
 
