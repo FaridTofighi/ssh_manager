@@ -39,6 +39,7 @@ from .native_environments import (
     EnvironmentPolicy, FileEnvironment, plan_environments, prepare_job, read_environments, review_lines, transfer_fields,
 )
 from ..config import HostEntry
+from ..inventory import route_transfer
 from ..identity import APP_NAME
 from ..native_format import (
     ENCRYPTED_FORMAT,
@@ -271,7 +272,8 @@ def read_native(source: Union[bytes, bytearray, Path, str], passphrase: Optional
     version = value.get("version")
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         raise NativeFormatError("damaged", "The export has no valid version number.")
-    if version > VERSION:
+    if version > VERSION and (version != route_transfer.LINKED_VERSION or
+                              value.get("features") != [route_transfer.FEATURE]):
         raise NativeFormatError("newer", "This file was created by a newer Ophion; update Ophion to "
                                          "import it.")
     issues: List[Issue] = []
@@ -293,6 +295,7 @@ def read_native(source: Union[bytes, bytearray, Path, str], passphrase: Optional
         if isinstance(item, dict) and isinstance(item.get("name"), str) and isinstance(item.get("query"), str) \
                 and item["name"].strip() and len(item["name"]) <= MAX_STRING and len(item["query"]) <= MAX_STRING:
             smart.append({"name": _clean_text(item["name"]), "query": _clean_text(item["query"])})
+    route_transfer.validate_document(value, version)
     reader = _Reader(issues, credentials)
     groups = reader.groups(value.get("groups"), (), 1)
     return NativeDocument(version, _short(value.get("app_version")), _short(value.get("exported_at")),
@@ -996,7 +999,10 @@ def commit_native_deferred(job: NativeJob, manager, credential_store, *,
 
     import uuid
 
+    from contextlib import nullcontext
+
     from ..inventory.manager import host_columns
+    from ..inventory.route_save import editing_link, validate_graph
 
     plan = job.plan
     parents = plan.top_level
@@ -1025,11 +1031,14 @@ def commit_native_deferred(job: NativeJob, manager, credential_store, *,
         rdp = dict(entry.metadata.get("rdp") or {})
         rdp["via_ssh"] = ids_by_ref[ref]
         entry.metadata["rdp"] = rdp
+    unresolved_routes = route_transfer.reconcile(job, ids_by_ref)
     ready_to_commit = False
     try:
-        with store.transaction():
+        with store.transaction(), route_transfer.pending_targets(store, set(ids_by_ref.values()) | unresolved_routes):
             if store._depth != 1:
                 return NativeImportReport(ImportStatus.FAILED, _("Import requires its own commit boundary; no import changes were made."))
+            if job.plan.document.version == route_transfer.LINKED_VERSION:
+                route_transfer.check_overwrites(store, job)
             if plan.options.destination is Destination.EXISTING_GROUP:
                 target_id = plan.existing.group_id(plan.options.target_group)
                 if target_id is None or store.get_group(target_id) is None:
@@ -1062,8 +1071,15 @@ def commit_native_deferred(job: NativeJob, manager, credential_store, *,
                         raise LookupError("an existing host was deleted meanwhile")
                     if "environment" in current.metadata:
                         metadata["environment"] = current.metadata["environment"]
-                store.update_host(entry.id, hostname=hostname, port=port, user=user, options=rest,
-                                  metadata=metadata, protocol=entry.protocol)
+                with editing_link(store, entry.id) if route_transfer.IDS in metadata else nullcontext():
+                    store.update_host(entry.id, hostname=hostname, port=port, user=user, options=rest,
+                                      metadata=metadata, protocol=entry.protocol)
+            if job.plan.document.version == route_transfer.LINKED_VERSION:
+                validate_graph(store, [*(e.id for _, e, _ in job.inserts), *(e.id for e, _ in job.updates)],
+                               frozenset(unresolved_routes))
+            elif job.updates:
+                # An ordinary export can overwrite a hop of an existing linked destination.
+                validate_graph(store, (entry.id for entry, _ in job.updates))
             binding_map = {entry.id: cid for entry, cid in job.bindings if entry.id}
             if binding_map:
                 credential_store.bind_many(binding_map)  # a failure rolls the database back as well
@@ -1080,6 +1096,8 @@ def commit_native_deferred(job: NativeJob, manager, credential_store, *,
             return _uncertain_import(manager)
         return NativeImportReport(ImportStatus.FAILED, f"{FAILED_PREFIX}: {exc}" if str(exc) else FAILED_PREFIX)
     warnings: List[str] = []
+    if unresolved_routes:
+        warnings.append(_("A linked jump host was not imported. Review the blocked route before connecting."))
     failed_private = 0
     for entry, username in job.private:
         try:

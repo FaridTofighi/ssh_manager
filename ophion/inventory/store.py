@@ -37,6 +37,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
+from .route_fields import FIELD, REFS, guarded, valid_ids
+
 SCHEMA_VERSION = 2
 MAX_NAME = 128
 BACKUP_KEEP = 5
@@ -222,6 +224,33 @@ def clean_protocol(value: Optional[str]) -> str:
 
 def _new_id() -> str:
     return uuid.uuid4().hex
+
+
+def _check_link_write(store, host_id, protocol, options, metadata, previous=None):
+    if FIELD in options or REFS in options:
+        raise ValidationError("Linked route fields belong in host metadata.")
+    if REFS in metadata:
+        raise ValidationError("File references must be reconciled before saving.")
+    if previous is not None and FIELD in previous.metadata:
+        if previous.metadata[FIELD] != metadata.get(FIELD) and getattr(store, "_editing_link", None) != host_id:
+            raise ValidationError("The linked route changed. Reopen the host editor to change its route.")
+    if FIELD in metadata and (not valid_ids(metadata[FIELD]) or not guarded(protocol, options)):
+        raise ValidationError("Linked routes require ordered Store host IDs, SSH, and the connection guard.")
+    if FIELD in metadata and (previous is None or metadata[FIELD] != previous.metadata.get(FIELD)):
+        pending = getattr(store, "_import_link_targets", ())
+        for identity in metadata[FIELD]:
+            if identity == host_id:
+                raise ValidationError("A host cannot be its own jump host.")
+            if identity not in pending and store.get_host(identity) is None:
+                raise ValidationError("A selected jump host no longer exists.")
+
+
+def _edited_fields(store, host, options, metadata, protocol):
+    options = host.options if options is None else options
+    metadata = host.metadata if metadata is None else metadata
+    protocol = host.protocol if protocol is None else clean_protocol(protocol)
+    _check_link_write(store, host.id, protocol, options, metadata, host)
+    return options, metadata, protocol
 
 
 def _group(row: sqlite3.Row) -> GroupRow:
@@ -662,6 +691,7 @@ class InventoryStore:
         protocol = clean_protocol(new.protocol)
         hid = new.id or _new_id()
         with self.transaction():
+            _check_link_write(self, hid, protocol, new.options, new.metadata)
             if not self._group_exists(new.group_id):
                 raise ValidationError("The group no longer exists.")
             self._check_alias_free(new.group_id, alias)
@@ -692,9 +722,8 @@ class InventoryStore:
             new_user = user.strip() if user is not None else host.user
             self._validate_host(new_alias, new_hostname, new_port, new_user)
             self._check_alias_free(host.group_id, new_alias, except_id=host_id)
-            new_options = host.options if options is None else options
-            new_metadata = host.metadata if metadata is None else metadata
-            new_protocol = host.protocol if protocol is None else clean_protocol(protocol)
+            # Check the guard against the locked previous record, including for partial updates.
+            new_options, new_metadata, new_protocol = _edited_fields(self, host, options, metadata, protocol)
             self._exec("UPDATE hosts SET alias=?, alias_key=?, hostname=?, port=?, user=?, options_json=?, "
                        "metadata_json=?, updated_at=?, protocol=? WHERE id=?",
                        (new_alias, _fold(new_alias), new_hostname, new_port, new_user, self._json(new_options, "Option"),

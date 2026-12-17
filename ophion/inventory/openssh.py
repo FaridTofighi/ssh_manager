@@ -30,6 +30,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from ..config import GroupConfig, HostEntry, load_config_tree, parse_ssh_config_file
 from ..identity import APP_NAME, APP_SLUG, LEGACY_APP_NAME
 from ..persistence import write_text_atomic
+from . import route_transfer
 
 MAX_SOURCE_BYTES = 20 * 1024 * 1024
 DEFAULT_EXPORT = Path("~/.config") / APP_SLUG / "ssh_config"
@@ -125,6 +126,10 @@ def plan_openssh_import(sources: Sequence[Path], *, exclude_under: Sequence[Path
         except OSError:
             pass
         add_group(group)
+        if route_transfer.has_route_fields(host.metadata) or route_transfer.has_route_fields(host.options):
+            plan.notes.append(Note("warning", "Skipped a linked host: use a native Ophion export to import its route."))
+            plan.skipped += 1
+            return
         entry = _clean_entry(host)
         key = (group, host.alias.lower())
         first = seen_hosts.get(key)
@@ -244,6 +249,8 @@ def commit_openssh_import(plan: OpenSSHPlan, manager, credential_store=None, *, 
             rows = existing[gid]
             identities = {(r.hostname.lower() or r.alias.lower(), str(r.port or 22), r.user) for r in rows.values()}
             entry = planned.entry
+            if route_transfer.has_route_fields(entry.metadata) or route_transfer.has_route_fields(entry.options):
+                raise ValidationError("Linked jump routes require a native Ophion import.")
             if _identity(entry) in identities:
                 report.skipped_existing += 1
                 matched = next((r for r in rows.values()
@@ -337,6 +344,8 @@ def render_export(tree: Dict[str, Dict[str, GroupConfig]]) -> str:
     for parent, children in tree.items():
         for child, group in children.items():
             for host in group.hosts:
+                if route_transfer.has_route_fields(host.metadata) or route_transfer.has_route_fields(host.options):
+                    raise ValueError("OpenSSH export cannot preserve linked jump hosts. Use an Ophion export instead.")
                 if (getattr(host, "protocol", "ssh") or "ssh") != "ssh":
                     continue  # not an ssh host (see non_ssh_hosts)
                 alias = safe_alias(host.alias, taken)

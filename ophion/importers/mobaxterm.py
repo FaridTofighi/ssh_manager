@@ -37,10 +37,13 @@ import unicodedata
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 from ..config import HostEntry
 from ..identity import APP_NAME
+
+if TYPE_CHECKING:
+    from ..inventory.store import HostRow
 
 # ----------------------------------------------------------------- constants
 MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -582,6 +585,15 @@ def _cf(path: Sequence[str]) -> Tuple[str, ...]:
     return tuple(unicodedata.normalize("NFC", part).strip().casefold() for part in path)
 
 
+def _capture_existing_hosts(inventory, store):
+    inventory._source_connection = getattr(store, "conn", None)
+    for host in store.list_hosts():
+        inventory._original_rows[host.id] = host
+        inventory.hosts.setdefault(host.group_id, []).append(
+            ExistingHost(host.id, host.alias, host.hostname, host.port, host.user,
+                         getattr(host, "protocol", "ssh") or "ssh"))
+
+
 @dataclass
 class ExistingInventory:
     """The store's groups and hosts when the import was planned (paths compared case-insensitively)."""
@@ -589,6 +601,8 @@ class ExistingInventory:
     group_ids: Dict[Tuple[str, ...], str] = field(default_factory=dict)  # folded path → group id
     paths: Dict[Tuple[str, ...], Tuple[str, ...]] = field(default_factory=dict)  # folded path → stored names
     hosts: Dict[str, List[ExistingHost]] = field(default_factory=dict)  # group id → hosts
+    _original_rows: Dict[str, HostRow] = field(default_factory=dict, init=False, repr=False, compare=False)
+    _source_connection: object = field(default=None, init=False, repr=False, compare=False)
 
     @classmethod
     def from_store(cls, store) -> "ExistingInventory":
@@ -606,10 +620,7 @@ class ExistingInventory:
             path = path_of(group_id)
             inventory.group_ids[_cf(path)] = group_id
             inventory.paths[_cf(path)] = path
-        for host in store.list_hosts():
-            inventory.hosts.setdefault(host.group_id, []).append(
-                ExistingHost(host.id, host.alias, host.hostname, host.port, host.user,
-                             getattr(host, "protocol", "ssh") or "ssh"))
+        _capture_existing_hosts(inventory, store)
         return inventory
 
     @classmethod

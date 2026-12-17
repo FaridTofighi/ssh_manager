@@ -263,3 +263,13 @@ Definitions are saved only after the inventory transaction commits, on the GTK t
 The legacy planner/commit signatures remain available. `plan_native_environments(..., local_environments=...)` supplies local definitions; `commit_native_deferred` is the worker entry point and `publish_native` publishes on the owner thread. `save_settings_checked` uses the same settings serializer and atomic writer but exposes write errors; existing best-effort `AppSettings.save()` callers remain compatible.
 
 New and old builds import each other's files without changing format version1. Older builds ignore the definition list and retain host Environment text. The cross-version harness now imports both plain and encrypted files into fresh stores and verifies this behavior explicitly. Existing persistence goldens are unchanged; a separate Environment round-trip golden covers the additive format.
+
+## Moving linked jump hosts between Store inventories
+
+Use a native Ophion export for an SSH destination that uses Inventory hosts as jumps. Include the destination and each hop to move the whole route. A native file containing a linked destination uses version 2 with the `linked-proxy-jumps` feature. Ordinary exports continue to use version 1. Encryption preserves the version and the same import rules.
+
+The exporter writes the hops in order using host references local to the file. The importer maps them to the Store IDs it actually creates or explicitly updates in that import. If a hop is outside the export, excluded in Review, or skipped as a duplicate, its position stays in the route as an unavailable hop. Import reports the omission. Select a replacement jump host or remove the link in the host editor before connecting. Matching aliases, addresses or pre-existing IDs cannot repair an omitted reference automatically.
+
+Folders and OpenSSH configuration files lack Store host identities. OpenSSH export refuses a linked destination before replacing the output file. Folder editing cannot save a linked route. Manual OpenSSH ProxyJump configurations continue to use their existing format.
+
+**Close older Ophion clients before using linked routes and use a route-aware build for every client opening that inventory.** The Store still uses SQLite schema version 2. Each linked SSH destination carries a blocking `ProxyCommand /usr/bin/false` for consumers that pass its options through. Earlier builds can still open and edit this schema, overwrite that option from an older view, or export database-local IDs. Their edits, connection tools and native exports of linked inventories are unsupported. Older native readers reject a version 2 export. The current importer rejects older files that contain raw linked Store IDs.

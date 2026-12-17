@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 from ..environments import Environment
 from .native_environments import EnvironmentExportOptions, EnvironmentExportReport, attach_environments, report_lines
 from ..i18n import _
+from ..inventory import route_transfer
 from ..identity import APP_NAME
 from ..native_format import FORMAT, VERSION, integrity_hash
 
@@ -165,6 +166,11 @@ def audit_metadata(metadata: Mapping[str, Any], alias: str, report: ExportReport
         name = str(key)
         if not notes and name in ("notes", "tags"):
             continue
+        if name == route_transfer.IDS:
+            kept[route_transfer.REFS] = route_transfer.export_refs(value, tunnel_ref, report)
+            continue
+        if name == route_transfer.REFS:
+            raise ValueError("An inventory host contains unresolved file-format references.")
         if name == "transfer" and isinstance(value, dict):
             value = dict(value)
             if value.pop("pinned_sha256", None):
@@ -282,8 +288,17 @@ def build_export(
         report.colors += 1
         return normalized
 
+    linked = False
+
     def host_node(host: Any, path: Tuple[str, ...]) -> Dict[str, Any]:
+        nonlocal linked
         protocol = host.protocol or "ssh"
+        if route_transfer.has_route_fields(host.options):
+            raise ValueError("Linked route fields belong in host metadata.")
+        if route_transfer.IDS in host.metadata:
+            if not route_transfer.guarded(protocol, host.options):
+                raise ValueError("Cannot export a linked host without its connection guard.")
+            linked = True
         report.hosts += 1
         report.by_protocol[protocol] = report.by_protocol.get(protocol, 0) + 1
         host_options = audit_options(host.options, host.alias, report)
@@ -344,6 +359,8 @@ def build_export(
         "smart_groups": [{"name": str(g.get("name", "")), "query": str(g.get("query", ""))}
                          for g in smart_groups] if options.smart_groups else [],
     }
+    if linked:
+        document.update(version=route_transfer.LINKED_VERSION, features=[route_transfer.FEATURE])
     document["integrity"] = {"sha256": integrity_hash(document)}
     return attach_environments(document, report, options, None, normalize_color), report
 

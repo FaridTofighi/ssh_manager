@@ -350,6 +350,8 @@ def _has_control_or_space(value: object) -> bool:
 
 
 def _validate_host_entry(host: HostEntry) -> Optional[str]:
+    if any(key in values for key in ("proxy_jump_ids", "proxy_jump_refs") for values in (host.metadata, host.options)):
+        return "Linked jump routes require a Store inventory with stable host IDs."
     alias = str(host.alias)
     if not alias:
         return "Host alias cannot be empty."
