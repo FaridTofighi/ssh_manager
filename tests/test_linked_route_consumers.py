@@ -105,11 +105,12 @@ def test_paramiko_stale_snapshot_checks_current_uuid_before_config_or_connector(
 
 
 def test_uuid_deletion_and_new_link_block_stale_nonterminal_jobs():
-    from ophion.gtkui.session_auth import require_operation
+    from ophion.gtkui.session_auth import bind_operation, require_operation
     original = HostEntry('synthetic', {}, id='stable-id')
     lookup = Mock(return_value=linked(None))
-    tab = SimpleNamespace(_host=original, _window=lambda: SimpleNamespace(
-        sessions=SimpleNamespace(inventory_host=lookup)))
+    window = SimpleNamespace(manager=SimpleNamespace(store=SimpleNamespace(conn=object(), get_host=lookup)))
+    tab = SimpleNamespace(_host=original, _window=lambda: window)
+    bind_operation(tab)
     with pytest.raises(ValueError, match='native interactive'):
         require_operation(tab)
     lookup.return_value = None
@@ -217,3 +218,92 @@ def test_host_dialog_probe_rejects_stale_direct_draft_before_credential_access(s
     # No credential_store port: reaching it would fail rather than accidentally pass.
     with pytest.raises(ValueError, match='native interactive'):
         HostActions.transfer_backend(controller, host, None)
+
+
+@pytest.mark.parametrize('change', ['none', 'linked', 'workspace', 'replaced-store', 'connection', 'deleted', 'closed'])
+def test_pool_backend_creation_uses_pinned_origin_without_gtk(tmp_path, change):
+    from concurrent.futures import ThreadPoolExecutor
+    from ophion.gtkui.file_browser.tab import FileBrowserTab
+    from ophion.gtkui.session_auth import bind_operation
+    from ophion.inventory.store import InventoryStore, NewHost
+    first, second = InventoryStore(tmp_path / 'first.db'), InventoryStore(tmp_path / 'second.db')
+    try:
+        group1, group2 = first.create_group(None, 'First'), second.create_group(None, 'Second')
+        row = first.add_host(NewHost(group1.id, 'original', hostname='original.invalid'))
+        second.add_host(NewHost(group2.id, 'replacement', hostname='replacement.invalid', id=row.id))
+        host = HostEntry(row.alias, {'hostname': row.hostname}, id=row.id, protocol='sftp')
+        manager = SimpleNamespace(store=first)
+        window = SimpleNamespace(manager=manager)
+        result = object()
+        factory = Mock(return_value=result)
+        tab = SimpleNamespace(_host=host, _window=lambda: window, _backend_factory=factory, _user=lambda: 'synthetic')
+        bind_operation(tab)
+        # A worker must never traverse the widget hierarchy, including custom factories.
+        tab._window = Mock(side_effect=AssertionError('GTK access from transfer worker'))
+        if change == 'linked':
+            first.conn.execute('UPDATE hosts SET metadata_json=? WHERE id=?', ('{"proxy_jump_ids":null}', row.id))
+        elif change == 'workspace':
+            first.conn.execute('UPDATE hosts SET metadata_json=? WHERE id=?', ('{"proxy_jump_ids":null}', row.id))
+            window.manager = SimpleNamespace(store=second)  # Same UUID but an unrelated, unlinked row.
+            bind_operation(tab, window)  # Reconnect cannot silently rebind the origin.
+        elif change == 'replaced-store':
+            manager.store = second
+        elif change == 'connection':
+            original_conn = first._conn
+            first._conn = second.conn
+        elif change == 'deleted':
+            first.delete_hosts([row.id])
+        elif change == 'closed':
+            first.close()
+        try:
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                future = worker.submit(FileBrowserTab._make_backend, tab, 'synthetic-secret')
+                if change == 'none':
+                    assert future.result(timeout=2) is result
+                    factory.assert_called_once_with(host, 'synthetic', 'synthetic-secret')
+                else:
+                    with pytest.raises(ValueError):
+                        future.result(timeout=2)
+                    factory.assert_not_called()
+            tab._window.assert_not_called()
+        finally:
+            if change == 'connection':
+                first._conn = original_conn
+    finally:
+        first.close()
+        second.close()
+
+
+def test_folder_manual_worker_backend_preserves_original_semantics():
+    from concurrent.futures import ThreadPoolExecutor
+    from ophion.gtkui.file_browser.tab import FileBrowserTab
+    from ophion.gtkui.session_auth import bind_operation
+    host = HostEntry('folder-host', {'proxyjump': 'manual.invalid'}, protocol='sftp')
+    tab = SimpleNamespace(_host=host, _window=lambda: None, _backend_factory=Mock(return_value='backend'),
+                          _user=lambda: 'synthetic')
+    bind_operation(tab)
+    tab._window = Mock(side_effect=AssertionError('No GTK access'))
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        assert worker.submit(FileBrowserTab._make_backend, tab, 'synthetic').result(timeout=2) == 'backend'
+    tab._window.assert_not_called()
+
+
+def test_worker_default_backend_uses_owner_bound_passphrase_port_without_gtk(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from ophion.gtkui.file_browser.tab import FileBrowserTab
+    from ophion.gtkui.session_auth import bind_operation
+    from ophion.transfer import factory
+    host = HostEntry('direct', {}, protocol='sftp')
+    getter = Mock(return_value='synthetic-passphrase')
+    window = SimpleNamespace(sessions=SimpleNamespace(saved_key_passphrase=getter))
+    tab = SimpleNamespace(_host=host, _window=lambda: window, _backend_factory=None, _user=lambda: 'synthetic',
+                          _app_settings=None, settings=object(), connection_log=object())
+    bind_operation(tab)
+    tab._window = Mock(side_effect=AssertionError('No GTK access'))
+    make = Mock(return_value='backend')
+    monkeypatch.setattr(factory, 'make_backend', make)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        assert worker.submit(FileBrowserTab._make_backend, tab, 'synthetic').result(timeout=2) == 'backend'
+    tab._window.assert_not_called()
+    getter.assert_called_once_with(host)
+    assert make.call_args.kwargs['passphrase'] == 'synthetic-passphrase'

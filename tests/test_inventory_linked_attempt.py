@@ -455,3 +455,35 @@ def test_cancelled_preparation_error_never_presents_on_replacement(attempt):
     state.tab._connection_failure_presenter.assert_not_called()
     state.launch.assert_not_called()
     state.provider.assert_not_called()
+
+
+def test_uncommitted_hop_edit_cannot_start_native_preparation(attempt):
+    state = attempt
+    with state.store.transaction():
+        state.store.update_host(state.jump.id, hostname="pending.synthetic.invalid")
+        assert state.module.start(state.tab)
+        state.prepare.assert_not_called()
+        assert state.tasks == []
+        assert state.tab._connection_failure.kind == "route"
+
+
+def test_external_commit_during_snapshot_cannot_mix_route_revisions(attempt, monkeypatch):
+    from ophion.inventory.store import InventoryStore
+
+    state = attempt
+    writer = InventoryStore(state.store.path)
+    original_get = state.store.get_host
+
+    def read(host_id):
+        row = original_get(host_id)
+        if host_id == state.destination.id:
+            writer.update_host(state.jump.id, hostname="changed.synthetic.invalid")
+        return row
+
+    try:
+        monkeypatch.setattr(state.store, "get_host", read)
+        assert state.module.start(state.tab)
+        assert state.tasks == []
+        assert state.tab._connection_failure.kind == "route"
+    finally:
+        writer.close()

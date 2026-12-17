@@ -28,6 +28,7 @@ from ...linked_route_guard import RouteError, require_current  # noqa: E402
 from ...persistence import append_text  # noqa: E402
 from ...profiles import SessionProfile  # noqa: E402
 from ...ssh_command import build_ssh_command  # noqa: E402
+from ..session_auth import bind_operation  # noqa: E402
 from ..host_facts import ssh_command_text  # noqa: E402
 from ..dialogs.confirm import confirm  # noqa: E402
 from ..constants import RowKind  # noqa: E402
@@ -199,6 +200,7 @@ class SessionController(ControllerBase):
         self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
         tab = FileBrowserTab(resolved, self.win._log_event, password_provider=connection_provider(creds, host_obj),
                              password_service=creds, app_settings=self.settings, read_only=read_only)
+        bind_operation(tab, self.win)
         session_initialization.seed_manual(self, tab, resolved)
         self.win.terminal_tabs.add_page(tab)
         if bind_status:
@@ -234,6 +236,7 @@ class SessionController(ControllerBase):
                             password_provider=connection_provider(creds, host_obj), password_service=creds,
                             tunnel_factory=self.rdp_tunnel_backend, gateway_password_provider=self.credential_password)
         tab.on_fullscreen = self.win.layout.set_maximized
+        bind_operation(tab, self.win)
         session_initialization.seed_manual(self, tab, resolved)
         self.win.terminal_tabs.add_page(tab)
         self.bind_tab_status(tab, resolved)

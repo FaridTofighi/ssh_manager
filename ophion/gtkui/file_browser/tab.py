@@ -400,16 +400,14 @@ class FileBrowserTab(SessionPage):
         self._connect_failed(backend, exc, password)
 
     def _make_backend(self, password: str) -> RemoteFileBackend:
-        from ..session_auth import require_operation
+        from ..session_auth import file_passphrase, require_operation
         require_operation(self)
         if self._backend_factory is not None:
             return self._backend_factory(self._host, self._user(), password)
         from ...transfer.factory import make_backend
 
         policy = getattr(self._app_settings, "host_key_policy", "reject")
-        window = self._window()
-        sessions = getattr(window, "sessions", None)
-        passphrase = sessions.saved_key_passphrase(self._host) if sessions is not None else ""
+        passphrase = file_passphrase(self)
         return make_backend(self._host, self._user(), password, host_key_policy=policy, settings=self.settings,
                             log=self.connection_log, passphrase=passphrase)
 

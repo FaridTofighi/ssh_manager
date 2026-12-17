@@ -58,6 +58,17 @@ class _Authority:
                          options=entry_options(row.hostname, row.port, row.user, row.options))
 
     def snapshot(self, original):
+        # A close/open or external commit can land between two UUID reads.
+        # Never publish an uncommitted row or a mixture of inventory revisions.
+        version = self.store.data_version(), self.connection.total_changes
+        if self.connection.in_transaction:
+            raise _changed()
+        route = self._read_route(original)
+        if self.connection.in_transaction or version != (self.store.data_version(), self.connection.total_changes):
+            raise _changed()
+        return route
+
+    def _read_route(self, original):
         if original.id != self.host_id:
             raise _changed()
         dest = self.read(self.host_id)
