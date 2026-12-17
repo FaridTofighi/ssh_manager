@@ -508,6 +508,7 @@ class SectionBehaviourTests(SectionCase):
     def test_thirty_favorites_scroll_inside_the_section(self) -> None:
         from ophion.gtkui.theme import density
         from ophion.inventory.store import NewHost
+        from tests.test_local_terminal import pump as wait_for
         group = self.sandbox.store.create_group(None, "many")
         for n in range(30):
             self.sandbox.store.add_host(NewHost(group.id, f"many-{n:02d}", f"10.9.0.{n}", 22, "u"))
@@ -525,6 +526,8 @@ class SectionBehaviourTests(SectionCase):
                 view = self.win.tree_view
                 view.set_cursor(Gtk.TreePath.new_from_indices([0]), None, False)
                 view.grab_focus()
+                self.win.present()
+                self.assertTrue(wait_for(1, until=view.has_focus))
                 view.emit("move-cursor", Gtk.MovementStep.BUFFER_ENDS, 1)
                 self.settle()
                 self.assertEqual(self.win.tree.selected_host().alias, "many-29")

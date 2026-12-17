@@ -420,7 +420,7 @@ class HostPageController(ControllerBase):
 
     def _request_latency(self, host, *, force: bool = False) -> None:
         perms = self.win.creds.permissions_for_host(host)
-        if not perms.get("can_connect", True):
+        if self.win.tree.searching or not perms.get("can_connect", True):
             return
         key = self.latency_key(host)
         if key is None:

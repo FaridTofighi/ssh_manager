@@ -1,5 +1,22 @@
 # Test edits (R4)
 
+## 2026-12-17 — Independent search and browsing history
+
+The existing explicit-scroll regression in `test_environments_settings_ui.py`
+now applies its original scroll event and 400-pixel assertion through the
+hierarchical smart filter. A separate regression scrolls flat search results
+and verifies that clearing restores the independent pre-search browsing
+anchor. The earlier expectation that search scrolling replaced the browsing
+anchor conflicts with the owner-approved Clear Search behavior. Original
+saved-filter persistence and geometry thresholds are unchanged.
+
+The Favorites keyboard-scroll test now presents its window and waits for real
+tree focus before emitting its native move-cursor action. On both the starting
+revision and the candidate, a preceding Sidebar resize test could leave the X
+pointer over another location. The tree then had logical focus in an inactive
+window and GTK declined the action. The original end-row and positive-scroll
+assertions remain intact in both densities.
+
 ## 2026-12-17 — Routed terminal trust
 
 The spawn matrix retains its committed historical fixture. For the two explicit

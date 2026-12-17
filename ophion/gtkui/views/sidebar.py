@@ -29,6 +29,7 @@ from ..inventory_views import InventoryView  # noqa: E402
 from ..sidebar_views import SidebarViewId  # noqa: E402
 from ..theme import density as density_tokens  # noqa: E402
 from ..theme.tokens import Layout, Size, Space  # noqa: E402
+from ..widgets.inventory_search import InventorySearchControls  # noqa: E402
 from ..widgets.dot import Dot  # noqa: E402
 from ..widgets.environment_filters import EnvironmentFilters  # noqa: E402
 from ..widgets.activity_rail import ActivityRail  # noqa: E402
@@ -187,8 +188,7 @@ class SidebarNavigation:
             self.rail.set_view(self._inventory_view)
         labels = {InventoryView.FOLDERS: _("Folders"), InventoryView.ENVIRONMENTS: _("Environments"),
                   InventoryView.FAVORITES: _("Favorites"), InventoryView.TAGS: _("Tags")}
-        self.title_label.set_text(labels[self._inventory_view])
-        self.title_label.set_tooltip_text(labels[self._inventory_view])
+        self.search_controls.set_heading(labels[self._inventory_view])
         placeholders = {InventoryView.FAVORITES: _("Search favorites…"),
                         InventoryView.TAGS: _("Search tags or hosts…")}
         self.search_entry.set_placeholder_text(placeholders.get(self._inventory_view, _("Search hosts…")))
@@ -228,14 +228,10 @@ class SidebarNavigation:
         self.set_size_request(self.rail_width + self._content_minimum if self.content_visible else self.rail_width, -1)
 
         header = self._header
-        header.set_spacing(Space.M)
-        header.set_margin_start(side.SIDE)
-        header.set_margin_end(side.SIDE)
+        self.search_controls.apply_density()
         header.set_margin_top(side.HEADER_TOP)
         header.set_size_request(-1, size.SIDEBAR_HEADER if single_row else -1)
-        self._eyebrow.set_visible(not single_row)
         self.title_label.set_margin_top(side.TITLE_GAP)
-        self._title_row.set_spacing(Space.S)
         self._titles.set_valign(Gtk.Align.CENTER if single_row else Gtk.Align.START)
         self._sync_count_chip()
         self.add_host_button.set_valign(Gtk.Align.CENTER if single_row else Gtk.Align.START)
@@ -244,9 +240,6 @@ class SidebarNavigation:
         self._add_host_icon.set_pixel_size(size.ICON_BUTTON_GLYPH)
 
         row = self._search_row
-        row.set_spacing(side.SEARCH_GAP)
-        row.set_margin_start(side.SIDE)
-        row.set_margin_end(side.SEARCH_END)
         row.set_margin_top(max(side.SEARCH_TOP, Space.L))
         self._search_icon.set_margin_start(side.SEARCH_ICON_INSET)
         self.keycap.set_margin_end(Space.M)
@@ -294,6 +287,8 @@ class SidebarView(SidebarNavigation, Gtk.Box):
 
         self.content.pack_start(self._build_header(list(template_items)), False, False, 0)
         self.content.pack_start(self._build_search_row(), False, False, 0)
+        self.search_controls = InventorySearchControls(self)
+        self.content.pack_start(self.search_controls, False, False, 0)
         self.environment_controls = EnvironmentFilters()
         self.content.pack_start(self.environment_controls, False, False, 0)
         self.tag_controls = TagFilters()
@@ -324,7 +319,7 @@ class SidebarView(SidebarNavigation, Gtk.Box):
             _("No matching hosts"),
             _("Try a different search or clear the filter."),
             action_label=_("_Clear search and filter"),
-            on_action=self.clear_all,
+            on_action=lambda: self.search_controls.clear_query() if self.search_controls.active else self.clear_all(),
             compact=True,
         )
         self.stack.add_named(self.no_results, TreePage.NO_RESULTS.value)
@@ -369,8 +364,13 @@ class SidebarView(SidebarNavigation, Gtk.Box):
         self._sync_count_chip()
 
     def _sync_count_chip(self) -> None:
-        self.count_chip.set_text(str(self._host_count))
-        self.count_chip.set_tooltip_text(ngettext("{n} host", "{n} hosts", self._host_count).format(n=self._host_count))
+        controls = self.search_controls
+        count = controls.match_count if controls.active else self._host_count
+        count_text = (ngettext("{n} matching host", "{n} matching hosts", count) if controls.active else
+                      ngettext("{n} host", "{n} hosts", count)).format(n=count)
+        self.count_chip.set_text(str(count))
+        self.count_chip.set_tooltip_text(count_text)
+        set_accessible_name(self.count_chip, count_text)
         self.count_chip.show()
 
     # ------------------------------------------------------------ building
@@ -408,7 +408,8 @@ class SidebarView(SidebarNavigation, Gtk.Box):
         self._add_host_content = content
         self._add_host_icon = make_icon(Icons.NEW, Size.ICON_BUTTON_GLYPH)
         content.pack_start(self._add_host_icon, False, False, 0)
-        content.pack_start(Gtk.Label(label=_("Add host")), False, False, 0)
+        self._add_host_label = Gtk.Label(label=_("Add host"))
+        content.pack_start(self._add_host_label, False, False, 0)
         self.add_host_button.add(content)
         ctx = self.add_host_button.get_style_context()
         ctx.add_class("suggested-action")
@@ -752,16 +753,7 @@ class SidebarView(SidebarNavigation, Gtk.Box):
             self.on_delete_smart_group(index)
 
     def _on_search_key(self, entry: Gtk.SearchEntry, event: Gdk.EventKey) -> bool:
-        if event.keyval == Gdk.KEY_Escape:
-            if entry.get_text():
-                entry.set_text("")
-            else:
-                self.on_escape_to_tree()
-            return True
-        if event.keyval in (Gdk.KEY_Down, Gdk.KEY_Return, Gdk.KEY_KP_Enter) and entry.get_text():
-            self.on_escape_to_tree()
-            return event.keyval == Gdk.KEY_Down
-        return False
+        return self.search_controls.entry_key(entry, event)
 
 
 def _saved_filter_viewport(rows: Gtk.ListBox) -> Gtk.ScrolledWindow:

@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 import time
 import weakref
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import gi
 
@@ -48,6 +48,7 @@ from ... import protocols  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..controllers.tree_controller import TreeRow  # noqa: E402
 from ..controllers.env_grouping import inventory_key, remap_view_key, view_key  # noqa: E402
+from . import search_result_renderer as search_rows  # noqa: E402
 from .environment_rows import matches_key, model_key, renderer_environment, row_values  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..theme.loader import current_palette  # noqa: E402
@@ -204,6 +205,8 @@ class RelayRowRenderer(Gtk.CellRendererText):
         self._icon_cache = icon_cache
         self.pulse_phase = 0.0  # seconds; the view advances it while a host is connecting
         self.saw_connecting = False  # set while painting a connecting badge
+        self.tree_highlights = ()
+        self.search_match = None
         self.environment_style = None
         self.environment_badge = ""
 
@@ -220,6 +223,9 @@ class RelayRowRenderer(Gtk.CellRendererText):
             separator = int(widget.style_get_property("vertical-separator"))
         except (TypeError, ValueError):
             separator = 0
+        if self.search_match is not None:
+            height = search_rows.pitch(widget, style_font(widget), font_pixel_size(widget)) - separator
+            return height, height
         group = RowKind.coerce(self.props.kind) is not RowKind.HOST and self.props.depth == 0 and not self.props.flat
         height = row_height_for(widget, group=group) + self.props.gap - separator
         return height, height
@@ -273,6 +279,9 @@ class RelayRowRenderer(Gtk.CellRendererText):
         kind = RowKind.coerce(self.props.kind)
         geometry = row_geometry(kind, self.props.depth)
         mid = top + height / 2.0
+        if self.search_match is not None:
+            search_rows.paint(self, cr, widget, kind, width, mid, selected, style_font(widget), _paint_row_badge)
+            return
         scale = widget.get_scale_factor()
         text_color = palette.accent_text if selected else palette.text_primary
         if kind in {RowKind.ENVIRONMENT, RowKind.TAG} and not self.props.count and not selected:
@@ -303,6 +312,8 @@ class RelayRowRenderer(Gtk.CellRendererText):
 
         right_reserved = _paint_environment(self, cr, widget, kind, width, mid, COUNT_SCALE, selected, geometry, right_reserved)
         layout = widget.create_pango_layout(self.props.text or "")
+        if self.tree_highlights:
+            layout.set_attributes(search_rows.attributes(self.props.text, self.tree_highlights))
         font = style_font(widget).copy()
         bold = selected or (kind is not RowKind.HOST and self.props.depth == 0 and not self.props.flat)
         font.set_weight(Pango.Weight.SEMIBOLD if bold else Pango.Weight.NORMAL)
@@ -380,6 +391,9 @@ class SessionTreeView(Gtk.TreeView):
         self._typeahead_hooked = False
         self._drag_hover = False
         self.expand_calls = 0  # rows expanded by populate() (tests, benchmarks)
+        self._search_matches = {}
+        self._flat_results = False
+        search_rows.install_handlers(self)
         self.set_tooltip_column(TreeColumn.TOOLTIP)
         self.set_search_column(TreeColumn.TEXT)
         self.set_enable_search(True)
@@ -426,7 +440,7 @@ class SessionTreeView(Gtk.TreeView):
         path = model.get_path(tree_iter)
         depth = path.get_depth() - 1
         indices = path.get_indices()
-        cell.set_property("text", model.get_value(tree_iter, TreeColumn.TEXT) or "")
+        primary = model.get_value(tree_iter, TreeColumn.TEXT) or ""
         cell.set_property("kind", model.get_value(tree_iter, TreeColumn.KIND) or "")
         cell.set_property("depth", depth)
         cell.set_property("count", int(model.get_value(tree_iter, TreeColumn.COUNT) or 0))
@@ -441,6 +455,12 @@ class SessionTreeView(Gtk.TreeView):
         cell.set_property("expanded", self.row_expanded(path))
         cell.set_property("gap", Layout.Tree.GROUP_GAP if depth == 0 and indices and indices[0] > 0 else 0)
         renderer_environment(self, cell, path)
+        row = self.environment_row(path) if self._search_matches else None
+        search_rows.bind_row(self, cell, row, model, tree_iter, primary)
+
+    def set_search_results(self, matches: Mapping[str | tuple, search_rows.SearchMatch], *, tree_mode: bool = False) -> None:
+        """Decorate result rows by source identity or row.key, retaining the hierarchy in tree mode."""
+        search_rows.set_matches(self, matches, tree_mode)
 
     # ------------------------------------------------------------------ api
     def populate(self, rows: Sequence[TreeRow], *, temporary: Optional[Iterable[RowKey]] = None

@@ -3173,3 +3173,13 @@ architecture checks and a local commit are authorized. Do not run the full gate,
 generate reference artifacts, reopen unrelated performance/RDP work, add runtime
 dependencies, push or merge. Preserve the previous manual password-change fallback,
 Sidebar work and unresolved security-baseline/owner-acceptance boundaries.
+
+## Owner amendment — Hybrid Inventory Search, 2026-12-17
+
+The owner authorizes ranked, flat host results for a nonblank Inventory search,
+an optional hierarchical result view, exact and field-qualified matching, and
+identity-based Reveal in Inventory with session-local return. Both presentations
+use the existing scoped Inventory and existing host actions. Preserve independent
+rail state, saved filters, ordinary browsing geometry, session identity, operational
+target checks, both backends and credential boundaries. Macros retain their own
+search. This amendment adds no backend, persistence format or runtime dependency.

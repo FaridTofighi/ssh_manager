@@ -139,6 +139,13 @@ def host_menu(
     ]
 
 
+def with_reveal(spec: MenuSpec, action) -> MenuSpec:
+    """Add navigation only to a captured host result's menu."""
+    if action is not None:
+        spec = [*spec, MenuSection("navigation", [MenuItemSpec(_("Reveal in _Inventory"), action, Icons.FOLDER)])]
+    return spec
+
+
 def group_menu(
     cb: TreeMenuCallbacks,
     kind: RowKind,
@@ -215,3 +222,19 @@ def blank_menu(cb: TreeMenuCallbacks, *, accels: Dict[str, str] = None) -> MenuS
                          accels.get("collapse-all-groups", "")),
         ]),
     ]
+
+
+def guard_callbacks(spec: MenuSpec, valid) -> None:
+    """Bind each operation in this freshly built menu to its original selection."""
+    def guarded(callback):
+        def activate():
+            if valid():
+                callback()
+        return activate
+
+    for section in spec:
+        for item in section.items:
+            if item.callback:
+                item.callback = guarded(item.callback)
+            if item.submenu:
+                guard_callbacks(item.submenu, valid)

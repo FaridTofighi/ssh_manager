@@ -16,6 +16,7 @@ from gi.repository import Gdk, GObject, Gtk  # type: ignore  # noqa: E402
 from ...config import HostEntry  # noqa: E402
 from ... import protocols  # noqa: E402
 from ...smart_groups import SmartGroup, load_smart_groups, save_smart_groups  # noqa: E402
+from ..favorites import host_key as favorite_host_key  # noqa: E402
 from ..constants import RowKind, TreeColumn  # noqa: E402
 from ..inventory_view_state import InventoryViewState, matches_selection, unique_hosts  # noqa: E402
 from ..i18n import _  # noqa: E402
@@ -31,7 +32,11 @@ from .tree_controller import (  # noqa: E402
 )
 from .base import ControllerBase  # noqa: E402
 from .env_grouping import view_key  # noqa: E402
-from . import environment_sidebar  # noqa: E402
+from . import environment_sidebar, search_navigation  # noqa: E402
+from .env_filters import reveal_all  # noqa: E402
+from .search_results import SearchQuery  # noqa: E402
+from .search_session import SearchHistory, folders_from_browsing  # noqa: E402
+from .tree_controller import SearchTreeCallbacks  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -61,47 +66,17 @@ class TreeController(ControllerBase):
         return inventories
 
     def rebuild(self, *, refresh: bool = False) -> None:
-        if environment_sidebar.view_switching(self):
-            return
-        if refresh:
-            self.win.manager.refresh()
-        query = self.win._sidebar.search_text
-        terms, error = parse_filter(self.filter_query)
-        self.filter_error = error
-        self.win._sidebar.set_filter_error(error)
-        inventories = self.inventories()
-        rows = _build_inventory_rows(self, inventories, query, terms)
-        filtered = bool(query.strip() or terms)
-        rows, filtered = environment_sidebar.prepare_rows(self, rows, filtered)
-        # Model replacement emits selection changes; they are not user intent.
-        with _begin_view_rebuild(self, filtered) as selected:
-            self.host_lookup.clear()
-            self.read_only_keys = set()
-            for top in rows:
-                for row in top.walk():
-                    if row.kind is RowKind.HOST and row.host is not None:
-                        self.host_lookup[row.key] = row.host
-                        self.host_status.setdefault(row.key, "unknown")
-                        if row.shared:
-                            self.read_only_keys.add(row.key)
-            # Unfiltered: exactly the groups the user opened this session (none at startup).
-            # Filtered: the ancestors of the matches, temporarily (clearing restores the user's view).
-            temporary = search_reveal_keys_resolved(rows, query, terms, self.win.favorites.is_favorite_host,
-                                                    self._environment_key) if filtered else None
-            temporary = environment_sidebar.reveal_keys(self, rows, temporary)
-            self.host_iters = self.win.tree_view.populate(rows, temporary=temporary)
-            environment_sidebar.inventory_changed(self)
-            self.restore_selection(*selected)
-            environment_sidebar.after_rebuild(self, selected)
-            page = environment_sidebar.projection_page(self, rows, filtered, sidebar_page_for(inventories, rows, filtered))
-            self.win._sidebar.set_page(TreePage(page))
-            environment_sidebar.update_count(self)
-            self.update_details()
-            self.update_action_state()
+        _rebuild_inventory(self, refresh=refresh)
+
+    @property
+    def searching(self) -> bool:
+        """True while showing results or restoring browsing after a search."""
+        return self._restoration.search.local or search_navigation.can_return(self)
 
     def recolor(self) -> None:
         """Icon colours again (defaults or theme changed), in place: selection, expansion and scroll stay."""
 
+        self._restoration.search.folder_rows = None
         model = self.win.tree_store
         color_for = self.win.colors.item_color_for
 
@@ -163,6 +138,8 @@ class TreeController(ControllerBase):
         self.win._sidebar.set_smart_groups([group.name for group in self.smart_groups])
 
     def on_filter_text_changed(self, text: str) -> None:
+        if self.filter_query != text.strip():
+            search_navigation.invalidate(self)
         self.filter_query = text.strip()
         self.win._sidebar.set_filter_active(self.filter_query)
         self.rebuild(refresh=False)
@@ -239,10 +216,9 @@ class TreeController(ControllerBase):
         kind, data = self.current_item()
         if kind != RowKind.HOST.value:
             return False
-        key = self.make_host_key(data.get("parent", ""), data.get("child", ""), data.get("alias", ""))
-        if key in self.read_only_keys:
+        if data.get("shared") == "1":
             return True
-        host = self.host_lookup.get(key)
+        host = self.selected_host()
         if host:
             perms = self.win.creds.permissions_for_host(host)
             return not perms.get("can_edit", True)
@@ -262,7 +238,8 @@ class TreeController(ControllerBase):
             coerced = self.coerce_host(host)
             if coerced:
                 parent = model.get_value(tree_iter, TreeColumn.PARENT) or ""
-                hosts.append((coerced, parent.startswith("[Shared] ")))
+                row = self.win.tree_view.environment_row(path)
+                hosts.append((coerced, row.shared if row is not None else parent.startswith("[Shared] ")))
         return unique_hosts(hosts)
 
     def selected_host(self) -> Optional[HostEntry]:
@@ -276,6 +253,8 @@ class TreeController(ControllerBase):
         state = state if state in {"connected", "connecting", "failed", "unknown"} else "unknown"
         previous = self.host_status.get(key, "unknown")
         self.host_status[key] = state
+        if previous != state:
+            self._restoration.search.folder_rows = None
         host_page = getattr(self.win, "host_page", None)
         if host_page is not None:
             host_page.on_host_status(key, previous, state)
@@ -321,6 +300,8 @@ class TreeController(ControllerBase):
         return False
 
     def on_selection_changed(self, *_args) -> None:
+        if not self._restoration.rebuilding:
+            search_navigation.invalidate(self)
         _record_view_selection(self)
         self.win.favorites.sync_selection()
         self.update_details()
@@ -381,7 +362,7 @@ class TreeController(ControllerBase):
             perms = self.win.creds.permissions_for_host(host) if host else {}
             can_edit = bool(host) and not self.win.creds.host_is_read_only(host)
             has_session = bool(host and self.win.terminal_tabs.find_tab(host))
-            return context_menus.host_menu(
+            menu = context_menus.host_menu(
                 self.win.actions,
                 can_edit=can_edit and perms.get("can_edit", True),
                 has_session=has_session,
@@ -391,6 +372,7 @@ class TreeController(ControllerBase):
                 favorite=self.win.favorites.selection_state(),
                 accels=accels,
             )
+            return search_navigation.result_menu(self, menu, (kind_value, data))
         return _group_context_menu(self, kind, data, accels)
 
     def show_context_menu(self, event: Optional[Gdk.Event] = None) -> None:
@@ -594,8 +576,9 @@ def _item_for_iter(owner, tree_iter):
             (("parent", TreeColumn.PARENT), ("child", TreeColumn.CHILD), ("alias", TreeColumn.ALIAS))}
     host = owner.coerce_host(model.get_value(tree_iter, TreeColumn.HOST))
     if host is not None:
-        data.update(host_id=host.id, shared="1" if data["parent"].startswith("[Shared] ") else "0")
         row = owner.win.tree_view.environment_row(model.get_path(tree_iter))
+        shared = row.shared if row is not None else data["parent"].startswith("[Shared] ")
+        data.update(host_id=host.id, shared="1" if shared else "0")
         if row is not None and row.env_scope:
             data["view_parent"] = view_key(row)[1]
     return kind, selection_data(owner.win.tree_view, tree_iter, data)
@@ -606,26 +589,43 @@ def _selection_path(owner, kind, data):
         return None
     view = owner.win.tree_view
     if kind == RowKind.HOST.value:
-        for key, host in owner.host_lookup.items():
-            shared = key.startswith("[Shared] ")
-            if not matches_selection(data, host, shared=shared):
-                continue
-            parent = ("[Shared] " if shared else "") + host.parent_group
-            path = view.row_path(kind, data.get("view_parent", parent), host.child_group, host.alias)
-            if path is not None and view.is_row_visible(path):
-                return path
-            # A renamed/moved UUID can still be selected, but never expand a
-            # different view's collapsed ancestors merely to reveal it.
-            return next((owner.win.tree_store.get_path(item) for item in view.iter_host_rows(key)
-                         if view.is_row_visible(owner.win.tree_store.get_path(item))), None)
-        return None
+        key = owner.make_host_key(data.get("parent", ""), data.get("child", ""), data.get("alias", ""))
+        path = _visible_host_path(owner, key, data)
+        if path is None and data.get("host_id"):
+            # A Store UUID survives a move or rename even when the coordinates change.
+            for current_key, host in owner.host_lookup.items():
+                if current_key != key and host.id == data["host_id"]:
+                    path = _visible_host_path(owner, current_key, data)
+                    if path is not None:
+                        break
+        return path
     return view.row_path(kind, data.get("view_parent", data.get("parent", "")), data.get("child", ""))
+
+
+def _visible_host_path(owner, key, data):
+    view = owner.win.tree_view
+    first = None
+    for tree_iter in view.iter_host_rows(key):
+        path = owner.win.tree_store.get_path(tree_iter)
+        row = view.environment_row(path)
+        if row is None or row.host is None or not matches_selection(data, row.host, shared=row.shared):
+            continue
+        if view.is_row_visible(path):
+            if "view_parent" not in data or data["view_parent"] == view_key(row)[1]:
+                return path
+            if first is None:
+                first = path
+    return first
+
+
+def _selected_items(owner):
+    model, paths = owner.win.tree_view.get_selection().get_selected_rows()
+    return [_item_for_iter(owner, model.get_iter(path)) for path in paths] if model is not None else []
 
 
 def capture_view_state(owner):
     state, view = owner._restoration, owner.win.tree_view
-    model, paths = view.get_selection().get_selected_rows()
-    selected = [_item_for_iter(owner, model.get_iter(path)) for path in paths] if model is not None else []
+    selected = _selected_items(owner)
     anchor = state.pending_scroll
     if anchor is None:
         anchor = state.requested_scroll
@@ -660,13 +660,131 @@ def restore_view_selection(owner, selected):
             selection.select_path(path)
 
 
+def bind_search(owner, sidebar):
+    def search_changed(text):
+        controller = environment_sidebar.sidebar_controller(owner)
+        mode = controller.mode if controller else "folders"
+        if environment_sidebar.view_switching(owner):
+            return
+        if text.strip() != owner._restoration.search.queries.get(mode, ""):
+            search_navigation.invalidate(owner)
+            _rebuild_inventory(owner, from_input=True)
+
+    def options_changed():
+        search_navigation.invalidate(owner)
+        _rebuild_inventory(owner, from_input=True)
+
+    def tool_changed(stack, _param):
+        if stack.get_visible_child_name() == "macros":
+            search_navigation.invalidate(owner)
+
+    sidebar._content_stack.connect("notify::visible-child-name", tool_changed)
+    sidebar.on_search_changed = search_changed
+    sidebar.search_controls.on_change = options_changed
+    sidebar.search_controls.on_return = lambda: search_navigation.return_to_results(owner)
+
+
+def _rebuild_inventory(owner, *, refresh=False, from_input=False):
+    if environment_sidebar.view_switching(owner):
+        return
+    if refresh:
+        owner.win.manager.refresh()
+    sidebar = owner.win._sidebar
+    query = sidebar.search_text
+    controller = environment_sidebar.sidebar_controller(owner)
+    controls = sidebar.search_controls
+    owner._restoration.search.transition(owner, sidebar, controller, query)
+    plan = _search_plan(owner, query, controls.exact, controller) if query else None
+    terms, error = parse_filter(owner.filter_query)
+    owner.filter_error = error
+    sidebar.set_filter_error(error)
+    inventories = owner.inventories()
+    history = owner._restoration.search
+    folders = controller is not None and controller.mode == "folders"
+    if from_input and folders and history.folder_rows is not None and not error:
+        rows, result = folders_from_browsing(history, controller, plan, controls.tree_mode)
+        filtered = bool(query or terms)
+    else:
+        history.folder_rows = None
+        if plan is None:
+            rows = _build_inventory_rows(owner, inventories, query, terms)
+        elif plan.error or error:
+            rows = []
+        else:
+            rows = _inventory_rows(owner, inventories, query, terms, plan)
+        rows, filtered = environment_sidebar.prepare_rows(owner, rows, bool(query or terms))
+        result = plan.project(rows, controls.tree_mode) if plan else None
+        if folders and not query and not error:
+            history.folder_rows = rows
+    if result is not None:
+        rows = result.rows
+        temporary = reveal_all(rows) if controls.tree_mode else set()
+    else:
+        temporary = search_reveal_keys_resolved(rows, query, terms, owner.win.favorites.is_favorite_host,
+                                               owner._environment_key) if filtered else None
+        temporary = environment_sidebar.reveal_keys(owner, rows, temporary)
+
+    # Capture all selected identities before replacing the shared model.
+    selection = owner._restoration.view_selection
+    if selection is None and query:
+        selection = _selected_items(owner)
+    with _begin_view_rebuild(owner, filtered) as selected:
+        owner.host_lookup.clear()
+        owner.read_only_keys.clear()
+        for top in rows:
+            for row in top.walk():
+                if row.kind is RowKind.HOST and row.host is not None:
+                    owner.host_lookup[row.key] = row.host
+                    owner.host_status.setdefault(row.key, "unknown")
+                    if row.shared:
+                        owner.read_only_keys.add(row.key)
+        view = owner.win.tree_view
+        view.set_search_results(result.matches if result else {}, tree_mode=bool(result and controls.tree_mode))
+        owner.host_iters = view.populate(rows, temporary=temporary)
+        if not from_input:
+            environment_sidebar.inventory_changed(owner)
+        if selection is not None:
+            owner.restore_view_selection(selection)
+        else:
+            owner.restore_selection(*selected)
+        environment_sidebar.after_rebuild(owner, selected)
+        page = environment_sidebar.projection_page(owner, rows, filtered, sidebar_page_for(inventories, rows, filtered))
+        sidebar.set_page(TreePage.NO_RESULTS if query and not rows else TreePage(page))
+        environment_sidebar.update_count(owner)
+        controls.update(bool(query), result.count if result else 0, (error or result.error) if result else "",
+                        search_navigation.can_return(owner))
+        owner.update_details()
+        owner.update_action_state()
+    owner._restoration.search.local = bool(query)
+
+
+def _search_plan(owner, query, exact, controller):
+    keys = frozenset(owner.win.favorites.keys())
+
+    def favorite(host):
+        return bool(keys) and favorite_host_key(owner.win.creds.credential_key(host)) in keys
+
+    return SearchQuery(query, exact, environment=controller.registry.resolve if controller else lambda _name: None,
+                       username=owner.win.creds.display_username_for_host, favorite=favorite)
+
+
 def _build_inventory_rows(owner, inventories, query, terms):
-    return build_tree_rows(inventories, query, terms, TreeCallbacks(
+    return _inventory_rows(owner, inventories, query, terms, None)
+
+
+def _inventory_rows(owner, inventories, query, terms, plan):
+    from functools import partial
+
+    controller = environment_sidebar.sidebar_controller(owner)
+    flat = controller is not None and controller.mode == "folders" and not controller.sidebar.search_controls.tree_mode
+    factory = partial(SearchTreeCallbacks, plan=plan, flat_folders=flat) if plan is not None else TreeCallbacks
+    callbacks = factory(
         display_user=owner.win.creds.display_username_for_host,
         status=lambda key: owner.host_status.get(key, "unknown"), color=owner.win.colors.item_color_for,
         read_only=lambda host: not owner.win.creds.permissions_for_host(host).get("can_edit", True),
         password=owner.win.creds.password_summary, favorite=owner.win.favorites.is_favorite_host,
-        environment=owner._environment_key))
+        environment=owner._environment_key)
+    return build_tree_rows(inventories, query, terms, callbacks)
 
 
 def _group_context_menu(owner, kind, data, accels):
@@ -733,6 +851,7 @@ def search_reveal_keys_resolved(rows: Iterable[TreeRow], query: str, terms: Opti
 class _TreeRestoration:
     """Transient view history, owned by one TreeController and never used for actions."""
 
+    search: SearchHistory = field(default_factory=SearchHistory)
     filtered: bool = False
     rebuilding: bool = False
     selected: Optional[Tuple[str, Dict[str, str]]] = None

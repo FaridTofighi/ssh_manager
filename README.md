@@ -216,7 +216,8 @@ that direct file mode follows `Include` directives.
 
 - **Inventory rail**: switch between Folders, Environments, Favorites and Tags.
   Each view remembers its own search, selection, expanded groups and scroll position
-  during the session. Search hosts by alias, address, user, tags or jump host. The
+  during the session. Typing in Search shows a ranked list of hosts in that view.
+  Choose Tree to see the same hosts in their folders. The
   filter button accepts `key:value` terms joined with `AND` (for example
   `tag:prod AND owner:alice`) and saves filters as smart groups. Right-click a row,
   or press Shift+F10, for its actions. The bottom gear opens Settings; Keys remains
@@ -332,6 +333,39 @@ that direct file mode follows `Include` directives.
   The sidebar starts with every group collapsed;
   Ctrl+Shift+O expands all groups and Ctrl+Shift+L collapses them again (also
   in the filter popover and the tree's empty-space menu). Ctrl+D in any Inventory tree view adds or removes favorites.
+
+### Find a host in Inventory
+
+Press Ctrl+K when the Inventory shortcut is available, then type a name or address.
+For example, a search for `10.60.110.11` ranks that address before
+`10.60.110.111`. **Exact** compares complete field values. Quotes apply the same
+rule to one term. Multiple terms must all match the same host.
+
+| Search | Finds |
+| --- | --- |
+| `ip:10.60.110.11` | This complete address. IPv6 addresses also compare by normalized value. Partial IP selectors can match a portion of an address. |
+| `alias:runner` or `name:runner` | Hosts with matching Inventory display names. |
+| `hostname:web.example` | Matching configured hostnames, including the effective SSH alias when HostName is omitted. |
+| `group:"Application Platform"` | Hosts in that exact group or its descendants. |
+| `env:prod protocol:ssh tag:kubernetes` | SSH hosts matching all three terms. Environment names and their registered aliases are searchable. |
+| `user:debian gitlab` | Hosts matching the effective username and the ordinary term. |
+
+Search is case-insensitive. The flat list ranks exact IP, hostname and alias
+matches ahead of prefixes, other identity matches, metadata and group matches.
+Each row shows the actual host and a compact path. Hover or use the keyboard
+tooltip for the full path. The count is the number of unique hosts in the
+current scope. A matching empty group can still appear in Tree with zero hosts.
+The help button beside Search shows examples. An incomplete or unknown selector
+shows a correction message and produces no host targets.
+
+Press Down from Search to focus the results. Enter on an explicitly selected host
+uses the existing connect action. To locate a host without connecting, open its
+context menu (Shift+F10 or the Menu key), choose **Reveal in Inventory**, and use
+**Return to results** to resume the search. Clearing the query restores the prior
+browsing selection, expansion and scroll. Store host IDs follow moves. A Folder
+inventory uses paths, so a menu opened before a refresh or external rename can
+ask you to select the refreshed host. Search is session-local. Existing
+saved filters continue to use the filter button and their original syntax.
 
 ## Broadcast Input
 

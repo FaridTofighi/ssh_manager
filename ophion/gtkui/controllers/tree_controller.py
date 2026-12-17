@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ... import protocols
 from ...config import GroupConfig, HostEntry
@@ -32,6 +32,10 @@ from ..i18n import _, ngettext
 from ..theme.tokens import ConnectionStatus
 from ..view_models import status_text
 from .env_grouping import EnvironmentRowFields
+
+if TYPE_CHECKING:
+    from .search_results import SearchQuery
+
 
 SHARED_PREFIX = "[Shared] "
 FilterTerms = List[Tuple[str, str]]
@@ -173,6 +177,12 @@ class TreeCallbacks:
     environment: Optional[Callable[[str], str]] = None  # environment:<name or alias> (EnvironmentRegistry)
 
 
+@dataclass(kw_only=True)
+class SearchTreeCallbacks(TreeCallbacks):
+    plan: SearchQuery
+    flat_folders: bool = False
+
+
 def host_tooltip(host: HostEntry, user: str, status: str, password: str = "") -> str:
     target = _option(host, "hostname", "host") or host.alias
     port = _option(host, "port")
@@ -201,6 +211,7 @@ def _child_rows(
     callbacks: TreeCallbacks,
     shared: bool,
 ) -> List[TreeRow]:
+    plan = callbacks.plan if isinstance(callbacks, SearchTreeCallbacks) else None
     filtered = bool(query) or bool(terms)
     top: List[TreeRow] = []
     folders: Dict[str, TreeRow] = {}
@@ -225,8 +236,10 @@ def _child_rows(
             container = folder.children
         return container
 
+    source_parent = label_parent.removeprefix(SHARED_PREFIX) if shared else label_parent
     for child_name, group in sorted(children.items(), key=lambda kv: [p.lower() for p in kv[0].split("/")]):
-        name_match = parent_matches or (bool(query) and query in child_name.lower())
+        name_match = (plan.accept_group(source_parent, child_name) if plan is not None else
+                      parent_matches or (bool(query) and query in child_name.lower()))
         host_rows = _host_rows(label_parent, child_name, group, query, terms, name_match and bool(query), callbacks, shared)
         keep_empty = not filtered or (name_match and bool(query) and not terms)
         if not host_rows and not keep_empty:
@@ -280,11 +293,14 @@ def _host_rows(
 ) -> List[TreeRow]:
     """Rows for the hosts of one child group that pass the search and filter."""
 
+    plan = callbacks.plan if isinstance(callbacks, SearchTreeCallbacks) else None
     rows: List[TreeRow] = []
     for host in sorted(group.hosts, key=lambda h: h.alias.lower()):
         user = callbacks.display_user(host)
+        if plan is not None and not plan.accept_host(host, label_parent, child_name, shared, user):
+            continue
         search = search_text_for_host(host, user)
-        if query and not (include_all_hosts or query in search):
+        if plan is None and query and not (include_all_hosts or query in search):
             continue
         if terms and not filter_host_resolved(host, terms, None if shared else callbacks.favorite,
                                               callbacks.environment):
@@ -362,13 +378,21 @@ def build_tree_rows(
     """Build the nested rows for ``inventories`` (``[(tree, shared), …]``)."""
 
     callbacks = callbacks or TreeCallbacks()
+    plan = callbacks.plan if isinstance(callbacks, SearchTreeCallbacks) else None
     query = (query or "").strip().lower()
     filtered = bool(query) or bool(terms)
     rows: List[TreeRow] = []
     for tree, shared in inventories:
         for parent_name, children in sorted(tree.items(), key=lambda kv: group_sort_key(kv[0])):
             label_parent = f"{SHARED_PREFIX}{parent_name}" if shared else parent_name
-            parent_matches = not query or query in label_parent.lower()
+            if isinstance(callbacks, SearchTreeCallbacks) and callbacks.flat_folders:
+                # Flat Folders results have no virtual scopes or group rows. Rank
+                # hosts after matching; there is no ancestor hierarchy to construct.
+                for name, group in children.items():
+                    rows.extend(_host_rows(label_parent, name, group, query, terms, False, callbacks, shared))
+                continue
+            parent_matches = (plan.accept_group(parent_name, "") if plan is not None else
+                              not query or query in label_parent.lower())
             child_rows = _child_rows(label_parent, children, query, terms, parent_matches, callbacks, shared)
             keep_empty = not filtered or (parent_matches and bool(query) and not terms)
             if not child_rows and not keep_empty:

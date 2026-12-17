@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..inventory_views import InventoryView
 from ..inventory_view_state import remap_folder_host, remap_state, view_states
 from ..theme.loader import get_theme_manager
+from . import search_navigation
 from .base import ControllerBase
 from .env_filters import current_filters, filter_rows, reveal_all, toggle_filter
 from .env_grouping import environment_rows, remap_favorite_view_key, remap_view_key
@@ -20,6 +21,8 @@ class EnvironmentSidebarController(ControllerBase):
         self.controls = sidebar.environment_controls
         self.controls.on_mode = self.set_mode
         self.controls.on_filter = self.set_filter
+        self.search_options = {}
+        self.results_origin = None
         self.mode = InventoryView.coerce(self.ui.group_by).value
         self.states = view_states(self.mode, self.win.tree.filter_query)
         self.expansion = {name: state.expanded for name, state in self.states.items()}
@@ -46,6 +49,9 @@ class EnvironmentSidebarController(ControllerBase):
             self._inventory_source = source
             self.states = view_states(self.mode, self.win.tree.filter_query)
             self.expansion = {name: state.expanded for name, state in self.states.items()}
+            self.results_origin = None
+            self.search_options.clear()
+            self.sidebar.search_controls.set_options(False, False)
             self.tags = []
             self.win.tree.load_view_state(self.states[self.mode].snapshot())
             self._reselect = True
@@ -77,31 +83,15 @@ class EnvironmentSidebarController(ControllerBase):
             return
         mode = InventoryView.coerce(mode).value
         if self.mode == mode:
+            search_navigation.invalidate(self.win.tree)
             self.render()
             return
-        old = self.win.tree.capture_view_state()
-        old.query, old.filter_query = self.sidebar.search_text, self.win.tree.filter_query
-        self.states[self.mode] = old
-        self.expansion[self.mode] = old.expanded
-        self.mode = mode
-        target = self.states[mode].snapshot()
-        self.switching = True
-        try:
-            self.win.tree.load_view_state(target)
-            self.win.tree.filter_query = target.filter_query
-            self.sidebar.set_filter_text(target.filter_query)
-            self.sidebar.search_entry.set_text(target.query)
-            self.sidebar.set_filter_active(target.filter_query)
-        finally:
-            self.switching = False
+        if self.results_origin is None:
+            search_navigation.remember(self)
+        self.results_origin = None
         if mode in ("folders", "environment"):
             self.ui.group_by = mode
-        self._reselect = True
-        self.changing_view = True
-        try:
-            self.win.tree.rebuild()
-        finally:
-            self.changing_view = False
+        search_navigation.show(self, mode, self.states[mode].snapshot())
         if mode in ("folders", "environment"):
             self.save_ui_state()
 
@@ -136,7 +126,8 @@ class EnvironmentSidebarController(ControllerBase):
             self.set_filter(None)
 
     def _favorites_changed(self):
-        if not self._destroyed and not self.win.tree._restoration.rebuilding and self.mode == "favorites":
+        if not self._destroyed and not self.win.tree._restoration.rebuilding and (
+                self.mode == "favorites" or self.sidebar.search_text):
             self.win.tree.rebuild()
 
     def _changed(self, _registry):
@@ -161,8 +152,7 @@ def _environment_filters(values, registry):
 
 
 def _inventory_source(win):
-    shared = getattr(win.inventory, "shared_manager", None)
-    return win.manager, getattr(shared, "base_dir", None)
+    return search_navigation.inventory_source(win)
 
 
 def sidebar_controller(tree):
@@ -193,6 +183,8 @@ def after_rebuild(tree, selected):
 
 def persisted_filter_query(tree):
     controller = sidebar_controller(tree)
+    if search_navigation.can_return(tree):
+        return controller.states[controller.ui.group_by].filter_query
     if controller is None or controller.mode in ("folders", "environment"):
         return tree.filter_query
     return controller.states[controller.ui.group_by].filter_query
@@ -229,10 +221,14 @@ def update_count(tree):
             sum(len(group.hosts) for groups in tree.win.manager.tree.values() for group in groups.values()))
 
 
+def _histories(tree, controller):
+    return [*controller.states.values(), *tree._restoration.search.browsing.values()]
+
+
 def remap_history(tree, old_parent, new_parent, old_child="", new_child=""):
     controller = sidebar_controller(tree)
     if controller is not None:
-        for state in controller.states.values():
+        for state in _histories(tree, controller):
             remap_state(state, lambda key: remap_view_key(key, old_parent, new_parent, old_child, new_child))
         controller.expansion = {name: state.expanded for name, state in controller.states.items()}
 
@@ -240,12 +236,18 @@ def remap_history(tree, old_parent, new_parent, old_child="", new_child=""):
 def remap_host_history(tree, old_path, new_path):
     controller = sidebar_controller(tree)
     if controller is not None:
+        revealed = search_navigation.can_return(tree)
+        active = controller.states[controller.mode]
         if not controller._reselect:
             active = tree.capture_view_state()
             active.query, active.filter_query = controller.sidebar.search_text, tree.filter_query
-            controller.states[controller.mode] = active
-        for state in controller.states.values():
+            if not revealed:
+                controller.states[controller.mode] = active
+        states = _histories(tree, controller)
+        if all(state is not active for state in states):
+            states.append(active)
+        for state in states:
             remap_folder_host(state, old_path, new_path,
                               lambda key: remap_favorite_view_key(key, "host:" + old_path, "host:" + new_path))
-        tree.load_view_state(controller.states[controller.mode].snapshot())
-        controller._reselect = True
+        tree.load_view_state(active.snapshot())
+        controller._reselect = not revealed

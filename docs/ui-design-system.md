@@ -567,3 +567,18 @@ thresholds, masks and CI policy remain unchanged. No mapped geometry authorizati
 was supplied for this mission. Runtime geometry, visual/interactive acceptance and
 consolidated reference maintenance remain pending owner review; no screenshots or
 replacement artifacts were generated.
+
+## Hybrid Inventory Search
+
+A nonblank host query changes the Inventory heading to Search Results. Reuse
+the count chip and Add Host button. Exact, List and Tree controls use the
+existing Sidebar content width. Each rail view keeps its own search context.
+Macros retain their separate list and search entry.
+
+Flat results use a two-line native tree cell. The primary line carries host
+identity, icon state, favorite and Environment indicators. The secondary
+line gives the matching field and trailing folder context. Pango attributes
+emphasize literal matched characters. Fonts, status, focus and selection
+follow Relay. At the default tested font, Compact and Comfortable results
+measure 46 and 56 logical pixels respectively. Larger fonts increase row
+height. Tree presentation retains ordinary Inventory row pitch and indentation.

@@ -483,7 +483,7 @@ class TreeViewPreservationTests(unittest.TestCase):
         from gi.repository import Gdk, Gtk
 
         self.scrolled_selection()
-        self.constrain(search="sample")
+        self.constrain(environment="protocol:ssh")
         scroller = self.win.tree_view.get_ancestor(Gtk.ScrolledWindow)
         event = Gdk.Event.new(Gdk.EventType.SCROLL)
         event.direction = Gdk.ScrollDirection.DOWN
@@ -492,13 +492,30 @@ class TreeViewPreservationTests(unittest.TestCase):
         scroller.emit("scroll-event", event)
         self.adjustment.set_value(400)
         self.settle()
-        self.constrain(search="")
+        self.constrain(environment="")
         self.assertAlmostEqual(self.adjustment.get_value(), 400, delta=0.5)
         self.win.tree_view.collapse_all_rows()
         self.win.tree.rebuild(refresh=False)
         self.settle()
         self.assertGreaterEqual(self.adjustment.get_value(), self.adjustment.get_lower())
         self.assertLessEqual(self.adjustment.get_value(), max(0, self.adjustment.get_upper() - self.adjustment.get_page_size()))
+
+    def test_flat_search_scroll_is_independent_from_browsing_scroll(self):
+        from gi.repository import Gdk, Gtk
+
+        selected, anchor = self.scrolled_selection()
+        self.constrain(search="sample")
+        scroller = self.win.tree_view.get_ancestor(Gtk.ScrolledWindow)
+        event = Gdk.Event.new(Gdk.EventType.SCROLL)
+        event.direction = Gdk.ScrollDirection.DOWN
+        event.set_device(Gdk.Display.get_default().get_default_seat().get_pointer())
+        scroller.emit("scroll-event", event)
+        self.adjustment.set_value(400)
+        self.settle()
+        self.assertAlmostEqual(self.adjustment.get_value(), 400, delta=0.5)
+        self.constrain(search="")
+        self.assertAlmostEqual(self.adjustment.get_value(), anchor, delta=0.5)
+        self.assertEqual(self.win.tree.current_item(), selected)
 
     def test_rapid_rebuilds_and_new_navigation_cancel_stale_restoration(self):
         selected, scroll = self.scrolled_selection()

@@ -211,3 +211,12 @@ interactive UI testing is deferred to the owner by explicit mission exemption.
 Existing reference governance and CI remain unchanged. Affected Sidebar scenes and
 old embedded-Favorites geometry await consolidated reference maintenance after owner
 inspection; prior product, backend and engineering debt remains recorded.
+
+### Searching an Inventory view
+
+Host search uses the active rail view and its filters. For example, selecting
+the Production chip and searching for a tag retains both conditions. A favorite
+folder contributes its matching descendant hosts. A host occurring under two
+matching tags or favorites counts once. List shows that host once; Tree keeps
+the relevant branches. Switching presentation retains the query, Exact setting
+and valid selection. See the [Inventory search guide](../README.md#find-a-host-in-inventory).

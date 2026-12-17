@@ -1,5 +1,52 @@
 # Ophion development checkpoint
 
+## Hybrid Inventory Search — functional checkpoint, 2026-12-17
+
+Starting revision on `refactor/ui-architecture-recovery` was
+`ebd322d7215ae4f3b435cb2cba25b19f97e7a609`, tree
+`38d4c4cfa479680293bbed27fbdb4d90a12f3e06`, with a clean index and worktree.
+This scope covers the Inventory search entry, its scoped projection, result
+rendering and navigation. The existing managers own the hosts. No persistence
+schema, package, trust policy, search threshold or visual reference changed.
+
+The flat and hierarchical presentations use one query plan. Search-only
+changes in Folders can project the existing decorated browsing rows. Explicit
+rebuilds, source changes, status and color updates invalidate those references.
+Store UUIDs and source-scoped Folder paths identify results. A stale Folder
+menu whose host object was replaced requires selection of a refreshed result.
+A pending query cannot supply the previous result set to Run on Matches.
+Reveal and search selection preserve the terminal and avoid starting a
+host-page latency probe.
+
+Controlled Folders measurements used 4,000 hosts and 1,063 groups. The frozen
+comparison runs the archived starting source and the candidate sequentially
+on private displays (three samples per measure). Median milliseconds:
+
+| Five query changes | Start | Candidate |
+| --- | ---: | ---: |
+| SearchEntry signal, including GTK event pump | 1174.7 | 722.3 |
+| Existing benchmark, including explicit full rebuild after every change | 783.2 | 1162.9 |
+
+The full-rebuild measurement regressed. The signal diagnostic characterizes
+interactive editing and does not replace the existing metric. Profiling
+shows repeated row construction, matching and native model population in
+the explicit-rebuild path. The earlier starting measurement was 781.8 ms.
+Raw signal samples and cProfile reports are in
+`ophion-evidence/hybrid-inventory-search/frozen-*.log`. Performance parity
+on explicit rebuild, owner interaction review and reference acceptance remain open.
+
+Final private-display focused suite: **575 passed, zero failed or skipped** in
+173.85 seconds. It includes both Inventory backends, ranking/parser, source
+collisions, real GTK menu/keyboard/selection, stale destructive actions,
+session isolation, sidebar resize and saved-filter/pending-scroll geometry.
+One existing Gtk.TreeView.set_rules_hint deprecation was reported in MultiRun.
+All 806 source and test file hashes matched before and after the run. Locked
+Ruff 0.14.2, mypy 1.18.2 (eight modules), API and architecture ratchets,
+Python 3.10 syntax and compilation of 21 changed Python files, and the staged
+diff whitespace check passed. The focused XML, log, source manifest, static
+logs and earlier unsuccessful checks are in the evidence directory above.
+The application-wide gate and visual-reference acceptance remain separate.
+
 ## ProxyJump host-key recovery — native terminal verified, 2026-12-17
 
 The focused correction starts at `f1849aa4682ae5cdb89b4c3a556a7c7d987182d9`

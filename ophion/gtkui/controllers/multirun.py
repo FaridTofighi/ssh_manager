@@ -17,6 +17,7 @@ from ..i18n import _, ngettext
 from ..multirun_context import ensure_target_unchanged
 from ..theme.tokens import Level
 from .base import ControllerBase  # noqa: E402
+from .search_session import matching_hosts_in_view
 
 if TYPE_CHECKING:  # pragma: no cover
     from ...gtk_app import SSHManagerWindow
@@ -127,7 +128,7 @@ class MultiRunController(ControllerBase):
     def matching_hosts(self) -> list:
         """The hosts the current search / filter (or smart group) shows."""
 
-        return list(self.win.tree.host_lookup.values())
+        return matching_hosts_in_view(self.win)
 
     def open_for_matches(self) -> None:
         self.open(self.matching_hosts())

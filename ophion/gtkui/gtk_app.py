@@ -568,7 +568,8 @@ class SSHManagerWindow(Gtk.ApplicationWindow):
     def _build_sidebar(self, tree_view: Gtk.TreeView) -> SidebarView:
         templates = [(t.label, f"win.new-host-template('{t.id}')") for t in built_in_templates()]
         sidebar = SidebarView(tree_view, template_items=templates)
-        sidebar.on_search_changed = lambda _text: self.tree.rebuild(refresh=False)
+        from .controllers.tree import bind_search
+        bind_search(self.tree, sidebar)
         sidebar.on_filter_changed = self.tree.on_filter_text_changed
         sidebar.on_smart_group_activated = self.tree.on_smart_group_activated
         sidebar.on_save_smart_group = self.tree.save_current_filter_as_group
