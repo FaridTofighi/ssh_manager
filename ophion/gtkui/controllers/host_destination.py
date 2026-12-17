@@ -111,7 +111,9 @@ class AddDestinationFlow:
             if not self.closed:
                 self.card.set_destination(self.destination.path)
         host.parent_group, host.child_group = parent, child
-        success, message = self.manager.add_host(parent, child, host)
+        from ..dialogs import linked_editor
+
+        success, message = linked_editor.persist(self.actions.win, self.dialog, parent, child, host)
         if not success:
             # Backends own failed-write isolation. Do not reload here: Folder
             # refresh can create a removed base directory and obscure the error.

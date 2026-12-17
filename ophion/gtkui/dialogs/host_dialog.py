@@ -57,7 +57,7 @@ from .base import BaseDialog, DialogSize, is_accept  # noqa: E402
 from .confirm import confirm  # noqa: E402
 from .settings_layout import SettingsPageLayout as SettingsPageLayout, let_shrink
 from .host_layout import HostLayout
-from . import host_pages
+from . import host_pages, linked_editor
 from .host_draft import build_draft
 from ..widgets.multiline_text import MultilineText  # noqa: E402
 
@@ -217,6 +217,7 @@ class HostDialog(BaseDialog):
         self.show_all()
         self._update_password_ui()
         self._apply_protocol()
+        self.route_controls.start()
 
     def _scroll_body(self, limit: int) -> None:
         """Clamp the window; existing page/navigation scrollers keep chrome fixed.
@@ -243,6 +244,8 @@ class HostDialog(BaseDialog):
         new = protocols.get(new_protocol)
         lost: List[str] = []
         keeps_ssh = new is not None and (new.supports_keys or new.supports_jump_host)
+        if self._protocol == "ssh" and new_protocol != "ssh" and self.route_controls.state.mode == "linked":
+            lost.append(_("linked jump hosts"))
         if not keeps_ssh:
             if self.identity_entry.get_text().strip():
                 lost.append(_("private key"))
@@ -293,6 +296,7 @@ class HostDialog(BaseDialog):
             port = protocols.default_port(self._protocol)
         self.port_entry.set_placeholder_text(str(port))
         ssh_like = kind is None or kind.supports_keys or kind.supports_jump_host
+        self.route_controls.sync()
         self.layout.set_page_visible("connection", ssh_like)
         self.layout.set_page_visible("ssh_options", ssh_like)
         self.layout.set_page_visible("forwarding", self._protocol == "ssh")
@@ -692,7 +696,8 @@ class HostDialog(BaseDialog):
         self.proxy_entry.set_text(host_option(host, "proxyjump") or host_option(host, "jump_host") or "")
         self.tags_entry.set_text(host_option(host, "tags") or "")
         self.forward_agent_check.set_active((host_option(host, "forwardagent") or "").strip().lower() == "yes")
-        extras = [f"{key}={value}" for key, value in host.options.items() if str(key).lower() not in DEDICATED_OPTIONS]
+        extras = [f"{key}={value}" for key, value in host.options.items() if str(key).lower() not in DEDICATED_OPTIONS
+                  and linked_editor.visible_extra(host, key)]
         self.extras_view.get_buffer().set_text("\n".join(extras))
 
     def _fill_from_template(self, defaults: Dict[str, str]) -> None:
@@ -778,6 +783,7 @@ class HostDialog(BaseDialog):
         checks = [
             ("general", general_ok),
             ("ssh_options", not self.layout.page_visible("ssh_options") or self._extras_row.validate()),
+            ("connection", not general_ok or self._protocol != "ssh" or linked_editor.validate(self)),
             ("notes", self._notes_row.validate()),
             ("credentials", self._validate_password()),
             ("transfer", self._validate_transfer()),
@@ -842,7 +848,7 @@ class HostDialog(BaseDialog):
             metadata["forwards"] = [forward.to_dict() for forward in self.forwards_page.forwards()]
         elif self._metadata.get("forwards"):  # not opened: kept exactly as stored
             metadata["forwards"] = self._metadata.get("forwards")
-        return build_draft(
+        draft = build_draft(
             self._draft_original,
             alias=alias,
             options=options,
@@ -852,6 +858,7 @@ class HostDialog(BaseDialog):
             for_copy=self._draft_for_copy,
             protocol=self._protocol,
         )
+        return self.route_controls.state.stage(draft)
 
     def selected_credential_id(self) -> Optional[str]:
         page = self._transfer_page

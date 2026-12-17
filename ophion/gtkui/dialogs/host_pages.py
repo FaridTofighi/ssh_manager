@@ -12,6 +12,7 @@ from ..theme.tokens import Space
 from ..validation import Validator, validate_hostname, validate_port
 from ..widgets.settings_forms import SettingsSection
 from ..widgets.icon_button import set_accessible_name
+from . import linked_editor
 from .settings_page_details import action_row, add_action
 
 if TYPE_CHECKING:
@@ -60,8 +61,7 @@ def page_connection(self: HostDialog, labels: Gtk.SizeGroup) -> None:
     connection.append(sec)
     self._sections["connection"] = sec
     network = SettingsSection(_("Network & agent forwarding"))
-    network.add(_("_Jump host"), self.proxy_entry, label_group=labels,
-            help_text=_("ProxyJump target (-J). Use the SSH options page for ProxyCommand."))
+    self.route_controls = linked_editor.RouteControls(self, network, labels)
     network.add_widget(self.forward_agent_check)
     network.add_widget(self.forward_agent_warning)
     connection.append(network)
@@ -167,6 +167,9 @@ def reveal_error(self: HostDialog, page_id: str) -> None:
     if page_id == "transfer" and self.transfer_page.reveal_problem(self.layout.show_page):
         return
     self.layout.show_page(page_id)
+    if page_id == "connection":
+        self.route_controls.combo.grab_focus()
+        return
     rows = {"general": self._sections["general"].rows, "notes": [self._notes_row],
             "credentials": [self._pw_row], "ssh_options": [self._extras_row]}
     for row in rows.get(page_id, ()):

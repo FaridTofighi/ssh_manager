@@ -19,6 +19,7 @@ from ...host_utils import host_option  # noqa: E402
 from ...templates import HostTemplate, built_in_templates  # noqa: E402
 from ..dialogs.base import is_accept  # noqa: E402
 from . import environment_actions, host_destination, host_move  # noqa: E402
+from ..dialogs import linked_editor
 from ..dialogs.bulk_tag import BulkTagDialog  # noqa: E402
 from ..dialogs.group_picker import GroupPickerDialog  # noqa: E402
 from ..dialogs.host_dialog import HostDialog  # noqa: E402
@@ -107,12 +108,7 @@ class HostActions(ControllerBase):
         flow = getattr(dialog, "_inventory_destination_flow", None)
         if isinstance(flow, host_destination.AddDestinationFlow):
             return flow.run()
-        try:
-            if not is_accept(dialog.run()):
-                return None, None, None
-            return dialog.build_host(parent, child), dialog.selected_credential_id(), dialog.password_choice()
-        finally:
-            dialog.destroy()
+        return linked_editor.run(self, dialog, parent, child)
 
     def host_dialog(self, host: Optional[HostEntry] = None, *, for_copy: bool = False, **kwargs) -> HostDialog:
         """The host dialog; ``for_copy`` (duplicate) starts from the shared credential, never the private one."""
@@ -243,10 +239,9 @@ class HostActions(ControllerBase):
         host = self.win.tree.selected_host()
         if not host:
             return
-        updated, cred_id, choice = self.run_host_dialog(self.host_dialog(host), host.parent_group, host.child_group)
+        updated, cred_id, choice, msg = linked_editor.save_form(
+            self, self.host_dialog(host), host.parent_group, host.child_group, host)
         if not updated:
-            return
-        if not self.win.creds.check_secrets_policy(updated):
             return
         changed: List[str] = []
         for key in {"alias", "hostname", "user", "port", "tags"}:
@@ -254,17 +249,13 @@ class HostActions(ControllerBase):
             new_value = updated.alias if key == "alias" else (host_option(updated, key) or "")
             if old_value != new_value and "password" not in key:
                 changed.append(key)
-        success, msg = self.win.manager.update_host(host.parent_group, host.child_group, host.alias, updated)
-        if not success:
-            self.log_event(msg, False)
-        if success:
-            self.win.colors.move_host((host.parent_group, host.child_group, host.alias),
-                                      (host.parent_group, host.child_group, updated.alias))
-            _finish_host_edit(self, host, updated, cred_id, choice, msg)
-            if changed:
-                self.win.sessions.audit_log("edit", updated, extra={"fields": ",".join(changed)})
-            self.win.tree.rebuild(refresh=True)
-            self.win.tree.select_host(updated.parent_group, updated.child_group, updated.alias)
+        self.win.colors.move_host((host.parent_group, host.child_group, host.alias),
+                                  (host.parent_group, host.child_group, updated.alias))
+        _finish_host_edit(self, host, updated, cred_id, choice, msg)
+        if changed:
+            self.win.sessions.audit_log("edit", updated, extra={"fields": ",".join(changed)})
+        self.win.tree.rebuild(refresh=True)
+        self.win.tree.select_host(updated.parent_group, updated.child_group, updated.alias)
 
     @requires_editable_inventory
     def duplicate_selected(self) -> None:
@@ -281,27 +272,22 @@ class HostActions(ControllerBase):
         dialog = self.host_dialog(host, for_copy=True)
         dialog.set_alias(self.win.tree.generate_duplicate_alias(host))
         dialog.set_title(_("Duplicate Host"))
-        clone, cred_id, choice = self.run_host_dialog(dialog, host.parent_group, host.child_group)
+        clone, cred_id, choice, msg = linked_editor.save_form(
+            self, dialog, host.parent_group, host.child_group, host, for_copy=True)
         if not clone:
             return
-        if not self.win.creds.check_secrets_policy(clone):
-            return
-        success, msg = self.win.manager.add_host(host.parent_group, host.child_group, clone)
-        if not success:
-            self.log_event(msg, False)
-        if success:
-            credentials_saved = _finish_host_save(self, clone, cred_id, choice, msg)
-            if credentials_saved and self.win.creds.private_credential_for_host(host) and not (choice and choice.host_specific):
-                shared = self.credential_store.get(cred_id or "")
-                self.notify(
-                    _("“{alias}” uses the credential ‘{name}’; the host-specific password was not copied.").format(
-                        alias=clone.alias, name=shared.name) if shared else
-                    _("“{alias}” has no saved password; the host-specific password was not copied.").format(alias=clone.alias),
-                    Level.INFO,
-                )
-            self.win.sessions.audit_log("edit", clone, extra={"fields": "duplicate"})
-            self.win.tree.rebuild(refresh=True)
-            self.win.tree.select_host(clone.parent_group, clone.child_group, clone.alias)
+        credentials_saved = _finish_host_save(self, clone, cred_id, choice, msg)
+        if credentials_saved and self.win.creds.private_credential_for_host(host) and not (choice and choice.host_specific):
+            shared = self.credential_store.get(cred_id or "")
+            self.notify(
+                _("“{alias}” uses the credential ‘{name}’; the host-specific password was not copied.").format(
+                    alias=clone.alias, name=shared.name) if shared else
+                _("“{alias}” has no saved password; the host-specific password was not copied.").format(alias=clone.alias),
+                Level.INFO,
+            )
+        self.win.sessions.audit_log("edit", clone, extra={"fields": "duplicate"})
+        self.win.tree.rebuild(refresh=True)
+        self.win.tree.select_host(clone.parent_group, clone.child_group, clone.alias)
 
     @requires_editable_inventory
     def move_selected(self) -> None:
@@ -435,18 +421,13 @@ class HostActions(ControllerBase):
 
     @requires_editable_inventory
     def create_host_in_group(self, parent: str, child: str) -> None:
-        host, cred_id, choice = self.run_host_dialog(self.host_dialog(), parent, child)
+        host, cred_id, choice, msg = linked_editor.save_form(self, self.host_dialog(), parent, child)
         if not host:
             return
-        if not self.win.creds.check_secrets_policy(host):
-            return
-        success, msg = self.win.manager.add_host(parent, child, host)
-        self.log_event(msg, success)
-        if success:
-            self.win.creds.apply_host_credentials(host, cred_id, choice)
-            self.win.sessions.audit_log("edit", host, extra={"fields": "new"})
-            self.win.tree.rebuild(refresh=True)
-            self.win.tree.select_host(parent, child, host.alias)
+        _finish_host_save(self, host, cred_id, choice, msg)
+        self.win.sessions.audit_log("edit", host, extra={"fields": "new"})
+        self.win.tree.rebuild(refresh=True)
+        self.win.tree.select_host(parent, child, host.alias)
 
     def edit_current_item(self) -> None:
         kind, _ = self.win.tree.current_item()
