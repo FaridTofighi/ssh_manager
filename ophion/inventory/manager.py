@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 from ..config import GroupConfig, HostEntry
+from . import route_validation
 from .store import (
     InventoryError,
     InventoryStore,
@@ -58,15 +59,7 @@ def host_columns(options: Dict[str, Any]) -> Tuple[str, Optional[int], str, Dict
 
 
 def entry_options(hostname: str, port: Optional[int], user: str, rest: Dict[str, Any]) -> Dict[str, Any]:
-    options: Dict[str, Any] = {}
-    if hostname:
-        options["hostname"] = hostname
-    if user:
-        options["user"] = user
-    if port is not None:
-        options["port"] = str(port)
-    options.update(rest)
-    return options
+    return route_validation.entry_options(hostname, port, user, rest)
 
 
 class StoreConfigManager:

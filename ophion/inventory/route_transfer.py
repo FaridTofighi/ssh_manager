@@ -100,7 +100,7 @@ def reconcile(job, ids_by_ref):
 @contextmanager
 def pending_targets(store, ids):
     """Forward references and unavailable leaves are checked before the import transaction commits."""
-    previous = getattr(store, "_import_link_targets", ())
+    previous = getattr(store, "_import_link_targets", None)
     store._import_link_targets = ids
     try:
         yield

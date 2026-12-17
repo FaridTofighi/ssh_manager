@@ -97,7 +97,7 @@ def validate_child_path(value: str) -> Optional[str]:
 def validate_display_name(value: str) -> Optional[str]:
     """Group name in the app store: any readable text (1–128 chars, no '/', no control characters)."""
 
-    from .inventory.store import validate_name
+    from .inventory.names import validate_name
 
     error = validate_name(value)
     if error is None:

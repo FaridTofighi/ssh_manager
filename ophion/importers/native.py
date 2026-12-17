@@ -1032,12 +1032,14 @@ def commit_native_deferred(job: NativeJob, manager, credential_store, *,
         rdp["via_ssh"] = ids_by_ref[ref]
         entry.metadata["rdp"] = rdp
     unresolved_routes = route_transfer.reconcile(job, ids_by_ref)
+    linked_import = job.plan.document.version == route_transfer.LINKED_VERSION
+    pending = route_transfer.pending_targets(store, set(ids_by_ref.values()) | unresolved_routes) if linked_import else nullcontext()
     ready_to_commit = False
     try:
-        with store.transaction(), route_transfer.pending_targets(store, set(ids_by_ref.values()) | unresolved_routes):
+        with store.transaction(), pending:
             if store._depth != 1:
                 return NativeImportReport(ImportStatus.FAILED, _("Import requires its own commit boundary; no import changes were made."))
-            if job.plan.document.version == route_transfer.LINKED_VERSION:
+            if linked_import:
                 route_transfer.check_overwrites(store, job)
             if plan.options.destination is Destination.EXISTING_GROUP:
                 target_id = plan.existing.group_id(plan.options.target_group)
@@ -1074,7 +1076,7 @@ def commit_native_deferred(job: NativeJob, manager, credential_store, *,
                 with editing_link(store, entry.id) if route_transfer.IDS in metadata else nullcontext():
                     store.update_host(entry.id, hostname=hostname, port=port, user=user, options=rest,
                                       metadata=metadata, protocol=entry.protocol)
-            if job.plan.document.version == route_transfer.LINKED_VERSION:
+            if linked_import:
                 validate_graph(store, [*(e.id for _, e, _ in job.inserts), *(e.id for e, _ in job.updates)],
                                frozenset(unresolved_routes))
             elif job.updates:

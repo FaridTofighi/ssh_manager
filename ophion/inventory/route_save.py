@@ -6,9 +6,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Iterable
 
-from ..config import HostEntry
-from .linked_routes import FIELD, RouteError, RouteGraph
-from .manager import entry_options, host_columns, split_child
+from . import route_validation
+from .linked_routes import RouteError
+from .manager import host_columns, split_child
 from .store import HostRow, InventoryError, NewHost
 
 
@@ -39,11 +39,6 @@ class RouteEdit:
     original: HostRow | None = field(repr=False)
 
 
-def _entry(row):
-    return HostEntry(row.alias, entry_options(row.hostname, row.port, row.user, row.options),
-                     row.metadata, id=row.id, protocol=row.protocol)
-
-
 def capture(manager, parent, child, host=None, *, expected_hops=None):
     store = getattr(manager, "store", None)
     if store is None:
@@ -59,7 +54,7 @@ def capture(manager, parent, child, host=None, *, expected_hops=None):
         if host is not None:
             original = store.get_host(host.id)
             if (original is None or original.group_id != group.id or
-                    replace(host, parent_group="", child_group="") != _entry(original)):
+                    replace(host, parent_group="", child_group="") != route_validation.host_entry(original)):
                 raise RouteError("The original host changed. Reopen the editor.")
             permissions = original.metadata.get("permissions")
             if isinstance(permissions, dict) and not permissions.get("can_edit", True):
@@ -82,30 +77,7 @@ def editing_link(store, host_id):
 
 def validate_graph(store, changed: Iterable[str], unavailable=frozenset(), *, expected=None):
     rows = {item.id: item for item in store.list_hosts()}
-    if not any(FIELD in row.metadata for row in rows.values()):
-        return
-    hosts = {key: _entry(row) for key, row in rows.items()}
-    graph = RouteGraph(hosts.values())
-    edited = set(changed)
-    affected = edited.copy()
-    for identity in edited:
-        direct, indirect = graph.dependents(identity)
-        affected.update(direct, indirect)
-    for identity in affected:
-        destination = hosts[identity]
-        if FIELD in destination.metadata:
-            if unavailable:
-                graph.validate_import(destination, unavailable)
-            else:
-                hops = graph.resolve(destination)
-                if expected is not None:
-                    for hop in hops:
-                        if hop.id not in edited and rows[hop.id] != expected.rows.get(hop.id):
-                            raise RouteError("A selected jump host changed. Reopen the editor.")
-                        permissions = hop.metadata.get("permissions")
-                        if isinstance(permissions, dict) and not all(
-                                permissions.get(key, True) for key in ("can_view", "can_connect")):
-                            raise RouteError("Inventory permissions prevent using a selected jump host.")
+    route_validation.check(rows, changed, unavailable, expected=expected)
 
 
 def save(manager, snapshot, draft, *, source=None):

@@ -37,13 +37,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
+from . import names
 from .route_fields import FIELD, REFS, guarded, valid_ids
 
 SCHEMA_VERSION = 2
-MAX_NAME = 128
+MAX_NAME = names.MAX_NAME
 BACKUP_KEEP = 5
 BUSY_TIMEOUT_S = 2.0
-_BIDI_OVERRIDES = {"‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩"}
+_BIDI_OVERRIDES = names._BIDI_OVERRIDES
 
 _SCHEMA_V1 = """
 CREATE TABLE groups (
@@ -114,24 +115,11 @@ class ValidationError(InventoryError):
 
 # ----------------------------------------------------------------- validation
 def clean_name(text: str) -> str:
-    return unicodedata.normalize("NFC", str(text or "")).strip()
+    return names.clean_name(text)
 
 
 def validate_name(name: str, what: str = "Name") -> Optional[str]:
-    """Problem with a group name / host alias, or ``None`` when it is fine."""
-
-    text = clean_name(name)
-    if not text:
-        return f"{what} cannot be empty."
-    if len(text) > MAX_NAME:
-        return f"{what} is longer than {MAX_NAME} characters."
-    if "/" in text:
-        return f"{what} must not contain '/'."
-    for ch in text:
-        category = unicodedata.category(ch)
-        if category in ("Cc", "Zl", "Zp") or ch in _BIDI_OVERRIDES:
-            return f"{what} must not contain control characters or line breaks."
-    return None
+    return names.validate_name(name, what)
 
 
 def _valid_target(value: str) -> bool:
@@ -226,31 +214,39 @@ def _new_id() -> str:
     return uuid.uuid4().hex
 
 
-def _check_link_write(store, host_id, protocol, options, metadata, previous=None):
+def _check_link_write(store, row, previous=None):
+    options, metadata = row.options, row.metadata
     if FIELD in options or REFS in options:
         raise ValidationError("Linked route fields belong in host metadata.")
     if REFS in metadata:
         raise ValidationError("File references must be reconciled before saving.")
     if previous is not None and FIELD in previous.metadata:
-        if previous.metadata[FIELD] != metadata.get(FIELD) and getattr(store, "_editing_link", None) != host_id:
+        if previous.metadata[FIELD] != metadata.get(FIELD) and getattr(store, "_editing_link", None) != row.id:
             raise ValidationError("The linked route changed. Reopen the host editor to change its route.")
-    if FIELD in metadata and (not valid_ids(metadata[FIELD]) or not guarded(protocol, options)):
+    if FIELD in metadata and (not valid_ids(metadata[FIELD]) or not guarded(row.protocol, options)):
         raise ValidationError("Linked routes require ordered Store host IDs, SSH, and the connection guard.")
     if FIELD in metadata and (previous is None or metadata[FIELD] != previous.metadata.get(FIELD)):
-        pending = getattr(store, "_import_link_targets", ())
-        for identity in metadata[FIELD]:
-            if identity == host_id:
-                raise ValidationError("A host cannot be its own jump host.")
-            if identity not in pending and store.get_host(identity) is None:
-                raise ValidationError("A selected jump host no longer exists.")
+        pending = getattr(store, "_import_link_targets", None)
+        if pending is not None:
+            if any(identity not in pending for identity in metadata[FIELD]):
+                raise ValidationError("A linked import may reference only its own host mapping.")
+            return
+        from .linked_routes import RouteError
+        from .route_validation import check
+
+        rows = {item.id: item for item in store.list_hosts()}
+        rows[row.id] = row
+        try:
+            check(rows, [row.id])
+        except RouteError as error:
+            raise ValidationError(str(error)) from error
 
 
-def _edited_fields(store, host, options, metadata, protocol):
-    options = host.options if options is None else options
-    metadata = host.metadata if metadata is None else metadata
-    protocol = host.protocol if protocol is None else clean_protocol(protocol)
-    _check_link_write(store, host.id, protocol, options, metadata, host)
-    return options, metadata, protocol
+def _edited_row(host, alias, hostname, port, user, options, metadata, protocol):
+    return HostRow(host.id, host.group_id, alias, hostname, port, user,
+                   dict(host.options if options is None else options),
+                   dict(host.metadata if metadata is None else metadata), host.position,
+                   host.protocol if protocol is None else clean_protocol(protocol))
 
 
 def _group(row: sqlite3.Row) -> GroupRow:
@@ -690,8 +686,10 @@ class InventoryStore:
         options_json, metadata_json = self._json(new.options, "Option"), self._json(new.metadata, "Metadata")
         protocol = clean_protocol(new.protocol)
         hid = new.id or _new_id()
+        row = HostRow(hid, new.group_id, alias, hostname, port, user, dict(new.options), dict(new.metadata),
+                      protocol=protocol)
         with self.transaction():
-            _check_link_write(self, hid, protocol, new.options, new.metadata)
+            _check_link_write(self, row)
             if not self._group_exists(new.group_id):
                 raise ValidationError("The group no longer exists.")
             self._check_alias_free(new.group_id, alias)
@@ -700,8 +698,7 @@ class InventoryStore:
                        "metadata_json, position, created_at, updated_at, protocol) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (hid, new.group_id, alias, _fold(alias), hostname, port, user, options_json, metadata_json,
                         0, now, now, protocol))
-        return HostRow(hid, new.group_id, alias, hostname, port, user, dict(new.options), dict(new.metadata),
-                       protocol=protocol)
+        return row
 
     def add_hosts_bulk(self, hosts: Iterable[NewHost]) -> List[HostRow]:
         """Insert many hosts in one transaction (all or nothing)."""
@@ -722,14 +719,13 @@ class InventoryStore:
             new_user = user.strip() if user is not None else host.user
             self._validate_host(new_alias, new_hostname, new_port, new_user)
             self._check_alias_free(host.group_id, new_alias, except_id=host_id)
-            # Check the guard against the locked previous record, including for partial updates.
-            new_options, new_metadata, new_protocol = _edited_fields(self, host, options, metadata, protocol)
+            row = _edited_row(host, new_alias, new_hostname, new_port, new_user, options, metadata, protocol)
+            _check_link_write(self, row, host)
             self._exec("UPDATE hosts SET alias=?, alias_key=?, hostname=?, port=?, user=?, options_json=?, "
                        "metadata_json=?, updated_at=?, protocol=? WHERE id=?",
-                       (new_alias, _fold(new_alias), new_hostname, new_port, new_user, self._json(new_options, "Option"),
-                        self._json(new_metadata, "Metadata"), time.time(), new_protocol, host_id))
-        return HostRow(host_id, host.group_id, new_alias, new_hostname, new_port, new_user, dict(new_options),
-                       dict(new_metadata), host.position, new_protocol)
+                       (row.alias, _fold(row.alias), row.hostname, row.port, row.user, self._json(row.options, "Option"),
+                        self._json(row.metadata, "Metadata"), time.time(), row.protocol, host_id))
+        return row
 
     def move_hosts(self, host_ids: Sequence[str], group_id: str) -> None:
         with self.transaction():

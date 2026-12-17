@@ -378,3 +378,44 @@ def test_version_one_overwrite_cannot_invalidate_an_existing_link(store):
                          (), N.ExistingInventory.from_store(store))
     result = N.commit_native(N.apply_mapping(plan, {}, {}), manager, FakeCredentialStore())
     assert result.status == N.ImportStatus.FAILED and store.get_host(hop.id) == hop
+
+
+def test_raw_update_rejects_indirect_cycle_inside_outer_transaction(store):
+    manager, first, second = inventory(store)
+    assert edit(manager, second.id, [first.id])[0]
+    with store.transaction():
+        with pytest.raises(ValidationError, match="circular"):
+            store.update_host(first.id, options={"proxycommand": GUARD}, metadata={FIELD: [second.id]})
+        assert store.get_host(first.id) == first
+    assert store.get_host(first.id) == first
+
+
+def test_raw_insert_rejects_non_ssh_hop(store):
+    manager, hop, leaf = inventory(store)
+    store.update_host(hop.id, protocol="ftp")
+    with pytest.raises(ValidationError, match="SSH-compatible"):
+        store.add_host(NewHost(hop.group_id, "invalid", "invalid.invalid", metadata={FIELD: [hop.id]},
+                               options={"proxycommand": GUARD}))
+    assert store.find_host(leaf.group_id, "invalid") is None
+
+
+def test_raw_route_update_revalidates_existing_dependent(store):
+    manager, first, leaf = inventory(store)
+    second = store.add_host(NewHost(first.group_id, "second", "second.invalid"))
+    assert edit(manager, leaf.id, [first.id, second.id])[0]
+    with pytest.raises(ValidationError, match="repeats"):
+        store.update_host(second.id, metadata={FIELD: [first.id]}, options={"proxycommand": GUARD})
+    assert store.get_host(second.id) == second
+
+
+def test_full_graph_read_only_for_changed_relationships(store, monkeypatch):
+    manager, first, leaf = inventory(store)
+    assert edit(manager, leaf.id, [first.id])[0]
+
+    def unexpected_scan():
+        pytest.fail("An ordinary write or unchanged relationship scanned the route graph.")
+
+    monkeypatch.setattr(store, "list_hosts", unexpected_scan)
+    direct = store.add_host(NewHost(first.group_id, "direct", "direct.invalid"))
+    assert store.update_host(direct.id, user="new-user").user == "new-user"
+    assert store.update_host(leaf.id, alias="renamed").metadata[FIELD] == [first.id]
