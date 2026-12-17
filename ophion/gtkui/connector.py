@@ -17,6 +17,7 @@ from gi.repository import GLib  # type: ignore
 from ..auth_flow import MAX_ATTEMPTS, PasswordRequest, PasswordResolution, source_phrase
 from ..connection_state import ConnectionState, ConnectionStateMachine
 from ..connection_failure import classify
+from ..linked_route_guard import unsupported, message as linked_route_message
 from ..secure_store import SecureStore, SecureStoreError
 from .controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
 from .i18n import _
@@ -249,7 +250,8 @@ class Connector:
         self._worker_thread.start()
 
     def _run_connection(self, host_cfg: HostConfig) -> None:
-        self._set_state(ConnectionState.CONNECTING)
+        if _reject_linked_route(self, host_cfg):
+            return
 
         host = host_cfg.host
         port = host_cfg.port
@@ -353,6 +355,8 @@ class Connector:
         password: str,
         timeouts: Tuple[float, float, float],
     ) -> TryResult:
+        if unsupported(host_cfg):
+            return TryResult(False, False, linked_route_message())
         host = host_cfg.host
         port = host_cfg.port
         username = host_cfg.username
@@ -452,10 +456,7 @@ class Connector:
 
     # ------------------------------------------------------------------- helpers
     def _set_state(self, state: ConnectionState) -> None:
-        try:
-            self.state_machine.transition_to(state)
-        except ValueError as exc:
-            LOGGER.warning("Invalid state transition ignored: %s", exc)
+        _transition_state(self.state_machine, state)
 
     def _cleanup(self) -> None:
         if self._current_client:
@@ -620,3 +621,20 @@ def _network_message(exc: BaseException) -> str:
     if codes == {errno.ETIMEDOUT}:
         return "Connection timed out."
     return str(exc) or "SSH connection failed."
+
+
+def _reject_linked_route(connector: Connector, host_cfg: HostConfig) -> bool:
+    connector._set_state(ConnectionState.CONNECTING)
+    if not unsupported(host_cfg):
+        return False
+    connector._set_state(ConnectionState.ABORTED)
+    connector._cleanup()
+    connector._emit_aborted(linked_route_message())
+    return True
+
+
+def _transition_state(machine: ConnectionStateMachine, state: ConnectionState) -> None:
+    try:
+        machine.transition_to(state)
+    except ValueError as exc:
+        LOGGER.warning("Invalid state transition ignored: %s", exc)

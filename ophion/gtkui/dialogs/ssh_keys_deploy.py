@@ -10,6 +10,8 @@ the hosts where it worked. Nothing here turns password login off.
 
 from __future__ import annotations
 
+from ...linked_route_guard import require_current
+
 from typing import Callable, Dict, List, Optional, Sequence
 
 import gi
@@ -128,6 +130,7 @@ class DeployKeyDialog(BaseDialog):
             host = self._hosts()[target.key]
             if host_identity(host) != self.presentation.identities.get(target.key):
                 raise LookupError(_("The host changed during key verification."))
+            require_current(host, manager=self.win.manager)
             resolved = ensure_target_unchanged(target, self.win.creds.host_with_resolved_identity(host))
             settings = TransferSettings.for_host(resolved)[0]
             settings.timeout_connect = timeout

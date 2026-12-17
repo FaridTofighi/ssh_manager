@@ -174,7 +174,9 @@ class HostActions(ControllerBase):
         """A not-connected backend for the host dialog's "Test connection" (credential or host password)."""
 
         from ...transfer.factory import make_backend
+        from ...linked_route_guard import require_current
 
+        require_current(host, manager=self.win.manager)
         store = self.credential_store
         user, password = host.option("user") or "", ""
         if cred_id:

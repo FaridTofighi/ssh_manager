@@ -19,6 +19,7 @@ from gi.repository import GLib, Gtk  # type: ignore  # noqa: E402
 
 from ... import protocols  # noqa: E402
 from ...host_utils import host_connection_params  # noqa: E402
+from ...linked_route_guard import require_current  # noqa: E402
 from ..constants import Icons, RowKind  # noqa: E402
 from ..tree_icons import tree_icon_for  # noqa: E402
 from ..host_facts import (  # noqa: E402
@@ -400,7 +401,7 @@ class HostPageController(ControllerBase):
                             has_password=has_password, host_specific=private)
 
     def latency_key(self, host) -> Optional[Tuple[str, int]]:
-        if uses_proxy(host):
+        if uses_proxy(host) or not _direct_probe_allowed(self.win, host):
             return None
         hostname, port, _user = host_connection_params(host)
         return (hostname, port) if hostname else None
@@ -578,3 +579,11 @@ class HostPageController(ControllerBase):
 
     def on_password_changed(self, host) -> None:
         self.history.record_event(self.win.creds.host_key(host), Level.INFO.value, _("Password updated"))
+
+
+def _direct_probe_allowed(window, host) -> bool:
+    try:
+        require_current(host, manager=getattr(window, 'manager', None))
+    except ValueError:
+        return False
+    return True

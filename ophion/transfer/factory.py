@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..linked_route_guard import require_supported
+
 from typing import Any, Callable, Optional
 
 from .backend import RemoteFileBackend
@@ -15,6 +17,7 @@ def make_backend(host: Any, user: str, password: str, *, host_key_policy: str = 
                  settings: Optional[TransferSettings] = None) -> RemoteFileBackend:
     """A not-yet-connected backend for an ``ftp`` / ``ftps`` / ``sftp`` host."""
 
+    require_supported(host)
     protocol = (getattr(host, "protocol", "") or "").lower()
     settings = settings or TransferSettings.for_host(host)[0]
     if protocol in ("ftp", "ftps"):

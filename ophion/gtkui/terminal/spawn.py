@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, List, Optional, Protocol, Tuple
 
 from ...ssh_command import has_proxy_route
+from ..controllers import linked_session
 from . import Component
 from . import connection_lifecycle, password_sync, route_trust
 
@@ -144,6 +145,8 @@ class TabSpawn(Component):
         self._tab._interactive_ssh_route = has_proxy_route(self._tab._host)
         password_sync.begin(self._tab)
         self._tab._reset_attempt_state()
+        if linked_session.start(self._tab):
+            return
         proceed, password = self._tab._password_for_attempt(override_password, password_origin)
         if not proceed:
             return

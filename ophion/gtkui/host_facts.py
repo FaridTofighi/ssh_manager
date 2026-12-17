@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from .. import protocols
 from ..host_utils import host_option
+from ..linked_route_guard import unsupported
 from .constants import RowKind
 from .i18n import _, ngettext
 
@@ -184,6 +185,8 @@ def connection_text(host, user: str) -> str:
 def ssh_command_text(host, user: str) -> str:
     """``ssh user@host -p N`` for SSH hosts; ``ftp://user@host:port`` for other protocols (never a password)."""
 
+    if unsupported(host):
+        return ""
     target = host_option(host, "hostname", "host") or host.alias
     if not protocols.is_ssh(host):
         scheme = protocols.protocol_of(host)
@@ -214,7 +217,7 @@ def proxy_text(host) -> str:
 
 
 def uses_proxy(host) -> bool:
-    return bool(host_option(host, "proxyjump", "proxy_jump", "jump_host", "proxycommand"))
+    return unsupported(host) or bool(host_option(host, "proxyjump", "proxy_jump", "jump_host", "proxycommand"))
 
 
 # ---------------------------------------------------------------- breadcrumbs

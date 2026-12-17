@@ -20,6 +20,8 @@
 
 from __future__ import annotations
 
+from ..linked_route_guard import guarded_options, message, require_supported
+
 import base64
 import errno
 from importlib import import_module
@@ -144,12 +146,7 @@ class SftpBackend(RemoteFileBackend):
 
     # ---------------------------------------------------------- connect
     def _socket(self) -> Any:
-        # Re-read the completed alias under the import lock on concurrent cold starts.
-        connector = import_module("ophion.connector")
-        proxy = connector._proxy_command_for(self.options, self.hostname, self.port, self.user)
-        if proxy:
-            return paramiko.ProxyCommand(proxy)
-        return socket.create_connection((self.hostname, self.port), timeout=self.settings.timeout_connect)
+        return _connect_socket(self)
 
     def _note(self, text: str) -> None:
         if self.log is not None:
@@ -627,9 +624,21 @@ def backend_for(host: Any, user: str, password: str, *, settings: Optional[Trans
 
     from ..host_utils import host_option
 
+    require_supported(host)
     settings = settings or TransferSettings.for_host(host)[0]
     hostname = host_option(host, "hostname", "host") or host.alias
     port_text = host_option(host, "port") or ""
     return SftpBackend(hostname, int(port_text) if port_text.isdigit() else 22, user, password, settings=settings,
                        key_file=host_option(host, "identityfile") or "", passphrase=passphrase,
                        options=dict(host.options), host_key_policy=host_key_policy, log=log)
+
+
+def _connect_socket(backend: SftpBackend):
+    # Re-read the completed alias under the import lock on concurrent cold starts.
+    if guarded_options(backend.options):
+        raise BackendError(message())
+    connector = import_module("ophion.connector")
+    proxy = connector._proxy_command_for(backend.options, backend.hostname, backend.port, backend.user)
+    if proxy:
+        return paramiko.ProxyCommand(proxy)
+    return socket.create_connection((backend.hostname, backend.port), timeout=backend.settings.timeout_connect)

@@ -8,9 +8,12 @@ from gi.repository import GLib
 from ...connection_failure import Failure, classify, routed
 from ...i18n import _
 from ..theme.tokens import Level, ConnectionStatus
+from .linked_attempt import release
 
 
 def begin(tab) -> None:
+    release(tab)
+    tab._linked_destination = None
     tab._connection_generation = object()
     tab._connection_failure = None
     tab._preflight_generation += 1
@@ -29,6 +32,7 @@ def started(tab) -> None:
 def failed(tab, failure: Failure, *, log_message: str | None = None) -> None:
     if getattr(tab, '_destroyed', False) or getattr(tab, '_connection_failure', None) is not None:
         return
+    release(tab)
     tab._connection_failure = failure
     tab._stop_auth_sources()
     tab._set_status(failure.title, False)

@@ -15,7 +15,7 @@ from ...inventory.manager import entry_options
 from ...inventory.store import InventoryError
 from ...profiles import SessionProfile
 from ..i18n import _
-from . import temporary_connection
+from . import linked_session, temporary_connection
 
 if TYPE_CHECKING:
     from ..gtk_terminal import TerminalTab
@@ -123,6 +123,8 @@ def bind_split_connection(controller: SessionController, tab: Optional[TerminalT
             password_provider = (temporary_connection.connection_provider(credentials, current) if temporary
                                  else partial(credentials.resolve_password, current) if persistent else provider)
             profile = deepcopy(credentials.profile_for_host(resolved))
+            if persistent:
+                linked_session.bind(controller, current, password_provider)
             return resolved, password_provider, profile
         except (DatabaseError, InventoryError, OSError, temporary_connection.TemporaryConnectionUnavailable) as exc:
             raise SplitConnectionUnavailable() from exc

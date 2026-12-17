@@ -9,6 +9,7 @@ from typing import Any, List, Optional, Tuple
 from .config import HostEntry
 from .protocols import default_port
 from .ssh_command import build_connection_option_args
+from .linked_route_guard import require_supported
 
 
 def host_option(host: HostEntry, *names: str) -> Optional[str]:
@@ -44,6 +45,7 @@ def host_config_key(host: HostEntry) -> str:
 def build_scp_command(host: HostEntry, remote_path: str = "/remote/path", local_path: str = "/local/path") -> List[str]:
     """Return an argv list for a simple SCP download command."""
 
+    require_supported(host)
     hostname = host_option(host, "hostname", "host") or host.alias
     user = host_option(host, "user")
     target = f"{hostname}:{remote_path}"

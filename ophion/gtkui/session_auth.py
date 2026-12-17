@@ -4,12 +4,18 @@ from __future__ import annotations
 import logging
 
 from ..auth_flow import NO_PASSWORD
+from ..linked_route_guard import require_current
 from .i18n import _
 
 LOGGER = logging.getLogger(__name__)
 
 
 def validate_reference(tab, fail) -> bool:
+    try:
+        require_operation(tab)
+    except ValueError as error:
+        fail(str(error))
+        return False
     validate = getattr(tab._password_provider, "validate", None)
     if validate is not None:
         try:
@@ -18,6 +24,12 @@ def validate_reference(tab, fail) -> bool:
             fail(_("The selected credential changed or is unavailable. Open Quick Connect again."))
             return False
     return True
+
+
+def require_operation(tab) -> None:
+    window = tab._window() if callable(getattr(tab, '_window', None)) else None
+    sessions = getattr(window, 'sessions', None)
+    require_current(tab._host, getattr(sessions, 'inventory_host', None), getattr(window, 'manager', None))
 
 
 def resolve(tab, fail) -> bool:

@@ -25,6 +25,8 @@ Security-relevant behaviour:
 
 from __future__ import annotations
 
+from ..linked_route_guard import require_supported
+
 import calendar
 import ftplib
 import io
@@ -742,6 +744,7 @@ def backend_for(host: Any, user: str, password: str, *, settings: Optional[Trans
     from ..host_utils import host_option
     from .settings import default_port_for
 
+    require_supported(host)
     settings = settings or TransferSettings.for_host(host)[0]
     protocol = getattr(host, "protocol", "ftp")
     tls_mode = "none" if protocol == "ftp" else settings.tls_mode

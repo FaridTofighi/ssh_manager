@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any, List, Mapping, Optional
 
 from .config import HostEntry
+from .linked_route_guard import guarded_options, message, require_supported
+from .inventory.linked_routes import RouteError
 
 
 _CONNECTION_OPTIONS = {
@@ -89,6 +91,8 @@ def has_proxy_route(host: HostEntry) -> bool:
 def build_connection_option_args(options: Mapping[str, Any], *, port_flag: str = "-p") -> List[str]:
     """Return SSH-compatible option argv entries for a host option mapping."""
 
+    if guarded_options(options):
+        raise RouteError(message())
     command: List[str] = []
 
     port = _valid_port(_lookup_option(options, "port"))
@@ -125,6 +129,7 @@ def build_connection_option_args(options: Mapping[str, Any], *, port_flag: str =
 def build_ssh_command(host: HostEntry) -> List[str]:
     """Return a command argv list for launching `ssh` for the given host."""
 
+    require_supported(host)
     protocol = (getattr(host, "protocol", "ssh") or "ssh")
     if protocol != "ssh":
         raise ValueError(f"'{host.alias}' is a {protocol} host, not an SSH host.")

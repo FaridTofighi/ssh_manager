@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import partial
 
 from ...auth_flow import PasswordResolution
+from . import linked_session
 from .temporary_connection import connection_provider, is_temporary, prepare_identity
 
 
@@ -11,8 +12,28 @@ def prepare(controller, host):
     credentials = controller.win.creds
     if is_temporary(host):
         return prepare_identity(credentials, host), connection_provider(credentials, host)
+    provider = linked_session.bind(controller, host, partial(credentials.resolve_password, host))
+    if linked_session.needs_manual(host, provider):
+        provider.deferred_linked_start = True
+        return credentials.host_with_resolved_identity(host), provider
     resolved, _resolution = credentials.resolve_host_credentials(host)
-    return resolved, partial(credentials.resolve_password, host)
+    return resolved, provider
+
+
+def open_native(controller, resolved, profile, provider):
+    """Install the error presenter before reporting an invalid or missing route."""
+    from . import connection_errors
+
+    deferred = getattr(provider, "deferred_linked_start", False) is True
+    tab = controller.win.terminal_tabs.new_terminal(resolved, autostart=not deferred, profile=profile,
+                                                    password_provider=provider, password_service=controller.win.creds)
+    seed_manual(controller, tab, resolved)
+    controller.bind_tab_status(tab, resolved)
+    connection_errors.install(controller, tab)
+    if deferred:
+        tab._paramiko_mode = False
+        tab._begin_connect()
+    return tab
 
 
 def seed_manual(controller, tab, host) -> None:

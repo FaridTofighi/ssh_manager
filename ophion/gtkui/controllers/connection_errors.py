@@ -10,8 +10,9 @@ from functools import wraps, partial
 from weakref import ref
 
 from ...i18n import _
-from ...connection_failure import classify, routed
+from ...connection_failure import Failure, classify, routed
 from ...connection_state import ConnectionStateMachine
+from ...linked_route_guard import RouteError, require_current
 from ...host_utils import host_connection_params
 from ...secret_mask import mask_secrets
 from ..dialogs.connection_error import ConnectionErrorDialog
@@ -39,7 +40,10 @@ def _safe(tab, value) -> str:
 
 def metadata(tab, failure):
     host, port, user = host_connection_params(tab.host)
-    values = [('Destination' if routed(tab) else 'Host', tab.host.alias), ('Address', host), ('Port', port),
+    alias = tab.host.alias
+    if getattr(tab, '_linked_destination', None) is not None:
+        alias, host, port, user = tab._linked_destination
+    values = [('Destination' if routed(tab) else 'Host', alias), ('Address', host), ('Port', port),
               ('Protocol', 'SSH'), ('Username', user), ('Outcome', failure.kind)]
     if routed(tab):
         values.append(('Route', _('Configured SSH proxy route; destination verification failed')
@@ -109,6 +113,14 @@ def start_paramiko(controller, tab, connector_type, state_machine_type=Connectio
     if getattr(tab, '_destroyed', False) or controller.win.closing or tab in controller.paramiko_connectors:
         return
     connection_lifecycle.begin(tab)
+    try:
+        require_current(tab.host, controller.inventory_host, getattr(controller.win, 'manager', None))
+    except RouteError as error:
+        reason = str(error)
+        connection_lifecycle.failed(tab, Failure("route", _("Inventory route unavailable"), reason,
+                                                 _("Review the host and open it in a native SSH terminal."),
+                                                 reason, retry_allowed=False))
+        return
     generation = tab._connection_generation
     tab._paramiko_mode = True
     tab._set_status('Connecting…', False)

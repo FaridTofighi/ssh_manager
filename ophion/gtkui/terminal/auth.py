@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
 
 from . import Component, connection_lifecycle, route_trust
+from .linked_attempt import release
 from ..controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
@@ -165,6 +166,7 @@ class TabAuth(Component):
     def _on_tab_destroyed(self) -> None:
         """Tab closed: dismiss open password dialogs (doing nothing) and remove every GLib source."""
 
+        release(self._tab)
         self._tab._destroyed = True  # a pre-flight still running starts nothing
         self._tab._close_password_dialog()
         dialog, self._tab._save_dialog = self._tab._save_dialog, None
@@ -474,6 +476,7 @@ class TabAuth(Component):
         return False, None
 
     def _on_child_exited(self, _term: Vte.Terminal, status: int) -> None:
+        release(self._tab)
         exited_normally = bool(self._g.os.WIFEXITED(status))
         exit_code = self._g.os.WEXITSTATUS(status) if exited_normally else -1
         self._tab._child_pid = None

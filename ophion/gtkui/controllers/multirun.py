@@ -9,6 +9,8 @@ host: a host whose login needs typing is reported as "Auth failed".
 
 from __future__ import annotations
 
+from ...linked_route_guard import require_current
+
 import logging
 from typing import TYPE_CHECKING, Dict, Iterable, List, Optional, Sequence
 
@@ -86,7 +88,7 @@ class MultiRunController(ControllerBase):
         from ...transfer.settings import TransferSettings
         from ...transfer.sftp import backend_for
 
-        host = self.host_by_key().get(target.key)
+        host = require_current(self.host_by_key().get(target.key), manager=self.win.manager)
         if host is None:
             raise LookupError("the host no longer exists")
         creds = self.win.creds

@@ -11,6 +11,8 @@ a changed key shows the host-key dialog. Automatic starts never open dialogs.
 
 from __future__ import annotations
 
+from ...linked_route_guard import require_current
+
 import logging
 import time
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Set, Tuple
@@ -96,7 +98,7 @@ class TunnelController(ControllerBase):
 
         from ...transfer.sftp import backend_for
 
-        host = self.host(key)
+        host = require_current(self.host(key), manager=self.win.manager)
         if host is None:
             raise LookupError("the host no longer exists")
         creds = self.win.creds

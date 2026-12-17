@@ -24,6 +24,7 @@ from ...config import HostEntry  # noqa: E402
 from ...connection_state import ConnectionStateMachine  # noqa: E402
 from ...connector import Connector  # noqa: E402
 from ...host_utils import build_scp_command, host_option  # noqa: E402
+from ...linked_route_guard import RouteError, require_current  # noqa: E402
 from ...persistence import append_text  # noqa: E402
 from ...profiles import SessionProfile  # noqa: E402
 from ...ssh_command import build_ssh_command  # noqa: E402
@@ -156,11 +157,7 @@ class SessionController(ControllerBase):
             tab = self.open_host_paramiko(resolved, profile=profile, password_provider=provider)
         else:
             self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
-            tab = self.win.terminal_tabs.new_terminal(resolved, profile=profile, password_provider=provider,
-                                                      password_service=self.win.creds)
-            session_initialization.seed_manual(self, tab, resolved)
-            self.bind_tab_status(tab, resolved)
-            connection_errors.install(self, tab)
+            tab = session_initialization.open_native(self, resolved, profile, provider)
         bind_split_connection(self, tab, host_obj, provider, confirm)
         self.start_session_tunnels(host_obj, tab)
         return resolved.alias
@@ -258,6 +255,7 @@ class SessionController(ControllerBase):
         host = self.inventory_host(host_id)
         if host is None or not protocols.is_ssh(host):
             raise LookupError("the SSH host of the tunnel no longer exists")
+        require_current(host, manager=self.win.manager)
         creds = self.win.creds
         resolved = creds.host_with_resolved_identity(host)
         resolution = creds.resolve_password(host)
@@ -459,6 +457,8 @@ class SessionController(ControllerBase):
         if not host:
             self.notify_info(_("Select a host to copy its SSH command."))
             return
+        if not _copy_allowed(self, host):
+            return
         resolved = self.win.creds.host_with_resolved_identity(host)
         if not protocols.is_ssh(resolved):  # an FTP / SFTP host: its address (never a password)
             user = self.win.creds.display_username_for_host(host)
@@ -473,6 +473,8 @@ class SessionController(ControllerBase):
         host = self.win.tree.selected_host()
         if not host:
             self.notify(_("Select a host to copy SCP command."), Level.INFO)
+            return
+        if not _copy_allowed(self, host):
             return
         if not protocols.is_ssh(host):
             self.notify(_("“{alias}” is not an SSH host; there is no SCP command.").format(alias=host.alias),
@@ -492,6 +494,15 @@ class SessionController(ControllerBase):
             return
         for host in hosts:
             self.open_hosts([host])
+
+
+def _copy_allowed(controller, host):
+    try:
+        require_current(host, manager=controller.win.manager)
+    except RouteError as exc:
+        controller.notify(str(exc), Level.WARNING)
+        return False
+    return True
 
 
 def quick_connect_host(value: str) -> Optional[HostEntry]:
