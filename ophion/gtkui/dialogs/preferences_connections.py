@@ -24,7 +24,7 @@ def build_connection(self: PreferencesDialog) -> None:
     behaviour = self._section(page, _("Behavior"))
     self._paramiko_check = Gtk.CheckButton.new_with_mnemonic(_("Use the _Paramiko + VTE backend (experimental)"))
     self._paramiko_check.set_active(settings.use_paramiko_vte)
-    self._paramiko_check.set_tooltip_text(_("Authenticate in-process instead of running the system ssh client."))
+    self._paramiko_check.set_tooltip_text(_("Authenticate in-process. Inventory-linked jump routes use OpenSSH."))
     behaviour.add_widget(self._paramiko_check)
     self._latency_check = Gtk.CheckButton.new_with_mnemonic(_("Measure _latency to the selected host"))
     self._latency_check.set_active(self._latency_probe)

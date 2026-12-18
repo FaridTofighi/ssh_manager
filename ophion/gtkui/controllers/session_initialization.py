@@ -20,11 +20,16 @@ def prepare(controller, host):
     return resolved, provider
 
 
+def requires_native(provider):
+    """The prepared request needs the Store-aware native launch or its validation error."""
+    return getattr(provider, "deferred_linked_start", False) is True
+
+
 def open_native(controller, resolved, profile, provider):
     """Install the error presenter before reporting an invalid or missing route."""
     from . import connection_errors
 
-    deferred = getattr(provider, "deferred_linked_start", False) is True
+    deferred = requires_native(provider)
     tab = controller.win.terminal_tabs.new_terminal(resolved, autostart=not deferred, profile=profile,
                                                     password_provider=provider, password_service=controller.win.creds)
     seed_manual(controller, tab, resolved)

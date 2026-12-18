@@ -487,3 +487,77 @@ def test_external_commit_during_snapshot_cannot_mix_route_revisions(attempt, mon
         assert state.tab._connection_failure.kind == "route"
     finally:
         writer.close()
+
+
+def test_connect_with_stale_direct_row_reports_the_missing_link_before_network(attempt, monkeypatch):
+    from dataclasses import replace
+
+    from ophion.gtkui.controllers import connection_errors
+    from ophion.gtkui.controllers.session_controller import SessionController
+
+    state = attempt
+    # The selected tree row predates adding the route. The Store then lost its
+    # jump host. Dispatch must use the same current-row decision as preparation.
+    selected = replace(state.host, options={'hostname': 'destination.invalid'}, metadata={})
+    state.store.delete_hosts([state.jump.id])
+    win = state.controller.win
+    win._settings = SimpleNamespace(use_paramiko_vte=True)
+    win._notify = Mock()
+    state.credentials.profile_for_host = Mock(return_value=None)
+    controller = SessionController(win)
+    controller.bind_tab_status = Mock()
+    presented = Mock()
+    monkeypatch.setattr(connection_errors, 'present', presented)
+
+    class Page:
+        def connect(self, *_args):
+            pass
+
+        def _begin_connect(self):
+            state.module.connection_lifecycle.begin(self)
+            assert state.module.start(self)
+
+    page = Page()
+    vars(page).update(vars(state.tab))
+
+    def new_terminal(host, **kwargs):
+        page.host = page._host = host
+        page._password_provider = kwargs['password_provider']
+        return page
+
+    win.terminal_tabs = SimpleNamespace(new_terminal=new_terminal)
+    assert controller.open_ssh_host(selected) == selected.alias
+    presented.assert_called_once_with(controller, page, page._connection_failure)
+    assert page._connection_failure.kind == 'route'
+    assert 'no longer available' in page._connection_failure.description
+    assert controller.paramiko_connectors == {} and state.tasks == []
+    state.provider.assert_not_called()
+    state.launch.assert_not_called()
+
+
+@pytest.mark.parametrize('manual', [False, True])
+@pytest.mark.parametrize('paramiko', [False, True])
+def test_unlinked_interactive_host_retains_backend_preference(attempt, monkeypatch, manual, paramiko):
+    from ophion.gtkui.controllers import session_initialization
+    from ophion.gtkui.controllers.session_controller import SessionController
+
+    state = attempt
+    row = state.store.add_host(NewHost(state.jump.group_id, 'ordinary', hostname='ordinary.invalid',
+                                      options={'proxyjump': 'gateway.invalid'} if manual else {}))
+    state.manager.refresh()
+    host = next(host for group in state.manager.tree.values() for child in group.values()
+                for host in child.hosts if host.id == row.id)
+    state.credentials.resolve_host_credentials = Mock(return_value=(host, None))
+    state.credentials.profile_for_host = Mock(return_value=None)
+    win = state.controller.win
+    win._settings = SimpleNamespace(use_paramiko_vte=paramiko)
+    win._notify = Mock()
+    controller = SessionController(win)
+    connector = Mock(return_value=None)
+    native = Mock(return_value=None)
+    monkeypatch.setattr(controller, 'open_host_paramiko', connector)
+    monkeypatch.setattr(session_initialization, 'open_native', native)
+    assert controller.open_ssh_host(host) == host.alias
+    assert connector.call_count == int(paramiko)
+    assert native.call_count == int(not paramiko)
+    state.credentials.resolve_host_credentials.assert_called_once_with(host)

@@ -154,7 +154,7 @@ class SessionController(ControllerBase):
             self.notify(_("Unable to resolve host entry; skipping."), Level.WARNING)
             return None
         profile = self.win.creds.profile_for_host(resolved)
-        if self.settings.use_paramiko_vte:
+        if self.settings.use_paramiko_vte and not session_initialization.requires_native(provider):
             tab = self.open_host_paramiko(resolved, profile=profile, password_provider=provider)
         else:
             self.notify(_("Opening {alias}").format(alias=resolved.alias), Level.INFO)
