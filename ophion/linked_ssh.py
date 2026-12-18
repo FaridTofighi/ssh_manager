@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 from pathlib import Path
 import shlex
 import shutil
@@ -16,13 +17,18 @@ import stat
 import tempfile
 from typing import Callable, Sequence
 
-from .config import HostEntry, split_config_directive
+from .config import HostEntry
 from .ssh_command import build_ssh_command
+from .ssh_config_tokens import ConfigSyntaxError, Directive, parse_line
 from .transfer.settings import TransferSettings
 
 
 class LinkedSSHError(ValueError):
     """A linked route could not preserve its configuration safely."""
+
+
+class LinkedConfigError(LinkedSSHError):
+    """The configuration must change before preparing this route again."""
 
 
 _MAX_CONFIG_FILES = 128
@@ -35,6 +41,8 @@ class _Preparation:
         self.cancelled = cancelled
         self.files = 0
         self.bytes = 0
+        self.locations: dict[Path, list[str]] = {}
+        self.route_sources: dict[str, list[str]] = {}
 
     def check(self) -> None:
         if self.cancelled is not None and self.cancelled():
@@ -44,16 +52,16 @@ class _Preparation:
         self.check()
         self.files += 1
         if self.files > _MAX_CONFIG_FILES:
-            raise LinkedSSHError('Too many expanded SSH configuration files.')
+            raise LinkedConfigError('Too many expanded SSH configuration files.')
         # Opening a FIFO must not wait for a writer before checking its type.
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.getuid()) or info.st_mode & 0o022:
-                raise LinkedSSHError('Unsafe ownership or permissions on SSH configuration.')
+                raise LinkedConfigError('Unsafe ownership or permissions on SSH configuration.')
             raw = stream.read(min(_MAX_FILE_BYTES, _MAX_CONFIG_BYTES - self.bytes) + 1)
         self.bytes += len(raw)
         if len(raw) > _MAX_FILE_BYTES or self.bytes > _MAX_CONFIG_BYTES:
-            raise LinkedSSHError('Expanded SSH configuration exceeds the byte limit.')
+            raise LinkedConfigError('Expanded SSH configuration exceeds the byte limit.')
         self.check()
         return raw.decode('utf-8')
 
@@ -80,118 +88,175 @@ _APP = frozenset('tags tag environment owner service notes credential_id default
                  'session_profile_id permissions'.split())
 
 
-def _checked_line(line: str) -> None:
-    key, value = split_config_directive(line)
-    if not key or key.startswith('#'):
-        return
-    key = key.lower()
-    if key not in _ALLOWED or value is None:
-        raise LinkedSSHError('Unsupported SSH configuration in linked route.')
-    if key in _INERT and value.strip().lower() not in _INERT[key]:
-        raise LinkedSSHError('Existing route, canonicalization or multiplexing conflicts with linked route.')
-    if key == 'sendenv' and any(item not in {'LANG', 'LC_*', 'TERM', 'COLORTERM', 'NO_COLOR'}
-                                 for item in value.split()):
-        raise LinkedSSHError('Unsupported environment forwarding in linked route.')
+# Report only actual SSH keywords. Unknown input can itself contain private text.
+_NAMED_BLOCKED = frozenset("match localcommand remotecommand knownhostscommand ignoreunknown "
+                           "pkcs11provider localforward remoteforward dynamicforward".split())
+
+
+def _location(source: str, keyword: str) -> str:
+    if keyword in _ALLOWED or keyword in _NAMED_BLOCKED or keyword == 'include':
+        return f'{source} ({keyword})'
+    return source
+
+
+def _parse(line: str, source: str):
+    try:
+        return parse_line(line)
+    except ConfigSyntaxError as exc:
+        where = _location(source, exc.keyword or '')
+        raise LinkedConfigError(f'{where}: invalid SSH directive syntax or quoting.') from None
+
+
+def _check_option(directive: Directive, where: str) -> None:
+    key, args = directive.keyword, directive.tokens
+    if key not in _ALLOWED:
+        if key == 'match':
+            raise LinkedConfigError(f'{where}: conditional Match evaluation is unsupported in linked routes.')
+        if key in {'localcommand', 'remotecommand', 'knownhostscommand', 'pkcs11provider'}:
+            raise LinkedConfigError(f'{where}: command and provider execution is prohibited in linked routes.')
+        raise LinkedConfigError(f'{where}: directive is outside the supported linked-route configuration.')
+    if not args:
+        raise LinkedConfigError(f'{where}: missing SSH option value.')
+    if key in _INERT and (len(args) != 1 or args[0].lower() not in _INERT[key]):
+        raise LinkedConfigError(f'{where}: linked routes require this option to be disabled.')
+    if key == 'sendenv' and any(item not in {'LANG', 'LC_*', 'TERM', 'COLORTERM', 'NO_COLOR'} for item in args):
+        raise LinkedConfigError(f'{where}: unsupported environment forwarding in linked route.')
     if key == 'permitlocalcommand':
-        raise LinkedSSHError('Explicit local-command policy is incompatible with the authentication sentinel.')
-    if key == 'identityagent':
-        parts = shlex.split(value)
-        if len(parts) != 1 or (parts[0] != 'none' and (not parts[0].startswith('/')
-                or any(c in parts[0] for c in '$%~'))):
-            raise LinkedSSHError('Dynamic identity-agent configuration is unsupported.')
+        raise LinkedConfigError(f'{where}: explicit local-command policy is incompatible with the authentication sentinel.')
+    if key == 'identityagent' and (len(args) != 1 or (args[0] != 'none' and (
+            not args[0].startswith('/') or any(c in args[0] for c in '$%~')))):
+        raise LinkedConfigError(f'{where}: dynamic identity-agent configuration is unsupported.')
     if key in {'setenv', 'securitykeyprovider'}:
-        raise LinkedSSHError('Environment or provider directives are unsupported in linked routes.')
+        raise LinkedConfigError(f'{where}: environment or provider directives are unsupported in linked routes.')
+
+
+def _included_files(patterns, root, preparation, where):
+    if not patterns or not all(patterns):
+        raise LinkedConfigError(f'{where}: missing SSH Include path.')
+    for pattern in patterns:
+        preparation.check()
+        if '%' in pattern or '$' in pattern:
+            raise LinkedConfigError(f'{where}: dynamic SSH Include paths are unsupported.')
+        # OpenSSH passes the decoded path to POSIX glob, which has another
+        # escape layer. Python glob treats backslashes as filename characters.
+        # Do not approximate escaped bracket expressions or POSIX classes.
+        if ('[[:' in pattern or '[[.' in pattern or '[[=' in pattern or '[^' in pattern
+                or re.search(r'(?<!\\)\[[^\]]*\\', pattern) or pattern.endswith('\\')):
+            raise LinkedConfigError(f'{where}: unsupported SSH Include glob expression.')
+        try:
+            expanded = root / Path(pattern).expanduser()
+        except RuntimeError:
+            raise LinkedConfigError(f'{where}: cannot resolve SSH Include path.') from None
+        search = re.sub(r'\\(.)', lambda match: glob.escape(match[1]), str(expanded))
+        matches = []
+        for match in glob.iglob(search):
+            preparation.check()
+            matches.append(match)
+            if len(matches) > _MAX_CONFIG_FILES - preparation.files:
+                raise LinkedConfigError(f'{where}: Too many expanded SSH configuration files.')
+        yield from sorted(matches)
 
 
 def _snapshot(path: Path, include_root: Path, directory: Path, preparation: _Preparation,
-              seen: tuple[Path, ...] = ()) -> str:
+              source: str, seen: tuple[Path, ...] = ()) -> tuple[str, list[str]]:
     preparation.check()
     if not path.exists():
-        return ''
+        return '', []
     resolved = path.resolve()
     if resolved in seen or len(seen) >= 16:
-        raise LinkedSSHError('Recursive SSH configuration includes are unsupported.')
+        raise LinkedConfigError(f'{source}: recursive SSH configuration includes are unsupported.')
     try:
-        source = preparation.read(path)
+        contents = preparation.read(path)
+    except LinkedConfigError as error:
+        raise LinkedConfigError(f'{source}: {error}') from None
     except (OSError, UnicodeError):
-        raise LinkedSSHError('Could not read linked-route SSH configuration.') from None
-    if any(ord(c) < 32 and c not in '\n\t' for c in source):
-        raise LinkedSSHError('Invalid linked-route SSH configuration.')
-    result = []
-    for line in source.splitlines():
+        raise LinkedSSHError(f'{source}: could not read linked-route SSH configuration.') from None
+
+    result, origins = [], []
+    # Split physical lines only. Unicode separators in a value are not SSH directives.
+    for number, line in enumerate(contents.replace('\r\n', '\n').split('\n'), 1):
         preparation.check()
-        if not line.strip() or line.lstrip().startswith('#'):
+        where = f'{source}, line {number}'
+        directive = _parse(line, where)
+        if directive is None:
             continue
-        # Do not copy comments or guess OpenSSH quoting/escape semantics.
-        if '#' in line:
-            raise LinkedSSHError('Inline comment or hash syntax is unsupported in linked configurations.')
-        key, value = split_config_directive(line)
-        if key.lower() in {'proxycommand', 'proxyjump'} and (value or '').lower() != 'none':
-            # Retain native conditional/first-value selection without copying
-            # arbitrary commands or their potentially secret arguments.
-            line = ('ProxyCommand /usr/bin/false' if key.lower() == 'proxycommand'
-                    else 'ProxyJump ophion-linked-conflict.invalid')
-        if key.lower() == 'include':
-            try:
-                patterns = shlex.split(value or '', comments=True)
-            except ValueError:
-                raise LinkedSSHError('Invalid SSH Include directive.') from None
-            for pattern in patterns:
+        key = directive.keyword
+        where = _location(where, key)
+        if key == 'include':
+            for match in _included_files(directive.tokens, include_root, preparation, where):
+                nested, locations = _snapshot(Path(match), include_root, directory, preparation,
+                                              f'{where}, included file', (*seen, resolved))
                 preparation.check()
-                if '%' in pattern or '$' in pattern:
-                    raise LinkedSSHError('Dynamic SSH Include paths are unsupported.')
-                expanded = Path(pattern).expanduser()
-                if not expanded.is_absolute():
-                    expanded = include_root / expanded
-                matches = []
-                for match in glob.iglob(str(expanded)):
-                    preparation.check()
-                    matches.append(match)
-                    if len(matches) > _MAX_CONFIG_FILES - preparation.files:
-                        raise LinkedSSHError('Too many expanded SSH configuration files.')
-                for match in sorted(matches):
-                    nested = _snapshot(Path(match), include_root, directory, preparation, (*seen, resolved))
-                    preparation.check()
-                    fd, name = tempfile.mkstemp(prefix='include-', suffix='.conf', dir=directory)
-                    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-                        stream.write(nested)
-                    result.append('Include ' + _quoted(name) + '\n')
+                fd, name = tempfile.mkstemp(prefix='include-', suffix='.conf', dir=directory)
+                with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+                    stream.write(nested)
+                preparation.locations[Path(name)] = locations
+                result.append('Include ' + _quoted(name))
+                origins.append(where)
+            continue
+        if key in {'proxycommand', 'proxyjump'}:
+            # OpenSSH takes command options from the RAW remainder. A quoted
+            # "none" or ProxyCommand none followed by a comment is not disabled.
+            # Preserve first-value/Host scope without copying a user's command.
+            if not directive.raw_arguments:
+                raise LinkedConfigError(f'{where}: missing SSH route value.')
+            disabled = directive.raw_arguments.strip(' \t').lower() == 'none'
+            if disabled:
+                line = key + ' none'
+            else:
+                preparation.route_sources.setdefault(key, []).append(where)
+                line = ('ProxyCommand /usr/bin/false' if key == 'proxycommand'
+                        else 'ProxyJump ophion-linked-conflict.invalid')
         else:
-            _checked_line(line)
-            result.append(line + '\n')
-    return ''.join(result)
+            _check_option(directive, where)
+            line = key + ' ' + _option_arguments(directive)
+        result.append(line)
+        origins.append(where)
+    return ''.join(line + '\n' for line in result), origins
 
 
 def _quoted(value: str) -> str:
     if any(c in value for c in '\r\n\x00'):
-        raise LinkedSSHError('Invalid linked-route option value.')
+        raise LinkedConfigError('Invalid linked-route option value.')
     return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
-def _leg(host: HostEntry, *, marker: bool) -> tuple[str, str]:
+def _option_arguments(directive: Directive) -> str:
+    # Quoting token-by-token preserves empty arguments, leading equals signs
+    # and escaped trailing spaces even after an inline comment is removed.
+    return ' '.join(_quoted(token) for token in directive.tokens)
+
+
+def _leg(host: HostEntry, *, marker: bool, scope: str) -> tuple[str, str]:
     if marker and host.option('proxycommand', 'proxy_command') != '/usr/bin/false':
-        raise LinkedSSHError('Linked-route guard is missing or changed.')
+        raise LinkedConfigError('Linked-route guard is missing or changed.')
     options = {}
     for raw_key, raw_value in host.options.items():
-        key = str(raw_key).strip().lower()
-        if key in options:
-            raise LinkedSSHError('Duplicate SSH option in linked route.')
-        value = str(raw_value)
-        if key == 'port' and (not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= 65535):
-            raise LinkedSSHError('Invalid linked-route port.')
-        if any(ord(c) < 32 for c in key + value):
-            raise LinkedSSHError('Invalid linked-route option value.')
+        key = str(raw_key).lower()
+        where = _location(scope + ' Inventory options', key)
         if key in _APP:
             continue
+        value = str(raw_value)
+        if any(ord(c) < 32 or ord(c) == 127 for c in key + value):
+            raise LinkedConfigError(f'{where}: invalid control character in linked-route option.')
         if key in {'proxycommand', 'proxy_command'} and marker and value == '/usr/bin/false':
             continue
         if key == 'host':
             key = 'hostname'
-        if key not in _ALLOWED or key == 'host':
-            raise LinkedSSHError('Unsupported SSH option in linked route.')
+        if key in options:
+            raise LinkedConfigError(f'{where}: duplicate SSH option in linked route.')
+        if key not in _ALLOWED:
+            raise LinkedConfigError(f'{where}: unsupported Inventory SSH option.')
+        if key == 'port' and (not value.isascii() or not value.isdecimal() or len(value) > 5 or not 1 <= int(value) <= 65535):
+            raise LinkedConfigError(f'{where}: invalid linked-route port.')
         if key in {'proxycommand', 'proxyjump'} and value.lower() != 'none':
-            raise LinkedSSHError('Explicit route conflicts with Inventory links.')
-        _checked_line(key + ' ' + value)
+            raise LinkedConfigError(f'{where}: explicit route conflicts with Inventory links.')
+        # -i is a single literal filename. Other -o arguments already have
+        # OpenSSH option syntax. Remove comments only from the latter.
+        if key not in {'hostname', 'user', 'port', 'identityfile'}:
+            directive = _parse(key + '=' + value, where)
+            _check_option(directive, where)
+            value = _option_arguments(directive) if key not in {'proxycommand', 'proxyjump'} else 'none'
         options[key] = value
     clean = HostEntry(host.alias, options=options, protocol='ssh')
     try:
@@ -203,7 +268,7 @@ def _leg(host: HostEntry, *, marker: bool) -> tuple[str, str]:
     # percent expansion, option injection, or shell syntax is admitted.
     if not target or target.startswith('-') or any(c not in
             'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-@[]:' for c in target):
-        raise LinkedSSHError('Unsupported linked-route SSH target.')
+        raise LinkedConfigError(f'{scope}: unsupported linked-route SSH target.')
     lines = []
     index = 1
     while index < len(command) - 1:
@@ -216,9 +281,9 @@ def _leg(host: HostEntry, *, marker: bool) -> tuple[str, str]:
             key, _, value = value.partition('=')
             lines.append(key + ' ' + value)
         else:
-            raise LinkedSSHError('Conflicting linked-route option.')
+            raise LinkedConfigError('Conflicting linked-route option.')
         index += 2
-    return target, '\n'.join(lines) + '\n'
+    return target, ''.join(line + '\n' for line in lines)
 
 
 class Lease:
@@ -243,16 +308,27 @@ class Lease:
         self.close()
 
 
-def _effective(ssh: str, config: Path, target: str) -> dict[str, list[str]]:
+def _effective(ssh: str, config: Path, target: str, locations) -> dict[str, list[str]]:
     try:
         result = subprocess.run([ssh, '-G', '-F', str(config), target], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         raise LinkedSSHError('Could not validate linked-route SSH configuration.') from None
     if result.returncode:
-        raise LinkedSSHError('OpenSSH rejected linked-route configuration.')
+        # Extract only a diagnostic coordinate for a file we wrote. ssh stderr
+        # itself can contain private option values, paths and command text.
+        for diagnostic in result.stderr.split('\n'):
+            match = re.match(r'^(.+?):? line (\d{1,9}):', diagnostic)
+            if match:
+                origins = locations.get(Path(match[1]), ())
+                number = int(match[2])
+                if 1 <= number <= len(origins):
+                    raise LinkedConfigError(f'{origins[number - 1]}: OpenSSH rejected the directive value.')
+        raise LinkedConfigError('OpenSSH rejected the effective SSH configuration.')
     values: dict[str, list[str]] = {}
-    for line in result.stdout.splitlines():
+    for line in result.stdout.split('\n'):
+        if not line:
+            continue
         key, _, value = line.partition(' ')
         values.setdefault(key, []).append(value)
     return values
@@ -263,16 +339,29 @@ def _validate_endpoint(values: dict[str, list[str]]) -> None:
         items = values.get(key, [])
         if len(items) != 1 or not items[0] or items[0].startswith('-') or any(
                 c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-:' for c in items[0]):
-            raise LinkedSSHError('Unsafe effective SSH endpoint in linked route.')
+            raise LinkedConfigError(f'Unsafe effective SSH {key} in linked route.')
     ports = values.get('port', [])
     if len(ports) != 1 or not ports[0].isascii() or not ports[0].isdecimal() or not 1 <= int(ports[0]) <= 65535:
-        raise LinkedSSHError('Invalid effective SSH port in linked route.')
+        raise LinkedConfigError('Invalid effective SSH port in linked route.')
+
+
+def _inspect(program, path, target, preparation, scope):
+    try:
+        effective = _effective(program, path, target, preparation.locations)
+        _validate_endpoint(effective)
+        return effective
+    except LinkedConfigError as error:
+        raise LinkedConfigError(f'While checking {scope}: {error}') from None
+
+
+def _scope(index, hop_count):
+    return 'SSH destination' if index == hop_count else f'ProxyJump hop {index + 1}'
 
 
 def _explicit_legs(destination: HostEntry, hops: Sequence[HostEntry]) -> list[tuple[str, str]]:
     ids = [host.id for host in hops]
     if destination.protocol != 'ssh' or any(host.protocol not in {'ssh', 'sftp'} for host in hops):
-        raise LinkedSSHError('Linked terminal routes require SSH destinations and SSH-capable hops.')
+        raise LinkedConfigError('Linked terminal routes require SSH destinations and SSH-capable hops.')
     for host in hops:
         if host.protocol == 'sftp':
             transfer = host.metadata.get('transfer', {})
@@ -282,25 +371,26 @@ def _explicit_legs(destination: HostEntry, hops: Sequence[HostEntry]) -> list[tu
             if not isinstance(transfer, dict) or any(key not in defaults or
                     (key not in file_only and (type(value) is not type(defaults[key]) or value != defaults[key]))
                     for key, value in transfer.items()):
-                raise LinkedSSHError('Incompatible SFTP transport settings in linked route.')
+                raise LinkedConfigError('Incompatible SFTP transport settings in linked route.')
     if (not ids or not all(ids) or len(set(ids)) != len(ids) or not destination.id
             or destination.id in ids):
-        raise LinkedSSHError('Linked-route identities are missing, stale or cyclic.')
+        raise LinkedConfigError('Linked-route identities are missing, stale or cyclic.')
     # The caller owns authoritative graph resolution. Validate that every direct
     # edge is represented in the supplied order, including inherited hop links.
     for index, host in enumerate((*hops, destination)):
         links = host.metadata.get('proxy_jump_ids', [])
         if not isinstance(links, list) or any(not isinstance(item, str) for item in links):
-            raise LinkedSSHError('Invalid linked-route metadata.')
+            raise LinkedConfigError('Invalid linked-route metadata.')
         positions = [ids.index(item) if item in ids else -1 for item in links]
         if positions != sorted(set(positions)) or any(pos < 0 or pos >= index for pos in positions):
-            raise LinkedSSHError('Linked-route references do not match the resolved order.')
+            raise LinkedConfigError('Linked-route references do not match the resolved order.')
         if host is destination and (not positions or positions[-1] != len(hops) - 1):
-            raise LinkedSSHError('Linked-route destination does not match the resolved order.')
+            raise LinkedConfigError('Linked-route destination does not match the resolved order.')
     referenced = {item for host in (*hops, destination) for item in host.metadata.get('proxy_jump_ids', [])}
     if referenced != set(ids):
-        raise LinkedSSHError('Unreferenced hosts in linked route.')
-    return [_leg(host, marker=bool(host.metadata.get('proxy_jump_ids'))) for host in (*hops, destination)]
+        raise LinkedConfigError('Unreferenced hosts in linked route.')
+    return [_leg(host, marker=bool(host.metadata.get('proxy_jump_ids')),
+                 scope=_scope(index, len(hops))) for index, host in enumerate((*hops, destination))]
 
 
 def validate_explicit(destination: HostEntry, hops: Sequence[HostEntry]) -> None:
@@ -330,10 +420,13 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
     directory = Path(tempfile.mkdtemp(prefix='ophion-linked-'))
     lease = Lease(directory, [])
     try:
-        if any(c == '%' or ord(c) < 32 for c in str(directory) + program):
-            raise LinkedSSHError('Unsupported linked-route temporary path.')
-        original = 'Host *\n' + _snapshot(user, Path.home() / '.ssh', directory, preparation)
-        original += '\nHost *\n' + _snapshot(system, Path('/etc/ssh'), directory, preparation)
+        if any(c in '%$*?[]\\' or ord(c) < 32 for c in str(directory)) or any(
+                c == '%' or ord(c) < 32 for c in program):
+            raise LinkedConfigError('Unsupported linked-route temporary path.')
+        user_text, user_lines = _snapshot(user, Path.home() / '.ssh', directory, preparation, 'user SSH configuration')
+        system_text, system_lines = _snapshot(system, Path('/etc/ssh'), directory, preparation, 'system SSH configuration')
+        original = 'Host *\n' + user_text + 'Host *\n' + system_text
+        original_lines = ['user SSH configuration', *user_lines, 'system SSH configuration', *system_lines]
         previous: tuple[Path, str] | None = None
         for index, (target, explicit) in enumerate(legs):
             preparation.check()
@@ -342,28 +435,35 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
             path.touch(mode=0o600)
             path.write_text(base, encoding='utf-8')
             preparation.check()
-            before = _effective(program, path, target)
+            scope = _scope(index, len(hops))
+            origins = [_location(scope + ' Inventory options', line.partition(' ')[0].lower())
+                       for line in explicit.split('\n') if line]
+            preparation.locations[path] = [scope, *origins, *original_lines]
+            before = _inspect(program, path, target, preparation, scope)
             preparation.check()
-            _validate_endpoint(before)
             lease.destination_endpoint = (before['hostname'][0], int(before['port'][0]), before['user'][0])
             if before.get('proxyusefdpass', ['no']) != ['no']:
-                raise LinkedSSHError('File descriptor proxying is unsupported in linked routes.')
-            if any(value.lower() != 'none' for key in ('proxyjump', 'proxycommand')
-                   for value in before.get(key, [])):
-                raise LinkedSSHError('Effective SSH route conflicts with Inventory links.')
+                raise LinkedConfigError(f'{scope} (proxyusefdpass): file descriptor proxying is unsupported.')
+            for key in ('proxyjump', 'proxycommand'):
+                if before.get(key):
+                    sources = preparation.route_sources.get(key, [])
+                    origin = sources[0] if len(sources) == 1 else key
+                    raise LinkedConfigError(f'{scope}: Effective SSH route from {origin} conflicts with Inventory links.')
             if previous is not None:
                 prior_path, prior_target = previous
                 proxy = shlex.join([program, '-F', str(prior_path), '-W', '[%h]:%p', prior_target])
                 preparation.check()
                 path.write_text('Host *\nProxyCommand ' + proxy + '\n' + base, encoding='utf-8')
                 preparation.check()
-                after = _effective(program, path, target)
+                preparation.locations[path][:0] = [scope, scope]
+                after = _inspect(program, path, target, preparation, scope)
                 preparation.check()
                 for key in ('proxycommand', 'proxyjump'):
                     before.pop(key, None)
                     after.pop(key, None)
                 if before != after:
-                    raise LinkedSSHError('Linked route changed unrelated SSH options.')
+                    raise LinkedConfigError('Linked route changed unrelated SSH options.')
+            del preparation.locations[path]
             previous = (path, target)
         lease.argv = [program, '-F', str(path), target]
         preparation.check()

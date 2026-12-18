@@ -939,3 +939,13 @@ path; no credential is sent. Additive tests preserve strict trust decline and re
 a declined modal response after a newer generation starts. The host-key detection
 helper retains its specialized banner and identity data, while its caller alone
 publishes the final failure notification (one ERROR, generic retry forbidden).
+
+For linked SSH configuration, two rejection fixtures previously required
+failure for a valid user option with a trailing comment and a quoted identity
+filename containing a hash. The same pre-inspection and private-file
+assertions now exercise forbidden SetEnv and LocalCommand directives. The
+formerly rejected syntax has positive tests comparing effective options with
+OpenSSH. The FIFO rejection assertion includes its newly identified source.
+Two saved-Inventory Connect cases additionally verify the hash-containing
+Known Hosts path through a loopback bastion and the destination's isolation
+when bastion authentication fails.

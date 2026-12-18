@@ -9,7 +9,7 @@ import pexpect
 import pytest
 
 from ophion.config import HostEntry
-from ophion.linked_ssh import LinkedSSHError, prepare
+from ophion.linked_ssh import LinkedConfigError, LinkedSSHError, prepare
 from tests.test_proxyjump_route import Route
 
 
@@ -396,7 +396,8 @@ def test_snapshot_drops_comments_in_top_level_and_include(tmp_path):
 
 
 @pytest.mark.parametrize('directive', [
-    'User harmless # synthetic-comment-secret', 'IdentityFile "synthetic#filename"'])
+    'SetEnv TOKEN="synthetic#secret" # synthetic-comment-secret',
+    'LocalCommand echo "synthetic#secret" # synthetic-comment-secret'])
 def test_secret_bearing_inactive_directives_never_written(tmp_path, monkeypatch, directive):
     import ophion.linked_ssh as module
     destination, hops, options = simple(tmp_path)
@@ -520,7 +521,7 @@ dest = HostEntry('dest.invalid', id='dest', options={'ProxyCommand': '/usr/bin/f
 try:
     prepare(dest, [hop], user_config=Path(sys.argv[1]), system_config=Path(sys.argv[2]))
 except LinkedSSHError as exc:
-    assert str(exc) == 'Unsafe ownership or permissions on SSH configuration.'
+    assert str(exc) == 'user SSH configuration: Unsafe ownership or permissions on SSH configuration.'
 else:
     raise AssertionError('FIFO config accepted')
 '''
@@ -630,3 +631,207 @@ def test_validate_explicit_is_shared_and_performs_no_io(tmp_path, monkeypatch, c
         with pytest.raises(LinkedSSHError) as prepared:
             prepare(destination, hops)
         assert str(prepared.value) == str(explicit.value)
+
+
+def native_options(program, config, target, *arguments):
+    """Native oracle: expand configuration only, never start a connection."""
+    result = subprocess.run([program, '-G', '-F', str(config), *arguments, target],
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            timeout=5, check=True)
+    values = {}
+    for line in result.stdout.splitlines():
+        key, _, value = line.partition(' ')
+        if key not in {'proxycommand', 'proxyjump'}:
+            values.setdefault(key, []).append(value)
+    return values
+
+
+@pytest.mark.parametrize('directive', [
+    'User harmless # synthetic-comment-secret',
+    'IdentityFile "synthetic#filename"',
+    "IdentityFile 'synthetic # filename' # synthetic-comment-secret",
+    'IdentityFile synthetic#filename # synthetic-comment-secret',
+    r'IdentityFile synthetic\#filename # synthetic-comment-secret',
+    r'IdentityFile synthetic\ filename # synthetic-comment-secret',
+    r'IdentityFile synthetic\ #filename # synthetic-comment-secret',
+    r'IdentityFile synthetic\  # synthetic-comment-secret',
+    'IdentityFile "synthetic\\\"filename" # synthetic-comment-secret',
+    'HashKnownHosts = yes # synthetic-comment-secret',
+    'UserKnownHostsFile "synthetic # known hosts" "other#known" # synthetic-comment-secret',
+])
+@pytest.mark.parametrize('scope', ['*', 'inactive.invalid'])
+def test_valid_config_syntax_preserves_native_options_and_drops_comments(tmp_path, directive, scope):
+    destination, hops, options = simple(tmp_path)
+    options['user_config'].write_text(
+        '# synthetic-full-comment-secret "unclosed\n'
+        f'Host {scope} # synthetic-comment-secret\n {directive}\n')
+    with prepare(destination, hops, **options) as lease:
+        for index, host in enumerate([*hops, destination]):
+            original = native_options(lease.argv[0], options['user_config'], host.alias)
+            generated = native_options(lease.argv[0], lease.directory/f'leg-{index}.conf', host.alias)
+            assert generated == original
+        snapshots = ''.join(path.read_text() for path in lease.directory.iterdir())
+        assert 'synthetic-comment-secret' not in snapshots
+        assert 'synthetic-full-comment-secret' not in snapshots
+        if 'filename' in directive:
+            assert 'filename' in snapshots  # Literal path content is not a comment.
+
+
+@pytest.mark.parametrize('filename,quoting', [
+    ('included # config', 'double'), ('included # config', 'single'),
+    ('included#config', 'bare'), ('included config', 'escaped-space'),
+])
+def test_quoted_include_snapshot_matches_native_for_each_leg(tmp_path, filename, quoting):
+    destination, hops, options = simple(tmp_path)
+    child = tmp_path/filename
+    child.write_text('# synthetic-child-comment\nHost target.invalid\n'
+                     ' User target_user # synthetic-inline-comment\n'
+                     ' IdentityFile "synthetic # identity"\n'
+                     'Host hop.invalid\n User hop_user\n')
+    argument = str(child)
+    if quoting == 'double':
+        argument = f'"{argument}"'
+    elif quoting == 'single':
+        argument = f"'{argument}'"
+    elif quoting == 'escaped-space':
+        argument = argument.replace(' ', '\\ ')
+    options['user_config'].write_text(f'Include {argument} # synthetic-include-comment\n'
+                                      'Host *\n StrictHostKeyChecking yes\n')
+    with prepare(destination, hops, **options) as lease:
+        for index, host in enumerate([*hops, destination]):
+            expected = native_options(lease.argv[0], options['user_config'], host.alias)
+            assert native_options(lease.argv[0], lease.directory/f'leg-{index}.conf', host.alias) == expected
+            assert expected['user'] == ['hop_user' if index == 0 else 'target_user']
+        snapshots = ''.join(path.read_text() for path in lease.directory.iterdir())
+        for comment in ('synthetic-child-comment', 'synthetic-inline-comment', 'synthetic-include-comment'):
+            assert comment not in snapshots
+        child.write_text('Host *\n User replacement_user\n')
+        assert 'user target_user\n' in effective(lease)
+
+
+@pytest.mark.parametrize('filename', ['synthetic # identity', 'synthetic"identity', r'synthetic\#identity'])
+def test_inventory_identity_filename_is_literal_and_metadata_is_not_config(tmp_path, filename):
+    destination, hops, options = simple(tmp_path)
+    identity = str(tmp_path/filename)
+    Path(identity).write_text('synthetic identity placeholder for configuration expansion\n')
+    for host in [*hops, destination]:
+        host.options['IdentityFile'] = identity
+        host.options['notes'] = 'synthetic-private-note\nLocalCommand never-run'
+        host.metadata['notes'] = 'synthetic-private-metadata # "'
+    with prepare(destination, hops, **options) as lease:
+        for index, host in enumerate([*hops, destination]):
+            expected = native_options(lease.argv[0], options['user_config'], host.alias, '-i', identity)
+            actual = native_options(lease.argv[0], lease.directory/f'leg-{index}.conf', host.alias)
+            assert actual == expected
+            assert actual['identityfile'] == [identity]
+        snapshots = ''.join(path.read_text() for path in lease.directory.iterdir())
+        assert 'synthetic-private-note' not in snapshots
+        assert 'synthetic-private-metadata' not in snapshots
+        assert 'never-run' not in snapshots
+
+
+@pytest.mark.parametrize('source', ['user', 'system'])
+@pytest.mark.parametrize('included', [False, True])
+@pytest.mark.parametrize('directive', ['SetEnv TOKEN="synthetic#private-value"',
+                                      'LocalCommand echo "synthetic#private-value"'])
+def test_config_error_reports_source_line_directive_without_private_data(tmp_path, monkeypatch, source, included, directive):
+    import ophion.linked_ssh as module
+    destination, hops, options = simple(tmp_path)
+    path = tmp_path/'synthetic-private-path'
+    path.write_text('# discarded\nHost inactive.invalid\n ' + directive + '\n')
+    if included:
+        top = tmp_path/'outer-config'
+        top.write_text(f'Include "{path}"\n')
+        options[source + '_config'] = top
+    else:
+        options[source + '_config'] = path
+    def no_effective(*args, **kwargs):
+        pytest.fail('Forbidden directives reached native evaluation')
+    monkeypatch.setattr(module, '_effective', no_effective)
+    with pytest.raises(LinkedConfigError) as caught:
+        prepare(destination, hops, **options)
+    message = str(caught.value)
+    assert source + ' SSH configuration' in message
+    assert 'line 3' in message
+    assert directive.split()[0].lower() in message.lower()
+    assert 'synthetic#private-value' not in message + repr(caught.value)
+    assert 'synthetic-private-path' not in message + repr(caught.value)
+    if included:
+        assert 'included file' in message
+
+
+@pytest.mark.parametrize('index', [0, 1])
+@pytest.mark.parametrize('key,value', [
+    ('LocalCommand', 'echo "synthetic#private-value"'),
+    ('SetEnv', 'TOKEN="synthetic#private-value"'),
+    ('IdentityAgent', '$synthetic-private-value'),
+    ('User', 'synthetic-private-value\nLocalCommand unsafe'),
+    ('IdentityFile', 'synthetic-private-value\x00key'),
+])
+def test_unsafe_inventory_errors_identify_leg_without_copying_values(tmp_path, monkeypatch, index, key, value):
+    import ophion.linked_ssh as module
+    destination, hops, _options = simple(tmp_path)
+    [hops[0], destination][index].options[key] = value
+    def no_io(*args, **kwargs):
+        pytest.fail('Invalid Inventory inputs reached filesystem or process work')
+    monkeypatch.setattr(module.tempfile, 'mkdtemp', no_io)
+    monkeypatch.setattr(module.subprocess, 'run', no_io)
+    with pytest.raises(LinkedConfigError) as caught:
+        prepare(destination, hops)
+    message = str(caught.value)
+    assert ('ProxyJump hop 1' if index == 0 else 'destination') in message
+    assert key.lower() in message.lower()
+    assert 'synthetic' not in message + repr(caught.value)
+
+
+@pytest.mark.parametrize('key', ['ProxyCommand', 'ProxyJump'])
+@pytest.mark.parametrize('value', ['none', '"none"', 'none # synthetic-comment-secret'])
+def test_only_raw_none_disables_imported_route(tmp_path, key, value):
+    destination, hops, options = simple(tmp_path)
+    options['user_config'].write_text(f'Host *\n {key} {value}\n')
+    if value == 'none':
+        with prepare(destination, hops, **options) as lease:
+            assert 'stricthostkeychecking' in effective(lease)
+    else:
+        with pytest.raises(LinkedSSHError, match='Effective SSH route') as caught:
+            prepare(destination, hops, **options)
+        assert 'synthetic-comment-secret' not in str(caught.value)
+
+
+def test_native_rejection_points_to_original_include_line_without_stderr_values(tmp_path):
+    destination, hops, options = simple(tmp_path)
+    child = tmp_path/'synthetic-private-path'
+    child.write_text('# discarded\nHost *\n Port synthetic-private-value\n')
+    options['user_config'].write_text(f'# discarded\nInclude "{child}"\n')
+    with pytest.raises(LinkedConfigError) as caught:
+        prepare(destination, hops, **options)
+    message = str(caught.value)
+    assert 'user SSH configuration' in message
+    assert 'included file' in message
+    assert 'line 3' in message
+    assert 'port' in message.lower()
+    assert 'ProxyJump hop 1' in message
+    assert 'synthetic-private' not in message + repr(caught.value)
+
+
+@pytest.mark.parametrize('name, pattern', [('literal#name', r'literal\#name'),
+                                         ('literal?name', r'literal\?name'),
+                                         ('literal*name', r'literal\*name')])
+def test_include_preserves_native_glob_escapes(tmp_path, name, pattern):
+    destination, hops, options = simple(tmp_path)
+    (tmp_path/name).write_text('Port 2237\n')
+    options['user_config'].write_text(f'Include "{tmp_path / pattern}" # local comment\n')
+    with prepare(destination, hops, **options) as lease:
+        expected = native_options(lease.argv[0], options['user_config'], destination.alias)
+        assert expected['port'] == ['2237']
+        assert native_options(lease.argv[0], lease.directory/'leg-1.conf', destination.alias) == expected
+
+
+def test_hash_in_active_command_is_redacted_and_identifies_shared_source(tmp_path):
+    destination, hops, options = simple(tmp_path)
+    options['system_config'].write_text('Host target.invalid\n ProxyCommand synthetic#private\n')
+    with pytest.raises(LinkedConfigError) as error:
+        prepare(destination, hops, **options)
+    detail = str(error.value)
+    assert 'SSH destination' in detail and 'system SSH configuration, line 2 (proxycommand)' in detail
+    assert 'synthetic#private' not in detail
