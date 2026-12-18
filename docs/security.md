@@ -269,6 +269,26 @@ destination, or synchronize a jump password from a terminal conversation.
 Use the Credential editor to update a saved password. Key files and an
 already-configured local agent can authenticate individual hops.
 
+For a direct native connection, the credential controller resolves the
+assigned Credential and the SSH launcher can give its password to
+`sshpass -e` after host-key preflight. A manual proxy route uses OpenSSH's
+interactive path. For a Store-linked route, connection preparation checks
+every binding, resolves each username and rechecks the route before launch.
+The linked path bypasses password lookup. Sharing a Credential across hosts
+does not consume it. The terminal status explains manual entry for a linked
+attempt with a bound Credential. A key or local agent may still complete a
+leg without a password prompt.
+
+OpenSSH's askpass invocation does not supply a trusted account-password
+request type. A keyboard-interactive challenge can reach the same helper.
+Identifying the requesting SSH process alone would therefore be insufficient.
+Secure automation would need an attempt-owned channel that authorizes both
+the specific SSH leg and the authentication operation before any secret read.
+Such a channel would also have to revoke pending requests on cancellation,
+limit each leg's use independently, and return control to native interaction
+for trust, MFA, passphrases and password changes. The current VTE spawn and
+OpenSSH helper interfaces provide no such channel.
+
 A linked attempt owns short-lived private OpenSSH configuration files.
 Ophion checks supported configuration with local `ssh -G` before launching
 the connection. OpenSSH then performs authentication and trust verification

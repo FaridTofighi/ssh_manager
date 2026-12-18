@@ -1,5 +1,41 @@
 # Ophion development checkpoint
 
+## Inventory-linked SSH saved-password investigation — 2026-12-18
+
+The recovery branch started clean at `c22af9d`. Automatic linked-route
+password authentication is **blocked**. The direct path reads the bound
+Credential through the credential controller, checks the host key and can
+launch sshpass. The Store-linked path resolves the binding and username on
+each leg, then deliberately launches native SSH before the ordinary password
+provider is called. Changing the destination's binding cannot distinguish
+which client or authentication method is reading the shared terminal.
+
+At code checkpoint `75d9d5b` the terminal status explains manual entry
+while a validated linked attempt with any bound Credential is connecting.
+On a disposable Store, the same destination UUID, bound Credential, port
+and key were used for a successful automatic direct login and a successful
+manual routed login. Both runs reached an actual remote command. The linked
+run verified jump forwarding and made zero saved-password reads. Four
+additional loopback cases authenticated one leg from its private key or a
+disposable local agent and the other by manual password, in both orders.
+
+An isolated OpenSSH 10.0p2 probe declined a password request and a
+keyboard-interactive verification-code request. Both invoked askpass
+without a request-type hint. An authenticated process ID alone would
+leave the authentication method ambiguous. A secure extension would need a
+reviewed, process- and generation-bound single-use password operation for
+each eligible leg, with a trustworthy method boundary before consulting the
+Credential Store. Native trust and untyped interactive challenges still
+need their own explicit interactions. No saved-password broker was enabled.
+
+The focused nonvisual run had 545 passes, zero failures, zero skips and 47
+Python 3.13 forkpty warnings in 39.47 seconds. Locked Ruff and eight-module
+mypy, API and architecture ratchets, Python 3.10 syntax, compilation and
+diff checks passed. Reconnect and split evidence covers existing routed
+authentication. Automatic linked-password scenarios, including concurrent
+connections and shared Credentials, remain unmet. Owner UI acceptance is
+pending. Visual references and the application-wide gate were outside scope.
+
 ## Inventory-linked SSH configuration compatibility — 2026-12-18
 
 The recovery branch started clean at `b23edc6`. The previous snapshot
