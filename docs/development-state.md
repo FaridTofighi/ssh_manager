@@ -1,5 +1,38 @@
 # Ophion development checkpoint
 
+## Inventory-linked SSH configuration compatibility — 2026-12-18
+
+The recovery branch started clean at `b23edc6`. The previous snapshot
+reader rejected any non-comment configuration line containing a hash before
+OpenSSH evaluated the first hop. Its message did not record the source or
+line. Two tests on the original revision reproduced the message through
+ordinary Inventory Connect with a quoted hash-containing Known Hosts path
+and trailing comment in an included file. The owner's particular source
+and directive are unknown.
+
+At code checkpoint `4adf2ef`, the private per-leg configuration writer
+preserves ordinary OpenSSH argument boundaries and retains the special
+raw-value semantics for disabling a proxy route. Supported settings were
+compared against OpenSSH 10.0p2 using `ssh -G`. Deterministic configuration
+failures report sanitized source coordinates when available and direct the
+user to correct the configuration before reopening the host.
+
+The focused nonvisual suite recorded 544 passes, zero failures and zero
+skips in 34.34 seconds, with 42 Python 3.13 forkpty deprecation warnings.
+The production controller tests used a controlling PTY at the VTE spawn
+boundary. A saved and reloaded Inventory destination opened a shell through
+a loopback bastion and recorded both verified keys in the intended file.
+Rejecting bastion authentication produced zero destination connections.
+The bundle also covered reconnect, splits, inherited routes, changed and
+revoked keys, unsupported consumers, persistence, credential isolation and
+session lifecycle. Locked Ruff and eight-module mypy, API and architecture
+ratchets, Python 3.10 syntax, compilation and diff whitespace checks passed.
+
+The owner retains visual and interactive acceptance. No visual references
+or application-wide gate were run. An environment-specific failure can now
+be investigated using the sanitized diagnostic. Other OpenSSH versions and
+the owner's private configuration were not tested.
+
 ## Inventory-linked ProxyJump runtime recovery — 2026-12-18
 
 Starting revision `fc9cd961a6f41e7ecb0e8641b46e06a4532292af` was clean on

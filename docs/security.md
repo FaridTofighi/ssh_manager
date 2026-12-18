@@ -280,6 +280,22 @@ attempt. The marker keeps input local during authentication. Other sessions
 cannot inherit the route's password entry. The configuration files contain
 no saved credentials. Closing or replacing an attempt releases its files.
 
+In supported user, system and included configuration files, ordinary SSH
+arguments retain their quoted and escaped values. A hash inside a filename
+can be literal. A hash starting a new argument outside quotes introduces a
+comment. Ophion omits comments from its private copies. For example,
+`UserKnownHostsFile "known#hosts" # inventory connections` retains the
+filename `known#hosts`. ProxyCommand and ProxyJump have special OpenSSH
+parsing rules. Only the literal disabling value `none` is treated as inert.
+Ophion rejects an effective conflicting route before the connection starts.
+
+For a configuration error, review the indicated configuration source,
+line, directive and hop when available. An error while reading the shared
+configuration can occur before any particular hop is evaluated. Diagnostics
+omit raw option values and OpenSSH stderr. Correct the configuration before
+reopening the host. Conditional Match evaluation and dynamic Include paths
+remain outside the supported linked-route configuration.
+
 Linked routes run in the native interactive SSH terminal. File transfers,
 the Paramiko terminal, tunnels, Run Command and key deployment have separate
 authentication contracts. When given a linked host they stop before opening a
