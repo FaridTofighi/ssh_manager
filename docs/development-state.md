@@ -1,5 +1,50 @@
 # Ophion development checkpoint
 
+## Inventory-linked ProxyJump runtime recovery — 2026-12-18
+
+Starting revision `fc9cd961a6f41e7ecb0e8641b46e06a4532292af` was clean on
+`refactor/ui-architecture-recovery`. The earlier transport tests entered at
+`TabSpawn._spawn`. They missed the backend choice made by
+`SessionController.open_ssh_host` before that method could run. A saved,
+reloaded route selected through `connect_selected` reproduced the reported
+message with the experimental Paramiko preference enabled. The same request
+reached the destination using the native preference.
+
+Interactive Connect now uses the native launch requirement determined during
+Store-aware session preparation. Direct and manual hosts still honor the
+backend preference. Explicit Paramiko and other unsupported consumers retain
+their guards. Store routes continue using independent OpenSSH trust and
+authentication for each leg. Choosing an Inventory host supplies no trust
+decision. Missing links are reported before spawn. The Connection Error
+dialog gives expanded diagnostics a density-aware scrollable viewport and
+keeps its response buttons outside the scrolling body.
+
+**Nonvisual validation at code checkpoint `766d4e6`.** Seven controller
+and loopback transport cases passed in 7.19 seconds. The normal Connect
+regression ran through the protocol opener and native terminal preparation.
+At the VTE spawn port it launched the actual OpenSSH argument vector and
+environment through a controlling PTY. Both bastions forwarded traffic,
+only the destination accepted the shell request, and the shell exchanged
+data. Reconnect on the same tab used the changed first-hop port. A separate
+split established a new route while the original shell remained usable.
+
+The rest of the focused bundle recorded 413 passes and one failure in
+25.38 seconds. Together the two runs had 420 passes, one failure, zero skips
+and 40 Python 3.13 `forkpty` deprecation warnings. The failure is the
+previously recorded immutable `secure_store.py` baseline against
+`pre-refactor`. The starting and ending blob is
+`732fcc520a8d1a5b24583ed02dbedf1307943bbf`. The owner decision remains
+pending. No crypto or baseline files changed. Locked Ruff and eight-module
+mypy passed. API and architecture checks reported zero regressions. Six
+changed Python files parsed for Python 3.10 and compiled. Git whitespace
+checks passed. The external `linked-runtime-recovery-20261218` evidence
+directory contains the invocation, logs and JUnit results.
+
+Owner acceptance covers actual VTE interaction and expanded dialog fit,
+including Copy details and the persistent footer at the owner's work-area
+size. Visual testing, reference generation and the full gate were outside
+this run's scope.
+
 ## Inventory-linked ProxyJump — nonvisual engineering checkpoint, 2026-12-18
 
 Work began on a clean `refactor/ui-architecture-recovery` at

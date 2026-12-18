@@ -219,7 +219,9 @@ resolution, authentication and host-key verification.
 The destination stores the ordered Store UUIDs in its JSON metadata under
 `proxy_jump_ids` and the reserved `proxycommand=/usr/bin/false` option.
 Addresses, passwords and key material are absent from the relationship.
-Renaming or moving a Store host preserves its UUID. Each new native terminal
+Renaming or moving a Store host preserves its UUID. Connect selects the native
+OpenSSH terminal for a linked route even when the experimental Paramiko
+backend is preferred. Each new native terminal
 attempt, reconnect or split looks up that UUID again. Changing a bastion
 affects future attempts without rewriting its dependents.
 
