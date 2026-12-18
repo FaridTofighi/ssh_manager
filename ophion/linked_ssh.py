@@ -307,7 +307,9 @@ class Lease:
         self.sentinel_allowed = True
         self.password_prompts: tuple[str | None, ...] = ()
         self.password_client: os.stat_result | None = None
+        self.trust_client: os.stat_result | None = None
         self.proxy_commands: tuple[tuple[str, ...], ...] = ()
+        self.endpoints: tuple[tuple[str, int, str], ...] = ()
         self.destination_endpoint: tuple[str, int, str] | None = None
         self.destination_timeout: int | None = None
 
@@ -454,6 +456,19 @@ def prepare_manual(destination: HostEntry, *, user_config: Path | None = None,
     return _prepare_legs(legs, preparation, user_config, system_config, ssh, prefixes)
 
 
+def prepare_direct(destination: HostEntry, *, user_config: Path | None = None,
+                   system_config: Path | None = None, ssh: str | None = None,
+                   cancelled: Callable[[], bool] | None = None) -> Lease:
+    """Prepare one SSH leg; inherited routes require an explicit native fallback."""
+    preparation = _Preparation(cancelled)
+    preparation.manual = True  # Same native-only policy for unsupported local config.
+    preparation.check()
+    if destination.protocol != 'ssh' or 'proxy_jump_ids' in destination.metadata:
+        raise LinkedConfigError('Direct preparation requires an unlinked SSH destination.')
+    leg = _leg(destination, marker=False, scope='SSH destination')
+    return _prepare_legs([leg], preparation, user_config, system_config, ssh)
+
+
 def _prepare_legs(legs, preparation, user_config, system_config, ssh, manual_prefixes=None) -> Lease:
     program = shutil.which(ssh or 'ssh')
     if program is None:
@@ -480,6 +495,7 @@ def _prepare_legs(legs, preparation, user_config, system_config, ssh, manual_pre
         system_text, system_lines = _snapshot(system, Path('/etc/ssh'), directory, preparation, 'system SSH configuration')
         original = 'Host *\n' + user_text + 'Host *\n' + system_text
         original_lines = ['user SSH configuration', *user_lines, 'system SSH configuration', *system_lines]
+        lease.trust_client = password_client_supported(program)
         previous: tuple[Path, str] | None = None
         prompts = []
         proxy_commands = []
@@ -495,9 +511,19 @@ def _prepare_legs(legs, preparation, user_config, system_config, ssh, manual_pre
                        for line in explicit.split('\n') if line]
             preparation.locations[path] = [scope, *origins, *original_lines]
             before = _inspect(program, path, target, preparation, scope)
+            strict = before.get('stricthostkeychecking', ['ask'])[0]
+            required = ('ask' if lease.trust_client else 'yes')
+            if strict not in {'yes', 'true'} and (not lease.trust_client or strict != 'ask'):
+                preparation.check()
+                base = 'Host *\nStrictHostKeyChecking ' + required + '\n' + base
+                path.write_text(base, encoding='utf-8')
+                preparation.locations[path][:0] = [scope, scope]
+                preparation.check()
+                before = _inspect(program, path, target, preparation, scope)
             prompts.append(None if manual_prefixes is not None and index < len(legs) - 1 else password_prompt(before))
             preparation.check()
             lease.destination_endpoint = (before['hostname'][0], int(before['port'][0]), before['user'][0])
+            lease.endpoints += (lease.destination_endpoint,)
             if index == len(legs) - 1:
                 timeout = before.get('connecttimeout', ['none'])[0]
                 if timeout.isascii() and timeout.isdecimal() and len(timeout) <= 10:
@@ -534,7 +560,7 @@ def _prepare_legs(legs, preparation, user_config, system_config, ssh, manual_pre
         lease.argv = [program, '-F', str(path), target]
         lease.proxy_commands = tuple(proxy_commands)
         if any(prompts):
-            lease.password_client = password_client_supported(program)
+            lease.password_client = lease.trust_client
             if lease.password_client:
                 lease.password_prompts = tuple(prompts)
         if manual_prefixes is not None and not lease.password_client:

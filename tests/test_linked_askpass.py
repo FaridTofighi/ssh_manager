@@ -97,7 +97,7 @@ def request(packet, prompt="Synthetic prompt? ", hint="", with_tty=False, superv
                     peer.recv(1)
                 if packet is not None:
                     peer.sendall(packet)
-                if packet == b"M":
+                if packet == b"M" or (packet and packet.startswith(b"T")):
                     yield child
                     return
             yield child
@@ -155,10 +155,6 @@ def test_notification_is_sanitized_and_needs_no_reply():
 
 
 @pytest.mark.parametrize(("prompt", "hint", "line", "output"), [
-    ("Continue connecting (yes/no/[fingerprint])? ", "", b"yes", b"yes"),
-    ("Continue connecting (yes/no/[fingerprint])? ", "", b"", None),
-    ("Continue connecting (yes/no/[fingerprint])? ", "", b"no", b"no"),
-    ("Continue connecting (yes/no/[fingerprint])? ", "", b"SHA256:example", b"SHA256:example"),
     ("Password: ", "", b"  synthetic \t", b"  synthetic \t"),
     ("Verification code: ", "", b"123456", b"123456"),
     ("Enter passphrase: ", "", b"synthetic passphrase", b"synthetic passphrase"),
@@ -373,3 +369,73 @@ def test_revocation_after_tty_read_vetoes_stdout(monkeypatch, capfdbinary):
         os.close(owner_fd)
         os.close(slave)
         os.close(master)
+
+
+@pytest.mark.parametrize(("hint", "packet", "success"), [
+    ("", "exact", True), ("", "different", False), ("", "trailing", False), ("", "yes", False),
+    ("", "manual", False), ("", "secret", False), ("", "reject", False), ("", "eof", False),
+    ("confirm", "exact", False), ("none", "exact", False),
+])
+def test_native_trust_is_exact_fingerprint_or_refusal(hint, packet, success):
+    from tests.test_ssh_trust_prompt import FP, PROMPT
+
+    fp = FP.encode()
+    response = {"exact": b"T" + fp, "different": b"T" + fp[:-1] + b"8", "trailing": b"T" + fp + b"\n",
+                "yes": b"Tyes", "manual": b"M", "secret": b"Ssynthetic", "reject": b"X", "eof": None}[packet]
+    with request(response, PROMPT, hint, with_tty=True) as (process, master, _):
+        finish(process, success, fp if success else b"")
+        assert not select.select([master], [], [], 0)[0]
+
+
+@pytest.mark.parametrize("prompt", [
+    "Continue connecting (yes/no/[fingerprint])? ", "Please type 'yes', 'no' or the fingerprint: ",
+    "WARNING: REVOKED HOST KEY DETECTED!", "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!",
+])
+def test_partial_or_forbidden_trust_text_never_falls_back_to_manual(prompt):
+    with request(b"M", prompt, with_tty=True) as (process, master, _):
+        finish(process, False)
+        assert not select.select([master], [], [], 0)[0]
+
+
+@pytest.mark.parametrize("method", ["kbi", "password", "passphrase"])
+def test_trust_response_never_answers_another_authentication_method(method):
+    from tests.test_ssh_trust_prompt import FP, PROMPT
+
+    prompt = {"kbi": "(user@host) " + PROMPT, "password": "user@host's password: ",
+              "passphrase": "Enter passphrase for key 'example': "}[method]
+    with request(b"T" + FP.encode(), prompt, with_tty=True) as (process, master, _):
+        finish(process, False)
+        assert not select.select([master], [], [], 0)[0]
+
+
+def test_decision_wait_times_out_without_consuming_input():
+    from ophion import linked_askpass
+
+    assert linked_askpass._DECISION_TIMEOUT_MS == 300_000
+    read_fd, write_fd = os.pipe()
+    try:
+        with pytest.raises(TimeoutError):
+            linked_askpass._while_active(wait_for=read_fd, timeout_ms=1)
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
+
+
+@pytest.mark.parametrize("event", ["eof", "second-packet"])
+def test_revocation_after_queued_trust_decision_vetoes_reply(event):
+    from tests.test_ssh_trust_prompt import FP, PROMPT
+
+    with sibling_listener() as (locator, broker, owner):
+        with helper(locator, owner_tag(owner.pid), PROMPT, with_tty=True) as (process, master, _):
+            with broker.accept()[0] as peer:
+                process.send_signal(signal.SIGSTOP)
+                _, status = os.waitpid(process.pid, os.WUNTRACED)
+                assert os.WIFSTOPPED(status)
+                peer.sendall(b"T" + FP.encode())
+                if event == "eof":
+                    peer.shutdown(socket.SHUT_WR)
+                else:
+                    peer.sendall(b"unexpected")
+                process.send_signal(signal.SIGCONT)
+                finish(process, False)
+                assert not select.select([master], [], [], 0)[0]

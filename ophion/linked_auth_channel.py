@@ -15,6 +15,9 @@ import socket
 import stat
 import struct
 import sys
+import time
+
+from .ssh_trust_prompt import Challenge, parse
 
 _HELPER = Path(__file__).resolve().with_name('linked_askpass.py')
 _CREDENTIALS = struct.Struct('3i')
@@ -23,6 +26,7 @@ _PEERPIDFD = getattr(socket, 'SO_PEERPIDFD', 77)
 _BATCH = 8
 _MAX_MANUAL = 32
 _MAX_SECRET = 1023
+_TRUST_TIMEOUT = 300
 
 
 def _alive(fd: int) -> bool:
@@ -90,6 +94,16 @@ def _manual_hint(pid: int) -> bool:
     return any(entry.startswith(name) and entry != name for entry in data.split(b'\0'))
 
 
+def _full_key_prompt(prompt: bytes) -> bool:
+    prefix, suffix = b"Enter passphrase for key '", b"': "
+    if not prompt.startswith(prefix) or not prompt.endswith(suffix):
+        return False
+    path = prompt[len(prefix):-len(suffix)]
+    # V_10_0_P2 load_identity_file prints %.100s. At the limit the
+    # displayed name alone cannot distinguish a longer filename.
+    return path.startswith(b'/') and len(path) < 100 and b'\n' not in path and b'\r' not in path
+
+
 class Channel:
     """Bind once from the VTE spawn callback. Call serve on listener readiness."""
 
@@ -109,8 +123,15 @@ class Channel:
         self._legs = {os.fsencode(directory / f'leg-{i}.conf'): i for i in range(len(prompts))}
         self._proxy_commands = tuple(tuple(map(os.fsencode, cmd)) for cmd in proxy_commands)
         self._manual_peers: dict[int, socket.socket] = {}
+        self.trust: Callable[[int, Challenge, Callable[[bool], bool]], None] | None = None
+        self.trust_error: Callable[[int], None] | None = None
+        self._trust_legs: set[int] = set()
+        self._trust_peer: socket.socket | None = None
+        self._trust_deadline = 0.0
         self._prompts = tuple(p.encode() if p else None for p in prompts)
         self._resolve: Callable[[int], str | None] | None = resolve
+        self.direct_passphrase: tuple[bytes, Callable[[], str | None]] | None = None
+        self._passphrase_used = False
         self._used: set[int] = set()
         self._root: tuple[int, int, int] | None = None  # pid, starttime, pidfd
         self._path = directory / 'auth.sock'
@@ -196,7 +217,64 @@ class Channel:
             parent, expected = ppid, index + 1
         raise ValueError('Invalid linked process chain')
 
-    def _reply(self, peer: socket.socket) -> bytes:
+    def _finish_trust(self, peer: socket.socket, packet: bytes) -> bool:
+        if self._trust_peer is not peer:
+            return False
+        self._trust_peer = None
+        try:
+            sent = peer.send(packet) == len(packet)
+            if sent and packet.startswith(b'T'):
+                # Keep revocation observable through the helper's stdout write.
+                self._manual_peers[peer.fileno()] = peer
+                return True
+        except OSError:
+            sent = False
+        peer.close()
+        return sent
+
+    def _ask_trust(self, peer: socket.socket, pid: int, leg: int, prompt: bytes,
+                   challenge: Challenge) -> bytes | None:
+        handler = self.trust
+        if leg in self._trust_legs:
+            return b'X'
+        self._trust_legs.add(leg)
+        if handler is None or _manual_hint(pid):
+            return b'X'
+        fingerprint = challenge.fingerprint.encode('ascii')
+        held = peer.dup()
+        self._trust_peer = held
+        self._trust_deadline = time.monotonic() + _TRUST_TIMEOUT
+
+        def respond(accepted: bool) -> bool:
+            """Whether the exact requested decision reached the original socket."""
+            if self._trust_peer is not held:
+                return False
+            packet = b'X'
+            valid = False
+            try:
+                if self.trust is handler and time.monotonic() < self._trust_deadline:
+                    # SO_PEERPIDFD on the held connection still identifies the
+                    # original helper, even after an arbitrary dialog delay.
+                    with _peer_pidfd(held) as fd:
+                        valid = (_alive(fd) and self._proof(pid) == (leg, prompt)
+                                 and not _manual_hint(pid) and _alive(fd))
+                        if valid and accepted is True and len(self._manual_peers) < _MAX_MANUAL:
+                            packet = b'T' + fingerprint
+            except (OSError, ValueError, IndexError, KeyError):
+                pass  # A changed process tree revokes the original decision.
+            finally:
+                sent = self._finish_trust(held, packet)
+            return sent and valid and (accepted is False or packet.startswith(b'T'))
+
+        try:
+            handler(leg, challenge, respond)
+        except Exception:
+            respond(False)
+        return None  # The held connection owns the single response.
+
+    def _reply(self, peer: socket.socket) -> bytes | None:
+        if self._trust_peer is not None:
+            return b'X'
         pid, uid, _ = _CREDENTIALS.unpack(peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, _CREDENTIALS.size))
         if uid != os.geteuid() or pid <= 0:
             return b'X'
@@ -206,15 +284,37 @@ class Channel:
             leg, prompt = self._proof(pid)
             if not _alive(fd):
                 return b'X'
-            if prompt != self._prompts[leg] or leg in self._used or _manual_hint(pid):
+            try:
+                challenge = parse(prompt)
+            except ValueError:
+                if leg not in self._trust_legs:
+                    self._trust_legs.add(leg)
+                    if self.trust_error is not None:
+                        self.trust_error(leg)
+                return b'X'
+            if challenge is not None:
+                return self._ask_trust(peer, pid, leg, prompt, challenge)
+            grant = self.direct_passphrase
+            key_request = (grant is not None and prompt == grant[0] and len(self._prompts) == 1
+                           and not self._proxy_commands and _full_key_prompt(prompt))
+            account_request = prompt == self._prompts[leg] and leg not in self._used
+            if not (key_request or account_request) or _manual_hint(pid):
                 return b'M'
             resolve = self._resolve
             if resolve is None or not _alive(fd) or self._root is None or not _alive(self._root[2]):
                 return b'X'
-            self._used.add(leg)  # Reserve before any potentially reentrant lookup.
-            secret = resolve(leg)
-            if (self._root is None or not _alive(fd)
-                    or self._proof(pid) != (leg, prompt) or not _alive(fd)):
+            # Reserve the matching operation before a potentially reentrant lookup.
+            if key_request:
+                if self._passphrase_used:
+                    return b'M'
+                self._passphrase_used = True
+                secret = grant[1]()
+            else:
+                self._used.add(leg)
+                secret = resolve(leg)
+            if (self._root is None or self._trust_peer is not None or not _alive(fd)
+                    or (key_request and self.direct_passphrase is not grant)
+                    or self._proof(pid) != (leg, prompt) or _manual_hint(pid) or not _alive(fd)):
                 return b'X'
             if secret is None:
                 return b'M'
@@ -226,6 +326,11 @@ class Channel:
 
     def serve(self) -> None:
         """Drain a bounded batch. Early arrivals stay queued until root binding."""
+        if self._trust_peer is not None:
+            poll = select.poll()
+            poll.register(self._trust_peer, select.POLLRDHUP)
+            if poll.poll(0) or time.monotonic() >= self._trust_deadline:
+                self._finish_trust(self._trust_peer, b'X')
         if self._manual_peers:
             events = select.poll()
             for fd in self._manual_peers:
@@ -243,6 +348,8 @@ class Channel:
                 peer.setblocking(False)
                 try:
                     packet = self._reply(peer)
+                    if packet is None:
+                        continue
                     if packet == b'M':
                         if len(self._manual_peers) >= _MAX_MANUAL:
                             packet = b'X'
@@ -261,10 +368,15 @@ class Channel:
 
     def close(self) -> None:
         self._socket.close()
+        self.trust = None
+        self.trust_error = None
+        if self._trust_peer is not None:
+            self._finish_trust(self._trust_peer, b'X')
         for peer in self._manual_peers.values():
             peer.close()
         self._manual_peers.clear()
         self._resolve = None
+        self.direct_passphrase = None
         if self._root is not None:
             os.close(self._root[2])
             self._root = None

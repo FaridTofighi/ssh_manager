@@ -2,6 +2,8 @@
 
 import ctypes
 import os
+from pathlib import Path
+from runpy import run_path
 import select
 import signal
 import socket
@@ -9,9 +11,16 @@ import struct
 import sys
 import termios
 
+if __package__:
+    from .ssh_trust_prompt import parse as _trust_prompt
+else:
+    # python -I deliberately omits the script directory from sys.path. Load
+    # only this installed, stdlib-only sibling from the helper's own location.
+    _trust_prompt = run_path(str(Path(__file__).resolve().with_name("ssh_trust_prompt.py")))["parse"]
 
 # OpenSSH's ssh_askpass reads at most 1023 bytes before adding its NUL.
 _MAX_REPLY = 1023
+_DECISION_TIMEOUT_MS = 300_000
 _PEERPIDFD = getattr(socket, "SO_PEERPIDFD", 77)  # Linux asm-generic/socket.h
 _CREDENTIALS = struct.Struct("iII")
 _CANCEL_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGTSTP)
@@ -36,14 +45,17 @@ def _watch_parent() -> bool:
     return os.getppid() == parent
 
 
-def _while_active(*guards: int, wait_for: int | None = None) -> None:
+def _while_active(*guards: int, wait_for: int | None = None, timeout_ms: int | None = None) -> None:
     """Any event on a guard revokes the operation, even when input is ready."""
     events = select.poll()
     for fd in guards:
         events.register(fd, select.POLLIN | select.POLLRDHUP)
     if wait_for is not None:
         events.register(wait_for, select.POLLIN)
-    for fd, _ in events.poll(0 if wait_for is None else None):
+    ready = events.poll(0 if wait_for is None else timeout_ms)
+    if wait_for is not None and not ready:
+        raise TimeoutError
+    for fd, _ in ready:
         if fd != wait_for:
             raise InterruptedError
 
@@ -63,12 +75,6 @@ def _manual(prompt: str, hint: str, owner_fd: int, peer_fd: int) -> int:
         hidden = saved.copy()
         hidden[0] = (hidden[0] | termios.ICRNL) & ~(termios.IGNCR | termios.INLCR)
         hidden[3] = (hidden[3] | termios.ICANON | termios.ISIG) & ~(termios.ECHO | termios.ECHONL)
-        # This hint changes only presentation. Even a challenge resembling a
-        # host-key question must never turn on echo or authorize a credential.
-        context, separator, question = rendered.rpartition("\n")
-        if question.rstrip() in ("Are you sure you want to continue connecting (yes/no/[fingerprint])?",
-                                 "Are you sure you want to continue connecting (yes/no)?"):
-            rendered = context + separator + "Your reply is hidden. Type it and press Enter.\n" + question
         if hint == "confirm":
             rendered += " [yes/no] "
         # Keep cancellation enabled during I/O, but never let it interrupt
@@ -124,11 +130,18 @@ def _answer(peer: socket.socket, owner_fd: int, hint: str) -> int:
         start = stat.read().rsplit(b") ", 1)[1].split()[19].decode("ascii")
     if os.environ.get("OPHION_LINKED_OWNER") != f"{pid}:{start}":
         return 1
-    _while_active(owner_fd, wait_for=peer.fileno())
+    _while_active(owner_fd, wait_for=peer.fileno(), timeout_ms=_DECISION_TIMEOUT_MS)
     packet, _, flags, _ = peer.recvmsg(_MAX_REPLY + 1)
     if flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
         return 1
     _while_active(owner_fd)
+    challenge = _trust_prompt(os.fsencode(sys.argv[1]))
+    if challenge is not None:
+        fingerprint = challenge.fingerprint.encode("ascii")
+        if hint or packet != b"T" + fingerprint:
+            return 1
+        _while_active(owner_fd, peer.fileno())
+        return 0 if os.write(1, fingerprint) == len(fingerprint) else 1
     if packet == b"M":
         return _manual(sys.argv[1], hint, owner_fd, peer.fileno())
     if hint or not packet.startswith(b"S"):
@@ -160,7 +173,7 @@ def main() -> int:
                 return _answer(peer, owner_fd, hint)
             finally:
                 os.close(owner_fd)
-    except (OSError, termios.error, UnicodeError, IndexError):
+    except (OSError, termios.error, ValueError, IndexError):
         return 1
 
 

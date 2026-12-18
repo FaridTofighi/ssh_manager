@@ -201,13 +201,14 @@ def test_resolver_can_invalidate_route(chain, cancel):
     assert exchange(channel, directory) == b'X'
 
 
-def test_real_ssh_process_chain(tmp_path):
+@pytest.mark.parametrize('trust', ['known', 'accept', 'deny'])
+def test_real_ssh_process_chain(tmp_path, trust):
     from tests.test_linked_ssh import lease_for
-    from tests.test_proxyjump_route import Route
+    from tests.test_proxyjump_route import Route, fingerprint
     with ExitStack() as stack:
         route = Route(tmp_path, stack, hops=2, aliases=True)
         route.config.chmod(0o600)
-        for i in range(3):
+        for i in range(0 if trust == 'known' else 1, 3):
             route.seed(i)
         lease = lease_for(route)
         wrapper = tmp_path / 'ask'
@@ -221,6 +222,9 @@ def test_real_ssh_process_chain(tmp_path):
             return route.nodes[leg][3]
         channel = auth.Channel(lease.directory, os.stat(shutil.which('ssh')), prompts, resolve,
                                proxy_commands=lease.proxy_commands)
+        pending = []
+        shown = []
+        channel.trust = lambda leg, challenge, respond: pending.append((leg, challenge, respond))
         stack.callback(channel.close)
         env = dict(os.environ, SSH_ASKPASS=str(wrapper), SSH_ASKPASS_REQUIRE='force',
                    OPHION_LINKED_OWNER=auth.owner_identity(),
@@ -239,8 +243,23 @@ def test_real_ssh_process_chain(tmp_path):
         while proc.poll() is None and time.monotonic() < deadline:
             if select.select([channel], [], [], .05)[0]:
                 channel.serve()
+            if pending:
+                leg, challenge, respond = pending.pop()
+                assert leg == 0 and not shown and calls == []
+                assert challenge.fingerprint == fingerprint(route.nodes[0][1].host_key)
+                shown.append(leg)
+                assert respond(trust == 'accept')
+        assert shown == ([] if trust == 'known' else [0])
+        if trust == 'deny':
+            assert proc.poll() == 255 and calls == []
+            assert all(server.password_attempts == 0 and server.sessions_opened == 0
+                       for _, server, *_ in route.nodes)
+            route.keys([1, 2])
+            proc.stdout.close()
+            return
         assert proc.poll() == 0 and calls == [0, 1, 2]
         assert proc.stdout.read() == b'OPHION_ROUTE_OK'
+        route.keys(range(3))
         proc.stdout.close()
 
 
@@ -365,3 +384,280 @@ def test_manual_socket_revoke_sweep_and_bound(chain, monkeypatch):
         channel.close()
         assert second.recv(1) == third.recv(1) == b''
     assert not calls
+
+
+_FINGERPRINT = b'SHA256:tMLQTRnLmJhk1uxUC13cIkRqlCVXnCSP1j0oO5fsrN0'
+_TRUST = (b"The authenticity of host '[127.0.0.1]:2222 ([127.0.0.1]:2222)' can't be established.\n"
+          b'ECDSA key fingerprint is ' + _FINGERPRINT + b'.\n'
+          b'This key is not known by any other names.\n'
+          b'Are you sure you want to continue connecting (yes/no/[fingerprint])? ')
+
+
+@pytest.fixture
+def decision(chain):
+    channel, directory, calls, args, parents = chain
+    args[os.getpid()][3] = _TRUST
+    requests = []
+    channel.trust = lambda leg, challenge, respond: requests.append((leg, challenge, respond))
+    with connect(directory) as waiting:
+        channel.serve()
+        assert not select.select([waiting], [], [], 0)[0]
+        leg, challenge, respond = requests[0]
+        assert leg == 0 and challenge.fingerprint.encode() == _FINGERPRINT
+        assert calls == []
+        yield channel, directory, waiting, respond, args, parents
+        assert len(requests) == 1 and calls == []
+
+
+@pytest.mark.parametrize('accepted', [False, True])
+def test_held_trust_decision_is_exact_and_one_shot(decision, accepted):
+    channel, directory, peer, respond, *_ = decision
+    assert exchange(channel, directory) == b'X'  # Concurrent helper gets no slot.
+    assert respond(accepted) is True
+    expected = b'T' + _FINGERPRINT if accepted else b'X'
+    assert peer.recv(1024) == expected
+    assert respond(True) is False
+    assert exchange(channel, directory) == b'X'  # Leg already decided.
+    if accepted:
+        assert not select.select([peer], [], [], 0)[0]
+        channel.close()
+    assert peer.recv(1) == b''
+
+
+@pytest.mark.parametrize('fault', ['prompt', 'forward', 'root', 'expiry', 'handler', 'hint', 'pidfd', 'close'])
+def test_changed_or_revoked_trust_cannot_accept(decision, monkeypatch, fault):
+    channel, _, peer, respond, args, parents = decision
+    pid = os.getpid()
+    if fault == 'prompt':
+        args[pid][3] = _TRUST.replace(b'ECDSA', b'ED25519')
+    elif fault == 'forward':
+        args[pid + 2][4] = b'[different.invalid]:22'
+    elif fault == 'root':
+        parents[pid + 4] = (1, 0)
+    elif fault == 'expiry':
+        monkeypatch.setattr(auth.time, 'monotonic', lambda: channel._trust_deadline)
+    elif fault == 'handler':
+        channel.trust = None
+    elif fault == 'hint':
+        monkeypatch.setattr(auth, '_manual_hint', lambda _: True)
+    elif fault == 'pidfd':
+        monkeypatch.setattr(auth, '_PEERPIDFD', -1)
+    else:
+        channel.close()
+    assert respond(True) is False
+    assert peer.recv(1024) == b'X'
+    assert peer.recv(1) == b''
+
+
+@pytest.mark.parametrize('fault', ['missing-handler', 'exception', 'malformed', 'wrong-helper', 'hint'])
+def test_trust_isolated_from_tty_and_password_resolution(chain, monkeypatch, fault):
+    channel, directory, calls, args, _ = chain
+    pid = os.getpid()
+    args[pid][3] = _TRUST
+    prompts = []
+    if fault != 'missing-handler':
+        def show(*request):
+            prompts.append(request)
+            raise RuntimeError('synthetic presentation failure')
+        channel.trust = show
+    if fault == 'malformed':
+        args[pid][3] = _TRUST.replace(_FINGERPRINT, b'broken fingerprint')
+    elif fault == 'wrong-helper':
+        args[pid][2] = b'/tmp/other-helper'
+    elif fault == 'hint':
+        monkeypatch.setattr(auth, '_manual_hint', lambda _: True)
+    assert exchange(channel, directory) == b'X'
+    assert calls == [] and len(prompts) == int(fault == 'exception')
+
+
+def test_disconnected_slot_cannot_reply_to_next_leg(decision):
+    channel, directory, peer, old_respond, args, parents = decision
+    peer.close()
+    pid = os.getpid()
+    parents[pid] = parents[pid + 2]
+    assert args[pid][3] == _TRUST  # Even identical challenge text is insufficient.
+    second = []
+    channel.trust = lambda leg, challenge, respond: second.append((leg, respond))
+    with connect(directory) as next_peer:
+        channel.serve()
+        assert len(second) == 1 and second[0][0] == 1
+        assert old_respond(True) is False
+        assert not select.select([next_peer], [], [], 0)[0]
+        assert second[0][1](True) is True
+        assert next_peer.recv(1024) == b'T' + _FINGERPRINT
+
+
+def test_simultaneous_attempts_revoke_independently(decision, tmp_path, monkeypatch):
+    first, _, first_peer, first_response, *_ = decision
+    pending = []
+    with closing(auth.Channel(tmp_path, sys.executable, (None,), pytest.fail)) as second:
+        assert second.bind_root(os.getpid())
+        # Model a second proven chain presenting the identical first-use question.
+        monkeypatch.setattr(second, '_proof', lambda pid: (0, _TRUST))
+        second.trust = lambda leg, challenge, respond: pending.append(respond)
+        with connect(tmp_path) as second_peer:
+            second.serve()
+            first.close()
+            assert first_peer.recv(1) == b'X' and not first_response(True)
+            assert not select.select([second_peer], [], [], 0)[0]
+            assert pending[0](True)
+            assert second_peer.recv(1024) == b'T' + _FINGERPRINT
+
+
+@pytest.mark.parametrize('proven,malformed', [(True, True), (False, True), (True, False)])
+def test_unverifiable_question_reports_only_the_proven_leg(chain, proven, malformed):
+    channel, directory, calls, args, _ = chain
+    errors = []
+    def report(leg):
+        errors.append(leg)
+        channel.close()  # The active peer must still receive a refusal.
+    channel.trust_error = report
+    args[os.getpid()][3] = _TRUST.replace(_FINGERPRINT, b'invalid') if malformed else b'manual prompt'
+    if not proven:
+        args[os.getpid()][2] = b'/tmp/other-helper'
+    assert exchange(channel, directory) == (b'X' if malformed else b'M')
+    assert errors == ([0] if proven and malformed else [])
+    assert calls == []
+
+
+_KEY_PROMPT = b"Enter passphrase for key '/synthetic/identity file': "
+
+
+@pytest.fixture
+def direct_key(tmp_path, monkeypatch):
+    reads = []
+    def account(leg):
+        reads.append(('account', leg))
+        return 'fixture account reply'
+    with closing(auth.Channel(tmp_path, sys.executable, ('password',), account)) as channel:
+        assert channel.bind_root(os.getpid())
+        prompt = [_KEY_PROMPT]
+        monkeypatch.setattr(channel, '_proof', lambda pid: (0, prompt[0]))
+        monkeypatch.setattr(auth, '_manual_hint', lambda pid: False)
+        def key():
+            reads.append('key')
+            return 'fixture key reply'
+        channel.direct_passphrase = _KEY_PROMPT, key
+        yield channel, tmp_path, prompt, reads
+
+
+@pytest.mark.parametrize('account_first', [True, False])
+def test_direct_key_and_account_grants_are_independent(direct_key, account_first):
+    channel, directory, prompt, reads = direct_key
+    methods = [(b'password', b'Sfixture account reply', ('account', 0)), (_KEY_PROMPT, b'Sfixture key reply', 'key')]
+    if not account_first:
+        methods.reverse()
+    for request, reply, _ in methods:
+        prompt[0] = request
+        assert exchange(channel, directory) == reply
+        assert exchange(channel, directory) == b'M'
+    assert reads == [method[2] for method in methods]
+
+
+@pytest.mark.parametrize('variant', ['other-key', 'kbi', 'relative-grant', 'wrong-method', 'truncated-path',
+                                     'hint', 'unconfigured'])
+def test_no_direct_key_read_for_unmatched_request(direct_key, monkeypatch, variant):
+    channel, directory, prompt, reads = direct_key
+    if variant == 'other-key':
+        prompt[0] = _KEY_PROMPT.replace(b'identity file', b'other-key')
+    elif variant == 'kbi':
+        prompt[0] = b'(user@target) ' + _KEY_PROMPT
+    elif variant in ('relative-grant', 'wrong-method'):
+        prompt[0] = (_KEY_PROMPT.replace(b'/synthetic/', b'') if variant == 'relative-grant'
+                     else b'(user@target) Enter passphrase: ')
+        channel.direct_passphrase = prompt[0], channel.direct_passphrase[1]
+    elif variant == 'hint':
+        monkeypatch.setattr(auth, '_manual_hint', lambda _: True)
+    elif variant == 'truncated-path':
+        prompt[0] = b"Enter passphrase for key '/" + b'a' * 99 + b"': "
+        channel.direct_passphrase = prompt[0], channel.direct_passphrase[1]
+    else:
+        channel.direct_passphrase = None
+    assert exchange(channel, directory) == b'M' and reads == []
+
+
+def test_routed_key_passphrase_never_uses_direct_grant(chain):
+    channel, directory, calls, args, parents = chain
+    channel.direct_passphrase = _KEY_PROMPT, lambda: calls.append('unexpected key lookup')
+    pid = os.getpid()
+    args[pid][3] = _KEY_PROMPT
+    assert exchange(channel, directory) == b'M'  # First jump.
+    parents[pid] = parents[pid + 3]
+    assert exchange(channel, directory) == b'M'  # Destination is still on a routed attempt.
+    assert calls == []
+
+
+@pytest.mark.parametrize('change', ['close', 'prompt', 'unset', 'replace', 'hint', 'unavailable', 'nested'])
+def test_direct_key_resolution_checks_current_attempt(direct_key, monkeypatch, change):
+    channel, directory, prompt, reads = direct_key
+    def lookup():
+        reads.append('key')
+        if change == 'close':
+            channel.close()
+        elif change == 'prompt':
+            prompt[0] = b'password'
+        elif change == 'unset':
+            channel.direct_passphrase = None
+        elif change == 'replace':
+            channel.direct_passphrase = _KEY_PROMPT, lambda: 'different'
+        elif change == 'hint':
+            monkeypatch.setattr(auth, '_manual_hint', lambda _: True)
+        elif change == 'unavailable':
+            return None
+        else:
+            assert exchange(channel, directory) == b'M'
+        return 'fixture reply'
+    channel.direct_passphrase = _KEY_PROMPT, lookup
+    expected = {'unavailable': b'M', 'nested': b'Sfixture reply'}.get(change, b'X')
+    assert exchange(channel, directory) == expected and reads == ['key']
+
+
+def test_real_direct_encrypted_identity_uses_key_grant(tmp_path):
+    import paramiko
+    from ophion.config import HostEntry
+    from ophion.linked_ssh import prepare_direct
+    from tests.test_proxyjump_route import Route
+    with ExitStack() as stack:
+        route = Route(tmp_path, stack, hops=0, aliases=True)
+        route.config.chmod(0o600)
+        route.seed(0)
+        known_before = route.known.read_bytes()
+        name, server, _, _, _ = route.nodes[0]
+        key_dir = Path(stack.enter_context(TemporaryDirectory(prefix='ophion-key-', dir='/tmp')))
+        identity = key_dir / 'encrypted identity'
+        phrase = 'synthetic fixture passphrase'
+        key = paramiko.ECDSAKey.generate()
+        key.write_private_key_file(str(identity), password=phrase)
+        # OpenSSH uses the public half to offer the key before unlocking it.
+        Path(str(identity) + '.pub').write_text(f'{key.get_name()} {key.get_base64()}\n')
+        server.authorized_key = key
+        host = HostEntry(name, options={'IdentityFile': str(identity), 'IdentitiesOnly': 'yes',
+                                        'PubkeyAuthentication': 'yes', 'PreferredAuthentications': 'publickey'})
+        lease = stack.enter_context(prepare_direct(host, user_config=route.config,
+                                                  system_config=tmp_path / 'empty-system'))
+        wrapper = lease.directory / 'ask'
+        wrapper.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, '-I', str(auth._HELPER)]) + ' "$@"\n')
+        wrapper.chmod(0o700)
+        reads = []
+        channel = auth.Channel(lease.directory, lease.argv[0], (None,), pytest.fail)
+        stack.callback(channel.close)
+        def lookup():
+            reads.append('key')
+            return phrase
+        channel.direct_passphrase = b"Enter passphrase for key '" + os.fsencode(identity) + b"': ", lookup
+        env = dict(PATH=os.defpath, LC_ALL='C', HOME=str(tmp_path), SSH_ASKPASS_REQUIRE='force',
+                   SSH_ASKPASS=str(wrapper), OPHION_LINKED_OWNER=auth.owner_identity(),
+                   OPHION_LINKED_SOCKET=str(lease.directory / 'auth.sock'))
+        proc = subprocess.Popen([*lease.argv, 'printf OPHION_ROUTE_OK'], env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+        stack.callback(proc.wait, 3)
+        stack.callback(proc.kill)
+        assert channel.bind_root(proc.pid)
+        deadline = time.monotonic() + 6
+        while proc.poll() is None and time.monotonic() < deadline:
+            if select.select([channel], [], [], .05)[0]:
+                channel.serve()
+        assert proc.poll() == 0 and reads == ['key']
+        assert proc.stdout.read() == b'OPHION_ROUTE_OK'
+        proc.stdout.close()
+        assert server.password_attempts == 0 and route.known.read_bytes() == known_before
