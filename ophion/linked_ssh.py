@@ -18,6 +18,7 @@ import tempfile
 from typing import Callable, Sequence
 
 from .config import HostEntry
+from .linked_password_policy import password_client_supported, password_prompt
 from .ssh_command import build_ssh_command
 from .ssh_config_tokens import ConfigSyntaxError, Directive, parse_line
 from .transfer.settings import TransferSettings
@@ -294,6 +295,9 @@ class Lease:
         self.argv = argv
         self._closed = False
         self.sentinel_allowed = True
+        self.password_prompts: tuple[str | None, ...] = ()
+        self.password_client: os.stat_result | None = None
+        self.proxy_commands: tuple[tuple[str, ...], ...] = ()
         self.destination_endpoint: tuple[str, int, str] | None = None
 
     def close(self) -> None:
@@ -428,6 +432,8 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
         original = 'Host *\n' + user_text + 'Host *\n' + system_text
         original_lines = ['user SSH configuration', *user_lines, 'system SSH configuration', *system_lines]
         previous: tuple[Path, str] | None = None
+        prompts = []
+        proxy_commands = []
         for index, (target, explicit) in enumerate(legs):
             preparation.check()
             path = directory / f'leg-{index}.conf'
@@ -440,6 +446,7 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
                        for line in explicit.split('\n') if line]
             preparation.locations[path] = [scope, *origins, *original_lines]
             before = _inspect(program, path, target, preparation, scope)
+            prompts.append(password_prompt(before))
             preparation.check()
             lease.destination_endpoint = (before['hostname'][0], int(before['port'][0]), before['user'][0])
             if before.get('proxyusefdpass', ['no']) != ['no']:
@@ -451,7 +458,10 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
                     raise LinkedConfigError(f'{scope}: Effective SSH route from {origin} conflicts with Inventory links.')
             if previous is not None:
                 prior_path, prior_target = previous
-                proxy = shlex.join([program, '-F', str(prior_path), '-W', '[%h]:%p', prior_target])
+                prefix = (program, '-F', str(prior_path), '-W')
+                proxy = shlex.join([*prefix, '[%h]:%p', prior_target])
+                forward = f"[{before['hostname'][0]}]:{before['port'][0]}"
+                proxy_commands.append((*prefix, forward, prior_target))
                 preparation.check()
                 path.write_text('Host *\nProxyCommand ' + proxy + '\n' + base, encoding='utf-8')
                 preparation.check()
@@ -466,6 +476,11 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
             del preparation.locations[path]
             previous = (path, target)
         lease.argv = [program, '-F', str(path), target]
+        lease.proxy_commands = tuple(proxy_commands)
+        if any(prompts):
+            lease.password_client = password_client_supported(program)
+            if lease.password_client:
+                lease.password_prompts = tuple(prompts)
         preparation.check()
         return lease
     except BaseException:
