@@ -24,6 +24,11 @@ def begin(tab) -> None:
 
 def started(tab) -> None:
     # A spawned PTY is interruptible, but it is not evidence of successful SSH login.
+    attempt = getattr(tab, '_linked_attempt', None)
+    if isinstance(attempt, Attempt) and attempt.password_requests is not None:
+        attempt.password_requests.started(tab._child_pid)
+        if getattr(tab, '_connection_failure', None) is not None:
+            return
     tab._set_status('Connecting…', False)
     tab._session_active = True
     tab._start_password_prompt_poll()
@@ -97,7 +102,10 @@ def presentation_status(tab, message: str, connected: bool, fallback):
 def statusbar_message(tab, state, message):
     attempt = getattr(tab, '_linked_attempt', None)
     if state is ConnectionStatus.CONNECTING and isinstance(attempt, Attempt) and attempt.has_bound_credential:
-        return _("Connecting… Enter any SSH passwords manually. The jump hosts and destination share one terminal.")
+        if attempt.password_requests is not None:
+            return attempt.auth_notice or _("Connecting… Authenticating each SSH host separately.")
+        return _("Connecting… Enter any SSH passwords manually. This client or route configuration "
+                 "does not support verified saved-password requests.")
     return message
 
 

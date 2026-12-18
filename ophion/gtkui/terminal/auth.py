@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
 
 from . import Component, connection_lifecycle, route_trust
-from .linked_attempt import release
+from .linked_attempt import finish_passwords, release
 from ..controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
 
 if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
@@ -568,6 +568,7 @@ class TabAuth(Component):
         return self._g.GLib.SOURCE_CONTINUE  # check again (every HEURISTIC_DELAY_S) while the child runs
 
     def _on_authenticated(self, method: str) -> None:
+        finish_passwords(self._tab)
         self._tab._authenticated = True
         self._tab._set_status("Connected", True)
         if self._tab._host_key_prompt is not None:

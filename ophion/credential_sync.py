@@ -89,6 +89,23 @@ def _guards(store: CredentialStore, backend: EncryptedFileKeyring, credential_id
             _tag(key, b"provider", bytes(backend._key)))
 
 
+def read_bound_password(store: CredentialStore, host_id: str, credential_id: str) -> str | None:
+    """Read one bound account password, with the same disk/in-memory metadata checks as sync."""
+    if store.binding_for_host(host_id) != credential_id:
+        raise CredentialConflictError("The saved credential binding changed.")
+    try:
+        before = _registry(store, credential_id)
+        secure, backend = store._secure_store, store._secure_store.backend
+        service = secure.service_name
+        password = store.get_password(credential_id)
+        if (store._secure_store is not secure or secure.backend is not backend or secure.service_name != service
+                or before != _registry(store, credential_id)):
+            raise CredentialConflictError("The saved credential binding changed.")
+        return password
+    except (ValueError, KeyError, TypeError, AttributeError, OSError):
+        raise CredentialConflictError("The saved credential metadata is unavailable.") from None
+
+
 def _secret_tag(backend: EncryptedFileKeyring, service: str, credential_id: str, key: bytes) -> bytes:
     backend._reload(force=True)
     if backend.locked:

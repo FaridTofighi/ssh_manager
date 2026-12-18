@@ -19,7 +19,11 @@ def start(tab, argv: list[str], envv: list[str]) -> None:
     tab._attempt_password = None
     tab._password_source = 'manual'
     tab._flow.attempt('manual', None, resolved=True)
-    tab._start_child(*interactive_command(argv, envv))
+    command, env = interactive_command(argv, envv)
+    requests = getattr(getattr(tab, '_linked_attempt', None), 'password_requests', None)
+    if requests is not None:
+        env = requests.environment(env)
+    tab._start_child(command, env)
 
 
 def start_plain(tab, argv: list[str], envv: list[str]) -> None:

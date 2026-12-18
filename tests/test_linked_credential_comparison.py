@@ -2,8 +2,8 @@
 
 Real CredentialStore with an in-memory keyring, CredentialController, session
 preparation, TabSpawn, OpenSSH and sshpass. Both keys are pretrusted. The
-headless ports run preflight and linked preparation synchronously and substitute
-a subprocess or controlling PTY for VTE. A fixed remote printf proves login.
+headless ports run preflight and linked preparation synchronously. Automatic
+linked login uses a real VTE PTY and the GLib owner context. A fixed remote printf proves login.
 """
 from contextlib import ExitStack
 from functools import partial
@@ -14,13 +14,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pexpect
+import pytest
 
-from ophion.auth_flow import PasswordFlow
 from ophion.gtkui import gtk_terminal
-from ophion.gtkui.controllers import linked_session, session_initialization
+from ophion.gtkui.controllers import linked_session
 from ophion.gtkui.controllers.credentials_controller import CredentialController
 from ophion.gtkui.terminal.auth import TabAuth
-from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.inventory.linked_routes import with_links
 from ophion.inventory.manager import StoreConfigManager
 from ophion.inventory.route_save import capture, save
@@ -28,24 +27,12 @@ from ophion.inventory.route_validation import host_entry
 from ophion.inventory.store import InventoryStore, NewHost
 from ophion.linked_ssh import prepare
 from tests.test_credentials import make_store
+from tests.test_linked_saved_transport import TerminalPort, attach_terminal, make_page
 from tests.test_proxyjump_route import Route
 
 
-def _page(owner, host):
-    resolved, provider = session_initialization.prepare(owner, host)
-    page = SimpleNamespace(_host=resolved, _password_provider=provider, _profile=None,
-                           _terminal=object(), _flow=PasswordFlow(host.alias), _destroyed=False,
-                           _session_password=None, _preflight_generation=0, _reset_attempt_state=Mock(),
-                           _set_status=Mock())
-    auth = TabAuth(page, gtk_terminal)
-    spawn = TabSpawn(page, gtk_terminal)
-    page._resolve_password = auth._resolve_password
-    page._password_for_attempt = auth._password_for_attempt
-    page._spawn_command = spawn._spawn_command
-    return page, spawn
-
-
-def test_bound_destination_direct_and_through_inventory_jump(tmp_path, monkeypatch):
+@pytest.mark.parametrize("automatic", [False, True], ids=["unreviewed-client-manual", "saved-password"])
+def test_bound_destination_direct_and_through_inventory_jump(tmp_path, monkeypatch, automatic):
     with ExitStack() as stack:
         stack.enter_context(patch.dict(os.environ, {"HOME": str(tmp_path), "PATH": os.defpath,
                             "LC_ALL": "C", "XDG_RUNTIME_DIR": str(tmp_path)}, clear=True))
@@ -71,7 +58,7 @@ def test_bound_destination_direct_and_through_inventory_jump(tmp_path, monkeypat
         credential_id = registry.binding_for_host(destination.id)
         get_password = Mock(wraps=registry.get_password)
         monkeypatch.setattr(registry, "get_password", get_password)
-        direct, spawn = _page(owner, destination)
+        direct, spawn = make_page(owner, destination)
 
         def direct_arguments():
             ssh, *args = spawn._ssh_arguments()
@@ -107,9 +94,14 @@ def test_bound_destination_direct_and_through_inventory_jump(tmp_path, monkeypat
         saved, message = save(manager, capture(manager, group.name, "", destination), linked)
         assert saved, message
         assert linked.id == destination.id and registry.binding_for_host(linked.id) == credential_id
-        forbidden = Mock(side_effect=AssertionError("linked path requested an automatic password"))
-        monkeypatch.setattr(registry, "get_password", forbidden)
-        page, linked_spawn = _page(owner, host_entry(store.get_host(linked.id)))
+        if automatic:
+            get_password.reset_mock()
+        else:
+            # An unreviewed SSH client keeps native per-leg manual authentication.
+            monkeypatch.setattr("ophion.linked_ssh.password_client_supported", lambda program: False)
+            forbidden = Mock(side_effect=AssertionError("manual path requested an automatic password"))
+            monkeypatch.setattr(registry, "get_password", forbidden)
+        page, linked_spawn = make_page(owner, host_entry(store.get_host(linked.id)))
         stack.callback(linked_session.release, page)
         monkeypatch.setattr(linked_session, "prepare", partial(prepare, user_config=route.config,
                                                                system_config=tmp_path / "unused-system"))
@@ -130,10 +122,25 @@ def test_bound_destination_direct_and_through_inventory_jump(tmp_path, monkeypat
             child.close()
             assert child.exitstatus == 0
 
-        page._start_child = linked_child
-        linked_spawn._spawn()
-        forbidden.assert_not_called()
-        assert page._password_source == "manual" and page._marker.is_file()
+        if automatic:
+            class CommandPort(TerminalPort):
+                def spawn_async(self, flags, cwd, argv, envv, *rest):
+                    super().spawn_async(flags, cwd, [*argv, "printf LOGIN_OK"], envv, *rest)
+
+            terminal = CommandPort([node[3] for node in route.nodes])
+            stack.callback(terminal.close)
+            attach_terminal(page, linked_spawn, terminal)
+            linked_spawn._spawn()
+            terminal.await_exit()
+            assert terminal.status == 0 and b"LOGIN_OK" in terminal.output
+            assert [call.args for call in get_password.call_args_list] == [
+                (registry.binding_for_host(hop.id),), (credential_id,)]
+        else:
+            page._start_child = linked_child
+            linked_spawn._spawn()
+            forbidden.assert_not_called()
+            assert page._password_source == "manual"
+        assert page._marker.is_file()
         assert (jump_server.password_attempts, target_server.password_attempts) == (1, 2)
         assert set(jump_server.forwards.values()) == {("127.0.0.1", target_server.port)}
         assert jump_server.sessions_opened == 0 and target_server.exec_commands == ["printf LOGIN_OK"] * 2

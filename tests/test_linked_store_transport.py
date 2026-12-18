@@ -31,6 +31,9 @@ from tests.test_proxyjump_route import Route
 
 @pytest.fixture
 def session(tmp_path, monkeypatch, request):
+    # Exercise the native TTY fallback when a process-authenticated helper is
+    # unavailable. Saved-secret launches use the real GLib/PTY tests separately.
+    monkeypatch.setattr("ophion.linked_ssh.password_client_supported", lambda _program: None)
     env = {"HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path), "LC_ALL": "C",
            "PATH": os.defpath, "SSHPASS": "synthetic-must-be-removed"}
     with ExitStack() as stack:

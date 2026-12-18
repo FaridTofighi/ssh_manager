@@ -83,6 +83,23 @@ def test_invalid_root_closes_socket(attempt):
     assert not (directory / 'auth.sock').exists()
 
 
+def test_stopping_exited_child_uses_only_the_pinned_handle(attempt, monkeypatch):
+    channel, _, _ = attempt
+    assert not channel.stop_bound_child()
+    channel.bind_root(os.getpid())
+    seen = []
+
+    def already_exited(fd, sig):
+        seen.append((Path(f'/proc/self/fd/{fd}').readlink(), sig))
+        raise ProcessLookupError
+
+    monkeypatch.setattr(auth.signal, 'pidfd_send_signal', already_exited)
+    assert channel.stop_bound_child()
+    assert len(seen) == 1 and 'pidfd' in str(seen[0][0]) and seen[0][1] == auth.signal.SIGTERM
+    channel.close()
+    assert not channel.stop_bound_child()
+
+
 @pytest.fixture
 def chain(attempt, monkeypatch):
     """Keep live kernel peer credentials/pidfd; replace only procfs observations."""

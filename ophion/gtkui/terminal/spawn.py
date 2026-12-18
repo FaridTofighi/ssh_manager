@@ -200,8 +200,9 @@ class TabSpawn(Component):
                 return
             self._tab._child_pid = pid
             connection_lifecycle.started(self._tab)
-            self._tab._watch_authentication()
-            self._tab.focus_terminal()
+            if getattr(self._tab, '_connection_failure', None) is None:
+                self._tab._watch_authentication()
+                self._tab.focus_terminal()
 
         self._tab._reveal_banner(False)
         self._tab._reconnect_button.set_sensitive(False)

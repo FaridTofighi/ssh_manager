@@ -8,6 +8,13 @@ class Attempt:
         self.closed = False
         self.lease = None
         self.has_bound_credential = False
+        self.auth_notice = None
+        self.password_requests = None
+
+    def finish_passwords(self):
+        if self.password_requests is not None:
+            self.password_requests.close()
+            self.password_requests = None
 
     def retain(self, lease):
         with self.lock:
@@ -17,6 +24,7 @@ class Attempt:
         lease.close()
 
     def close(self):
+        self.finish_passwords()
         with self.lock:
             self.closed = True
             lease, self.lease = self.lease, None
@@ -29,3 +37,9 @@ def release(tab):
     if isinstance(attempt, Attempt):
         tab._linked_attempt = None
         attempt.close()
+
+
+def finish_passwords(tab):
+    attempt = getattr(tab, "_linked_attempt", None)
+    if isinstance(attempt, Attempt):
+        attempt.finish_passwords()

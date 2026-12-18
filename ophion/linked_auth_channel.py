@@ -10,6 +10,7 @@ from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import select
+import signal
 import socket
 import stat
 import struct
@@ -42,7 +43,7 @@ def _peer_pidfd(peer: socket.socket):
 
 def supported() -> bool:
     """Probe the kernel in the preparation worker before enabling askpass."""
-    if sys.platform != 'linux' or not hasattr(os, 'pidfd_open'):
+    if sys.platform != 'linux' or not hasattr(os, 'pidfd_open') or not hasattr(signal, 'pidfd_send_signal'):
         return False
     try:
         left, right = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
@@ -127,6 +128,16 @@ class Channel:
 
     def fileno(self) -> int:
         return self._socket.fileno()
+
+    def stop_bound_child(self) -> bool:
+        """Signal the original VTE child even if its numeric PID has since been reused."""
+        if self._root is None:
+            return False
+        try:
+            signal.pidfd_send_signal(self._root[2], signal.SIGTERM)
+        except ProcessLookupError:
+            pass  # Its exit is already pending in the terminal lifecycle.
+        return True
 
     def bind_root(self, pid: int) -> bool:
         """Pin the spawned child, even if its exec of OpenSSH is still pending."""

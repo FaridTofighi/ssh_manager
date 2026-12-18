@@ -11,6 +11,7 @@ from sqlite3 import Error as DatabaseError
 
 from ...auth_flow import new_marker_path, sentinel_options, with_sentinel
 from ...config import HostEntry
+from ...credential_sync import CredentialConflictError, read_bound_password
 from ...connection_failure import Failure
 from ...i18n import _
 from ...inventory.linked_routes import FIELD, MAX_HOPS, RouteError, RouteGraph
@@ -23,6 +24,7 @@ from ...secure_store import SecureStoreError
 from ..tasks import run_task
 from ..terminal import connection_lifecycle, route_trust
 from ..terminal.linked_attempt import Attempt, release
+from ..terminal.linked_password import PasswordRequests
 
 
 def _changed():
@@ -187,6 +189,47 @@ def start(tab) -> bool:
     def configure():
         attempt.retain(prepare(route.destination, route.hops, cancelled=lambda: attempt.closed))
 
+    def password(index):
+        def check():
+            if (not current() or attempt.closed or tab._marker is None or tab._marker.exists()
+                    or authority.snapshot(host) != route):
+                raise _changed()
+        check()
+        binding = route.bindings[index]
+        leg = (*route.hops, route.destination)[index]
+        if binding is None:
+            return None
+        try:
+            secret = read_bound_password(authority.registry, leg.id, binding)
+        except CredentialConflictError:
+            raise _changed() from None
+        except SecureStoreError:
+            secret = None  # A locked/unavailable store leaves this prompt manual.
+        check()
+        if not secret:
+            attempt.auth_notice = _("SSH host {number} has no available saved password. "
+                                    "Enter its password in the terminal.").format(number=index + 1)
+            tab._set_status("Connecting…", False)
+            return None
+        if attempt.auth_notice:
+            attempt.auth_notice = None
+            tab._set_status("Connecting…", False)
+        return secret
+
+    def stop_passwords():
+        if current() and tab._marker is not None and not tab._marker.exists():
+            reason = _("The private SSH authentication channel expired or could not verify its process.")
+            try:
+                if not attempt.password_requests.channel.stop_bound_child():
+                    # Binding failed during the guarded VTE spawn completion itself.
+                    tab._terminate_current_child()
+            except OSError:
+                reason = _("The private SSH authentication channel closed, but the SSH process could not be stopped.")
+            connection_lifecycle.failed(tab, Failure("route", _("SSH authentication stopped"), reason,
+                                                     _("Reconnect to start a new authentication attempt."), reason))
+        else:
+            attempt.finish_passwords()
+
     def ready(_result):
         if not current():
             attempt.close()
@@ -200,8 +243,13 @@ def start(tab) -> bool:
             if endpoint is not None:
                 tab._linked_destination = (route.destination.alias, *endpoint)
             attempt.has_bound_credential = any(route.bindings)
+            expected = getattr(attempt.lease, 'password_prompts', ())
+            if len(expected) == len(route.bindings):
+                prompts = tuple(prompt if binding else None for prompt, binding in zip(expected, route.bindings))
+                if any(prompts):
+                    attempt.password_requests = PasswordRequests(attempt.lease, prompts, password, stop_passwords)
             launch(tab, attempt.lease.argv)
-        except (RouteError, DatabaseError, InventoryError, SecureStoreError, OSError) as exc:
+        except (RouteError, DatabaseError, InventoryError, SecureStoreError, OSError, ValueError) as exc:
             _fail(tab, exc)
 
     def error(exc):
