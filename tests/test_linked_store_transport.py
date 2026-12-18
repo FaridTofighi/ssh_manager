@@ -4,6 +4,7 @@ from functools import partial
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from threading import Thread
 from unittest.mock import Mock, patch
 
 import pexpect
@@ -12,8 +13,11 @@ import pytest
 from ophion.auth_flow import PasswordFlow
 from ophion.config import HostEntry
 from ophion.gtkui import gtk_terminal
-from ophion.gtkui.controllers import linked_session, split_connection
+from ophion.gtkui.controllers import connection_errors, linked_session, split_connection
 from ophion.gtkui.controllers.credentials_controller import CredentialController
+from ophion.gtkui.controllers.session_controller import SessionController
+from ophion.gtkui.controllers.tree import TreeController
+from ophion.gtkui.terminal.auth import TabAuth
 from ophion.gtkui.terminal.spawn import TabSpawn
 from ophion.inventory.linked_routes import with_links
 from ophion.inventory.manager import StoreConfigManager
@@ -26,18 +30,18 @@ from tests.test_proxyjump_route import Route
 
 
 @pytest.fixture
-def session(tmp_path, monkeypatch):
+def session(tmp_path, monkeypatch, request):
     env = {"HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path), "LC_ALL": "C",
            "PATH": os.defpath, "SSHPASS": "synthetic-must-be-removed"}
     with ExitStack() as stack:
         stack.enter_context(patch.dict(os.environ, env, clear=True))
-        route = Route(tmp_path, stack, aliases=True)
+        route = Route(tmp_path, stack, hops=getattr(request, "param", 1), aliases=True)
         # Host-specific address, port and user must come exclusively from the
         # Store/credential records. Retain only the isolated fixture trust policy.
         route.config.write_text("Host *\n" + route.config.read_text().split("Host *\n", 1)[1])
         route.config.chmod(0o600)
         hop_name, hop, hop_user, hop_password, hop_key = route.nodes[0]
-        dest_name, destination, dest_user, dest_password, dest_key = route.nodes[1]
+        dest_name, destination, dest_user, dest_password, dest_key = route.nodes[-1]
 
         store = InventoryStore(tmp_path / "inventory.db")
         stack.callback(store.close)
@@ -47,15 +51,24 @@ def session(tmp_path, monkeypatch):
         manager = StoreConfigManager(store)
         draft = HostEntry(dest_name, options={"hostname": "127.0.0.1", "port": str(destination.port),
                                              "user": "unbound-destination-user", "hostkeyalias": dest_key})
-        target = with_links(draft, [jump.id])
+        previous_id = jump.id
+        binding_rows = [(jump.id, hop_user, hop_password)]
+        for alias, server, user, password, key in route.nodes[1:-1]:
+            middle = with_links(HostEntry(alias, options={"hostname": "127.0.0.1", "port": str(server.port),
+                                                          "hostkeyalias": key}), [previous_id])
+            saved, message = save(manager, capture(manager, group.name, ""), middle)
+            assert saved, message
+            previous_id = middle.id
+            binding_rows.append((middle.id, user, password))
+        target = with_links(draft, [previous_id])
         saved, message = save(manager, capture(manager, group.name, ""), target)
         assert saved, message
         assert target.id and store.get_host(target.id).metadata == target.metadata
 
         registry = make_store(tmp_path)
-        hop_credential = registry.add("Fixture jump", hop_user, hop_password)
-        dest_credential = registry.add("Fixture destination", dest_user, dest_password)
-        registry.bind_many({jump.id: hop_credential.id, target.id: dest_credential.id})
+        binding_rows.append((target.id, dest_user, dest_password))
+        for host_id, user, password in binding_rows:
+            registry.bind_host(host_id, registry.add(f"Fixture {user}", user, password).id)
         win = SimpleNamespace(manager=manager, _credential_store=registry)
         win.creds = CredentialController(win)
         # Manual native prompts receive independent answers. No password read
@@ -65,8 +78,13 @@ def session(tmp_path, monkeypatch):
         owner = SimpleNamespace(win=win)
         provider = linked_session.bind(owner, target, read_password)
 
+        class HeadlessPage(SimpleNamespace):
+            # Real GObjects use object identity for the controller's connector map.
+            __hash__ = object.__hash__
+            __eq__ = object.__eq__
+
         def make_tab(host, bound_provider, profile=None):
-            tab = SimpleNamespace(host=host, _host=host, _password_provider=bound_provider, _terminal=object(),
+            tab = HeadlessPage(host=host, _host=host, _password_provider=bound_provider, _terminal=object(),
                                   _profile=profile, _flow=PasswordFlow(host.alias), _preflight_generation=0,
                                   _set_status=Mock(), _stop_auth_sources=Mock(), _destroyed=False,
                                   _reset_attempt_state=Mock(), _password_for_attempt=read_password,
@@ -90,14 +108,16 @@ def session(tmp_path, monkeypatch):
             assert "SSHPASS" not in child_env and child_env["SSH_ASKPASS_REQUIRE"] == "never"
             config = Path(argv[argv.index("-F") + 1])
             assert config.is_file()
-            for secret in (hop_password, dest_password):
+            for _, _, secret in binding_rows:
                 assert not any(secret in arg for arg in (*argv, *envv))
                 assert not any(secret in leg.read_text() for leg in config.parent.glob("leg-*.conf"))
             configs.append(config)
-            child = pexpect.spawn(argv[0], [*argv[1:], command], env=child_env,
+            args = argv[1:] if command is None else [*argv[1:], command]
+            child = pexpect.spawn(argv[0], args, env=child_env,
                                   encoding="utf-8", timeout=8, echo=False)
             stack.callback(child.close, force=True)
             children.append(child)
+            return child
 
         def connect(page, command="printf OPHION_ROUTE_OK"):
             page._start_child = partial(spawn, command)
@@ -116,7 +136,7 @@ def session(tmp_path, monkeypatch):
             return moved
 
         yield SimpleNamespace(route=route, connect=connect, tab=tab, move_jump=move_jump, owner=owner,
-                              target=target, make_tab=make_tab, configs=configs, children=children,
+                              target=target, make_tab=make_tab, spawn=spawn, configs=configs, children=children,
                               store=store, jump=jump, tasks=tasks, idles=idles)
         read_password.assert_not_called()
 
@@ -202,3 +222,176 @@ def test_split_reads_changed_store_with_its_own_provider_and_leaves_parent_live(
     first.expect(pexpect.EOF)
     first.close()
     assert first.exitstatus == 0
+
+
+@pytest.fixture
+def selected(session, monkeypatch, tmp_path):
+    """Use the production Connect action with headless selection and notebook ports."""
+    store = InventoryStore(tmp_path / "inventory.db")
+    win = session.owner.win
+    try:
+        win.manager = StoreConfigManager(store)
+        host = next(h for groups in win.manager.tree.values() for group in groups.values()
+                    for h in group.hosts if h.id == session.target.id)
+        win.sessions = SessionController(win)
+        win._settings = SimpleNamespace(use_paramiko_vte=True)
+        win.closing = False
+        win._notify = Mock()
+        win.tree = SimpleNamespace(current_item_is_read_only=lambda: False, selected_hosts=lambda: [host],
+                                   coerce_host=partial(TreeController.coerce_host, None))
+        pages = []
+        presented = Mock()
+        monkeypatch.setattr(connection_errors, "present", presented)
+
+        def new_terminal(resolved, *, autostart, profile, password_provider, password_service):
+            assert password_service is win.creds
+            page = session.make_tab(resolved, password_provider, profile)
+            page.connect = Mock()
+            page._paramiko_mode = not autostart
+            page._retry_timeout_id = 0
+            page._close_password_dialog = Mock()
+            spawn = TabSpawn(page, gtk_terminal)
+            page._spawn = spawn._spawn
+            page._begin_connect = TabAuth(page, gtk_terminal)._begin_connect
+            page._start_child = spawn._start_child
+            page._reveal_banner = Mock()
+            page.focus_terminal = Mock()
+            page._reconnect_button = Mock()
+            page._start_password_prompt_poll = Mock()
+            page._watch_authentication = Mock()
+            page._terminal = Mock()
+
+            def spawn_async(pty_flags, cwd, argv, envv, flags, setup, setup_data, timeout,
+                            cancellable, completed, data):
+                # Substitute only the VTE launch port. Pass its actual argument
+                # vector and environment through to the OpenSSH process.
+                assert cwd is None and flags == gtk_terminal._SSH_SPAWN_FLAGS
+                child = session.spawn(None, argv, envv)
+                completed(page._terminal, child.pid, None, data)
+
+            page._terminal.spawn_async.side_effect = spawn_async
+            pages.append(page)
+            if autostart:
+                page._begin_connect()
+            return page
+
+        win.terminal_tabs = SimpleNamespace(new_terminal=new_terminal)
+        yield SimpleNamespace(win=win, host=host, pages=pages, store=store, presented=presented)
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("session", [2], indirect=True)
+@pytest.mark.parametrize("prefer_paramiko", [True, False])
+def test_selected_saved_inherited_route_opens_native_interactive_shell(session, selected, monkeypatch,
+                                                                      prefer_paramiko):
+    from tests.fake_sftp import _Server
+
+    route = session.route
+    shell_requests = []
+
+    def shell(server, channel):
+        shell_requests.append(server.owner)
+
+        def respond():
+            channel.settimeout(6)
+            channel.sendall(b"FIXTURE SHELL READY\r\n")
+            with channel.makefile("rb") as stream:
+                if stream.readline().strip() == b"synthetic-session-check":
+                    channel.sendall(b"SESSION CHECK OK\r\n")
+            channel.send_exit_status(0)
+            channel.close()
+
+        Thread(target=respond, daemon=True).start()
+        return True
+
+    monkeypatch.setattr(_Server, "check_channel_shell_request", shell)
+    selected.win._settings.use_paramiko_vte = prefer_paramiko
+    assert selected.host is not session.target
+    selected.win.sessions.connect_selected()
+    assert len(selected.pages) == 1
+    page = selected.pages[0]
+    assert len(session.tasks) == 1, getattr(page, "_connection_failure", None)
+    configure, callbacks = session.tasks.pop()
+    callbacks["on_result"](configure())
+    assert len(session.children) == 1
+    process = session.children[0]
+    assert page._child_pid == process.pid and page._session_active
+    for index in range(3):
+        route.trust(process, index)
+        route.authenticate(process, index)
+    def finish_shell(child):
+        child.expect_exact("FIXTURE SHELL READY")
+        child.sendline("synthetic-session-check")
+        child.expect_exact("SESSION CHECK OK")
+        child.expect(pexpect.EOF)
+        child.close()
+        assert child.exitstatus == 0
+
+    finish_shell(process)
+    route.keys(range(3))
+    servers = [node[1] for node in route.nodes]
+    assert shell_requests == [servers[-1]] and servers[-1].pty_requests == 1
+    assert [server.password_attempts for server in servers] == [1, 1, 1]
+    assert [server.sessions_opened for server in servers] == [0, 0, 1]
+    for origin, target in zip(servers, servers[1:]):
+        assert set(origin.forwards.values()) == {("127.0.0.1", target.port)}
+    assert page._marker.is_file()
+    if prefer_paramiko:
+        known_before = route.known.read_bytes()
+        moved = session.move_jump()
+        old_attempt = page._linked_attempt
+        # The PTY process has exited. Supply the idle VTE resource state to
+        # the real tab reconnect entry point on the same selected page.
+        page._session_active = False
+        page._child_pid = 0
+        page._paramiko_reconnect = Mock(side_effect=AssertionError("unexpected Paramiko reconnect"))
+        gtk_terminal.TerminalTab.reconnect(page)
+        configure, callbacks = session.tasks.pop()
+        callbacks["on_result"](configure())
+        assert page._linked_attempt is not old_attempt
+        assert len(session.children) == 2 and not session.configs[0].exists()
+        process = session.children[-1]
+        for index in range(3):
+            route.authenticate(process, index)
+        finish_shell(process)
+        assert shell_requests == [servers[-1]] * 2 and servers[-1].pty_requests == 2
+        assert [server.password_attempts for server in servers] == [1, 2, 2]
+        assert moved.password_attempts == 1 and moved.sessions_opened == 0
+        assert set(moved.forwards.values()) == {("127.0.0.1", servers[1].port)}
+        assert route.known.read_bytes() == known_before and page._marker.is_file()
+        page._paramiko_reconnect.assert_not_called()
+    selected.presented.assert_not_called()
+
+
+def test_explicit_paramiko_consumer_rejects_link_before_any_connection(session, selected):
+    tab = selected.win.sessions.open_host_paramiko(selected.host)
+    assert tab._connection_failure.kind == "route"
+    assert not session.tasks and not session.children
+    assert not selected.win.sessions.paramiko_connectors
+    assert all(node[1].password_attempts == node[1].sessions_opened == 0 for node in session.route.nodes)
+    selected.presented.assert_called_once()
+
+
+@pytest.mark.parametrize("change", ["new-attempt", "missing-hop"])
+def test_selected_attempt_rechecks_original_generation_and_reachable_hop(session, selected, change):
+    selected.win._settings.use_paramiko_vte = False
+    selected.win.sessions.connect_selected()
+    page, = selected.pages
+    configure, callbacks = session.tasks.pop()
+    result = configure()
+    directory = page._linked_attempt.lease.directory
+    assert directory.is_dir()
+    if change == "new-attempt":
+        linked_session.connection_lifecycle.begin(page)
+    else:
+        selected.store.delete_hosts([session.jump.id])
+    callbacks["on_result"](result)
+    assert not directory.exists() and not session.children
+    assert all(node[1].password_attempts == node[1].sessions_opened == 0 for node in session.route.nodes)
+    if change == "new-attempt":
+        assert page._connection_failure is None
+        selected.presented.assert_not_called()
+    else:
+        assert page._connection_failure.kind == "route"
+        selected.presented.assert_called_once()
