@@ -35,7 +35,9 @@ def session(tmp_path, monkeypatch, request):
            "PATH": os.defpath, "SSHPASS": "synthetic-must-be-removed"}
     with ExitStack() as stack:
         stack.enter_context(patch.dict(os.environ, env, clear=True))
-        route = Route(tmp_path, stack, hops=getattr(request, "param", 1), aliases=True)
+        scenario = getattr(request, "param", 1)
+        hash_names = scenario == "quoted-hash"
+        route = Route(tmp_path, stack, hops=1 if hash_names else scenario, aliases=True)
         # Host-specific address, port and user must come exclusively from the
         # Store/credential records. Retain only the isolated fixture trust policy.
         route.config.write_text("Host *\n" + route.config.read_text().split("Host *\n", 1)[1])
@@ -45,11 +47,11 @@ def session(tmp_path, monkeypatch, request):
 
         store = InventoryStore(tmp_path / "inventory.db")
         stack.callback(store.close)
-        group = store.create_group(None, "Synthetic")
+        group = store.create_group(None, "Synthetic #1" if hash_names else "Synthetic")
         jump = store.add_host(NewHost(group.id, hop_name, hostname="127.0.0.1", port=hop.port,
                                      user="unbound-hop-user", options={"hostkeyalias": hop_key}))
         manager = StoreConfigManager(store)
-        draft = HostEntry(dest_name, options={"hostname": "127.0.0.1", "port": str(destination.port),
+        draft = HostEntry("Destination #2" if hash_names else dest_name, options={"hostname": "127.0.0.1", "port": str(destination.port),
                                              "user": "unbound-destination-user", "hostkeyalias": dest_key})
         previous_id = jump.id
         binding_rows = [(jump.id, hop_user, hop_password)]
@@ -281,13 +283,10 @@ def selected(session, monkeypatch, tmp_path):
         store.close()
 
 
-@pytest.mark.parametrize("session", [2], indirect=True)
-@pytest.mark.parametrize("prefer_paramiko", [True, False])
-def test_selected_saved_inherited_route_opens_native_interactive_shell(session, selected, monkeypatch,
-                                                                      prefer_paramiko):
+@pytest.fixture
+def shell_requests(monkeypatch):
     from tests.fake_sftp import _Server
 
-    route = session.route
     shell_requests = []
 
     def shell(server, channel):
@@ -306,6 +305,23 @@ def test_selected_saved_inherited_route_opens_native_interactive_shell(session, 
         return True
 
     monkeypatch.setattr(_Server, "check_channel_shell_request", shell)
+    return shell_requests
+
+
+def finish_shell(child):
+    child.expect_exact("FIXTURE SHELL READY")
+    child.sendline("synthetic-session-check")
+    child.expect_exact("SESSION CHECK OK")
+    child.expect(pexpect.EOF)
+    child.close()
+    assert child.exitstatus == 0
+
+
+@pytest.mark.parametrize("session", [2], indirect=True)
+@pytest.mark.parametrize("prefer_paramiko", [True, False])
+def test_selected_saved_inherited_route_opens_native_interactive_shell(session, selected, shell_requests,
+                                                                      prefer_paramiko):
+    route = session.route
     selected.win._settings.use_paramiko_vte = prefer_paramiko
     assert selected.host is not session.target
     selected.win.sessions.connect_selected()
@@ -320,14 +336,6 @@ def test_selected_saved_inherited_route_opens_native_interactive_shell(session, 
     for index in range(3):
         route.trust(process, index)
         route.authenticate(process, index)
-    def finish_shell(child):
-        child.expect_exact("FIXTURE SHELL READY")
-        child.sendline("synthetic-session-check")
-        child.expect_exact("SESSION CHECK OK")
-        child.expect(pexpect.EOF)
-        child.close()
-        assert child.exitstatus == 0
-
     finish_shell(process)
     route.keys(range(3))
     servers = [node[1] for node in route.nodes]
@@ -395,3 +403,55 @@ def test_selected_attempt_rechecks_original_generation_and_reachable_hop(session
     else:
         assert page._connection_failure.kind == "route"
         selected.presented.assert_called_once()
+
+
+@pytest.mark.parametrize("session", ["quoted-hash"], indirect=True)
+@pytest.mark.parametrize("deny_jump", [False, True], ids=["accepted", "jump-denied"])
+def test_selected_route_uses_literal_hash_in_included_trust_path(session, selected, shell_requests, deny_jump):
+    route = session.route
+    assert selected.host.alias == "Destination #2"
+    assert selected.store.get_group(session.jump.group_id).name == "Synthetic #1"
+    default_known = route.known
+    route.known = route.root / "known#hosts"
+    included = route.root / "trust.conf"
+    included.touch(mode=0o600)
+    included.write_text(f'UserKnownHostsFile "{route.known}" # fixture trust file\n')
+    original = route.config.read_text()
+    rule = f'UserKnownHostsFile "{default_known}"'
+    assert original.count(rule) == 1
+    route.config.write_text(original.replace(rule, f'Include "{included}"'))
+    selected.win.sessions.connect_selected()
+    page, = selected.pages
+    configure, callbacks = session.tasks.pop()
+    try:
+        result = configure()
+    except Exception as exc:
+        callbacks["on_error"](exc)
+    else:
+        callbacks["on_result"](result)
+    assert page._connection_failure is None, page._connection_failure
+    child, = session.children
+    jump, destination = (node[1] for node in route.nodes)
+    route.trust(child, 0)
+    if deny_jump:
+        child.expect_exact(f"{route.nodes[0][2]}@{route.nodes[0][4]}'s password:")
+        child.sendline("synthetic-denied")
+        child.expect_exact("Permission denied")
+        child.expect(pexpect.EOF)
+        child.close()
+        assert child.exitstatus == 255 and jump.password_attempts == 1
+        assert not jump.forwards and not destination._transports
+        assert destination.password_attempts == destination.sessions_opened == 0
+        assert not shell_requests and not page._marker.exists()
+        route.keys([0])
+    else:
+        route.authenticate(child, 0)
+        route.trust(child, 1)
+        route.authenticate(child, 1)
+        finish_shell(child)
+        assert set(jump.forwards.values()) == {("127.0.0.1", destination.port)}
+        assert jump.password_attempts == destination.password_attempts == 1
+        assert shell_requests == [destination] and destination.pty_requests == 1
+        assert page._marker.is_file()
+        route.keys([0, 1])
+    assert not default_known.exists() and not (route.root / "known").exists()
