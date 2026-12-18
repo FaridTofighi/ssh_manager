@@ -270,13 +270,10 @@ authentication. Reconnect prepares a new attempt.
 
 The private launcher accepts up to 16 explicit intermediaries. OpenSSH checks
 the supported alias, address, username, port and URI forms locally. Unsafe
-Inventory options and invalid jump specifications stop preparation. When a
-trusted local SSH configuration needs features outside private preparation, the
-terminal runs the original explicit `-J` route. Both jump and destination
-then use native authentication without saved-password delivery. This also
-applies to session profiles with custom environment overrides. In this mode
-Ophion leaves the local-command policy to OpenSSH. Without a trusted login
-marker it cannot verify destination login for session automation.
+Inventory options and invalid jump specifications stop preparation. Features
+that cannot be represented in the private process chain, including executable
+SSH configuration and custom profile environments, stop the attempt.
+The launcher never drops an intermediary to obtain a trust decision.
 
 For a failed native Manual route, Technical details and Copy details use the
 same sanitized failure record. Available evidence includes the launch stage,
@@ -292,14 +289,14 @@ The personal Inventory Store owns the relationship. OpenSSH verifies the
 cryptographic identity of each endpoint, including the destination. An
 Inventory UUID authorizes neither a new key nor replacement of an existing
 key. Each OpenSSH client uses its own effective hostname, user, port, SSH
-identity and trust options. Its controlling terminal carries first-use trust
-questions, complete fingerprints, passwords, key passphrases and interactive
-challenges. Review each native prompt before responding. A generic route
-failure does not establish which endpoint failed verification.
+identity and trust options. The native launcher presents first-use questions
+in **Verify SSH host identity**. Passwords without an authorized saved binding, additional
+challenges and manually unlocked keys retain their separate authentication
+interaction. A generic route failure does not establish which endpoint failed.
 
-A direct native connection can use the assigned Credential with `sshpass -e`
-after host-key preflight. For a personal Store-linked route, the launcher
-resolves each UUID, permission, credential binding, user and SSH identity
+Direct native connections use the same one-process verification channel.
+For a personal Store-linked route, the launcher resolves each UUID,
+permission, credential binding, user and SSH identity
 again on Connect, Reconnect and Split. Each native SSH process uses its own
 effective configuration. A key file or local agent may complete a leg without
 a password lookup.
@@ -320,6 +317,26 @@ OpenSSH parent and the ordered proxy processes back to that child. Each
 proxy must have the expected executable and forwarding arguments. The helper
 also checks the listening process's UID, PID and birth time. The socket path
 and owner identifier contain no secret and grant no authority on their own.
+
+For first-use verification, the broker holds the requesting helper's socket
+and verifies its exact OpenSSH parent and hop. It recognizes the bounded local
+first-use question for this client, including the SSH identity, algorithm and
+complete SHA256 fingerprint. Terminal contents cannot open a trust dialog.
+After explicit acceptance, the owner thread rechecks the attempt, Inventory
+authority and request. The broker rechecks the helper and SSH process chain,
+then returns the displayed fingerprint to OpenSSH on that socket. Reject,
+expiry, cancellation or a replaced connection revokes the request. A saved
+password is never fetched to show or answer a trust question.
+
+Each attempt has one outstanding decision. A window queues requests from
+concurrent sessions. The decision has its own five-minute budget. Acceptance
+resumes the authentication deadline and leaves configured SSH transport
+timeouts in force. An unreviewed client uses strict known-key checking.
+Prepared routes strengthen permissive first-use settings to require an explicit
+decision and retain stricter settings. Certificate and DNS verification remain
+with OpenSSH. Unsupported question formats, including DNS or randomart details,
+fail closed. Changed or revoked keys have no first-use acceptance action.
+See the [OpenSSH verification implementation](https://github.com/openssh/openssh-portable/blob/V_10_0_P2/sshconnect.c).
 
 A saved-password lookup additionally requires the reviewed OpenSSH client's
 complete local account-password request for that leg. This client prefixes

@@ -1,9 +1,8 @@
 # Known hosts and SSH host keys
 
-How Ophion shows and handles SSH host keys: the terminal banner, the
-Known Hosts manager, and the file browser / tunnel dialog. Code:
-`ophion/known_hosts.py` (no GTK), `ophion/host_key_output.py`,
-`gtkui/dialogs/known_hosts.py`, `gtkui/dialogs/host_key.py`.
+The native SSH terminal asks you to verify new host keys. Its changed-key
+warning and the Known Hosts manager help you investigate a mismatch.
+The file browser and tunnels have their own verification dialogs.
 
 The manager uses the shared [management presentation](management-design-system.md):
 search, compact All/Missing key/Multiple keys/Unmatched hashes filters, the existing
@@ -21,8 +20,9 @@ key means you reached the same server as before, not an impostor in between.
 
 The first time you connect, nothing is stored yet. ssh shows the key's
 **fingerprint** (`SHA256:…`) and asks whether to trust it. Compare it with the
-fingerprint your administrator or hosting provider publishes. After *yes*, the
-key is saved and checked silently on every later connection.
+fingerprint your administrator or hosting provider publishes. When you choose
+**Accept & Connect**, OpenSSH checks the answer and attempts to record the key
+according to its effective Known Hosts policy.
 
 ## "REMOTE HOST IDENTIFICATION HAS CHANGED"
 
@@ -50,51 +50,16 @@ source, or check from another network.
     - **Removes exactly that one line**, after a backup. If the line is
       something else now, the host's entries are searched again. With more than
       one candidate nothing is removed, and the manager is the place to decide.
-    - **Then reconnects.** ssh asks again whether to trust the new key, **in the
-      terminal**. Ophion never answers that question for you.
-- **Unknown key (first connection), no saved password:** an information bar
-  shows the fingerprint with **Copy Fingerprint**. You answer ssh in the
-  terminal as before. There is no "Trust" button. With a saved password, see
-  the next section.
-- **One tab only:** the bar belongs to that tab. Its buttons never act on other
-  sessions, even with broadcast on. After the failed ssh exits, the tab is
-  ended as usual (`r` reconnects, `q` closes).
-
-**How the output is recognised:** the exact warning block, then `Host key
-verification failed.` as the last output, after ssh has exited without logging
-in. For the first connection, ssh's question must be the last output while it
-waits. Text shown inside a session (`cat` of a saved warning) never triggers
-it.
-
-## Sessions with a saved password (pre-flight)
-
-**Why:** a saved password is typed by `sshpass -e ssh`. sshpass cannot answer
-ssh's first-connection question: on a key that is not in `known_hosts` it
-stops and exits with **status 6**, with no output. On a computer whose
-`known_hosts` is still empty (a fresh account, for example on Ubuntu) every
-password host failed that way.
-
-**The rule:** before a password session starts, Ophion checks the host key the
-way ssh will, off the main window's thread:
-
-- `ssh -G` with the session's own options gives the effective host name,
-  port, `HostKeyAlias`, `known_hosts` files and `HashKnownHosts`.
-- **Known** (plain, `[host]:port`, wildcard or hashed line): the session
-  starts as before. A **changed** key is still refused by ssh, and the
-  changed-key bar above appears; there is no trust offer.
-- **Unknown:** the server's key is read with a key exchange only (no login,
-  nothing sent, at most 5 seconds), and the first-connection dialog shows its
-  type and SHA-256 fingerprint.
-  - **Connect** adds it to the first `known_hosts` file ssh reads (hashed when
-    `HashKnownHosts` is on; file 0600, folder 0700), then the password is
-    sent.
-  - **Cancel** ends in "Connection cancelled". Nothing is written or sent.
-- **Unreachable:** "Could not read the server's key…"; nothing is sent.
-- OpenSSH enforces any explicitly configured `StrictHostKeyChecking` policy.
-  Routed sessions use the interactive path described below.
-
-If sshpass still exits 6, the tab says "Host key for *host* is not trusted
-yet. Click to review it.", and **Review Host Key…** runs the check again.
+    - **Then reconnects.** Each newly presented key needs its own verification.
+- **Unknown key:** the native terminal opens **Verify SSH host identity** for a
+  supported first-use request, whether the server uses keys or a password.
+  Compare the full fingerprint with a trusted independent source. **Copy
+  fingerprint** copies only the fingerprint. **Reject** is the default.
+  **Accept & Connect** answers the requesting OpenSSH client. Closing the
+  dialog or pressing Escape rejects the request.
+- Each connection attempt owns its question. One window presents its pending
+  questions in order. A question expires after five minutes. A reconnect or
+  closed tab withdraws the old question.
 
 **Background commands never accept a key.** Remote stats, Run Command on
 Hosts and port forwards never ask about an unknown key on their own and
@@ -104,25 +69,19 @@ still offer the same dialog.)
 
 ## Connecting through a jump host in the OpenSSH terminal
 
-OpenSSH verifies each server as the connection reaches it. At a first-use
-question, compare the **identity, port and complete fingerprint** in the
-terminal with the value supplied by that server’s administrator. Answer the
-current OpenSSH question to continue, or decline to stop the attempt. After a
-jump server accepts your login, another question can appear for the next jump
-or the destination. Each client reads its own applicable SSH configuration.
-A key already accepted for an earlier hop remains saved if you cancel later.
+The dialog shows the requesting host's position, effective endpoint and the
+identity OpenSSH used for the key check, which may be a HostKeyAlias. The
+destination and each jump host have separate decisions. An accepted first hop
+may already have a saved entry when you reject the next one.
 
-The terminal’s host-key bar can display and copy the fingerprint. OpenSSH owns
-both the decision and the write to the effective Known Hosts file. If it reports
-a write failure, the current connection may still succeed after confirmation
-and the next connection may ask again. Ophion does not infer successful
-persistence from a successful login.
+OpenSSH owns the write to its configured Known Hosts file. A write failure can
+leave the current connection usable and cause another prompt on reconnect.
+The dialog cannot confirm that an entry was written.
 
-A routed terminal uses native password and key prompts. Enter the credential
-appropriate to the identity OpenSSH displays. Ophion withholds automatic
-password and passphrase entry on the shared terminal. When the ordinary
-destination login marker is unavailable, Ophion also withholds heuristic
-login confirmation and the input-sharing features that depend on it.
+The verified private launcher supports the reviewed system OpenSSH 10.0p2 on
+Linux with procfs and peer pidfds. Other clients can use keys already trusted
+by their configured policy. Unsupported verification questions and routes that
+cannot preserve process identity stop before new trust can be granted.
 
 A route-wide verification error can occur before the destination is reached.
 For an ambiguous changed-key warning, open **Known Hosts…** and verify the

@@ -1,5 +1,42 @@
 # Ophion development checkpoint
 
+## Native OpenSSH host verification — 2026-12-18
+
+The recovery branch started clean at `960dd78`. A headless reproduction
+using the ordinary Connect action and a disposable loopback jump reached
+the first-use question. The askpass helper was waiting on its hidden tty
+reader. The banner could return focus to VTE, but had no reference to the
+helper request. Desktop keyboard delivery was outside this mission.
+
+At code and transport-test checkpoint `bd7c6ac`, an authenticated helper
+request opens **Verify SSH host identity**. Reject is the default.
+Explicit acceptance returns the displayed fingerprint on the original
+client's private socket after process, hop and connection revalidation.
+OpenSSH checks the response and applies its own Known Hosts policy.
+Pending decisions expire after five minutes. The native session remains
+connecting until destination login. Each window queues concurrent decisions,
+and replacing a connection withdraws its old request.
+
+The normal launcher, VTE PTY, askpass helper and disposable SSH servers
+were exercised together, with headless widget ports for the GTK response.
+Direct, loopback Manual and Inventory-linked routes reached an interactive
+destination shell after explicit verification and saved authentication.
+Tests checked the ED25519 fingerprint at a nonstandard port with and without
+HostKeyAlias, sequential verification of two jumps and a destination,
+reconnect without a repeat question, and child split rejection with a still
+usable parent. Rejected keys were absent from Known Hosts and later route
+stages received no authentication. See the [trust contract](security.md#authentication-on-inventory-linked-routes)
+for reviewed-client requirements and unsupported questions.
+
+The focused run passed 1,189 tests in 90.84 seconds, with zero failures,
+errors or skips and 53 Python forkpty deprecation warnings. The locked Ruff
+and eight-module mypy gate, API and architecture ratchets, Python 3.10
+syntax, compilation and Git whitespace checks passed.
+The isolated test selection, pytest log and JUnit report are alongside the
+checkout under `ophion-evidence/native-trust-20261218/integrated/`.
+The owner retains desktop interaction, rendering, theme and density acceptance.
+The complete application gate and visual references were outside the approved scope.
+
 ## ProxyJump fingerprint prompt — 2026-12-18
 
 On recovery branch checkpoint `d1f063b`, the private SSH helper disabled tty

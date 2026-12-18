@@ -1,5 +1,22 @@
 # Test edits (R4)
 
+## 2026-12-18 — Native OpenSSH first-use decisions
+
+Direct and routed Connect tests now exercise the actual pending askpass
+request and the native dialog response handler. Headless widget ports supply
+the explicit decision. The assertions check the key on disk, the server that
+received authentication, forwarding, and a reply from the destination shell.
+Rejection, stale dialogs and expired decisions must prevent further access.
+The former terminal-typing interaction remains documented at checkpoint
+`960dd78`.
+
+Store transport fixtures that deliberately omit a reviewed client now seed the
+exact disposable public keys and require the Known Hosts bytes to stay
+unchanged. Separate real-client tests cover first use and persistence for the
+same route modes. The unsupported Manual configuration case checks refusal
+before launch. The direct backend preference test now expects identity-only
+preparation and checks that the original backend selection still holds.
+
 ## 2026-12-18 — Manual ProxyJump terminal dispatch
 
 The unlinked-backend preference regression now distinguishes explicit Manual
