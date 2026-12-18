@@ -8,7 +8,7 @@ from gi.repository import GLib
 from ...connection_failure import Failure, classify, routed
 from ...i18n import _
 from ..theme.tokens import Level, ConnectionStatus
-from .linked_attempt import release
+from .linked_attempt import Attempt, release
 
 
 def begin(tab) -> None:
@@ -92,6 +92,13 @@ def presentation_status(tab, message: str, connected: bool, fallback):
     if not connected and failure is not None and message == failure.title:
         return ConnectionStatus.UNKNOWN if failure.kind == 'cancelled' else ConnectionStatus.FAILED
     return fallback(message, connected)
+
+
+def statusbar_message(tab, state, message):
+    attempt = getattr(tab, '_linked_attempt', None)
+    if state is ConnectionStatus.CONNECTING and isinstance(attempt, Attempt) and attempt.has_bound_credential:
+        return _("Connecting… Enter any SSH passwords manually. The jump hosts and destination share one terminal.")
+    return message
 
 
 def preflight_failure(tab, message: str) -> None:

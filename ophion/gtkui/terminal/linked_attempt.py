@@ -7,6 +7,7 @@ class Attempt:
         self.lock = Lock()
         self.closed = False
         self.lease = None
+        self.has_bound_credential = False
 
     def retain(self, lease):
         with self.lock:

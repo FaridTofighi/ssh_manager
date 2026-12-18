@@ -79,6 +79,28 @@ def complete(state):
     return result
 
 
+@pytest.mark.parametrize('bound_hosts', [(), ('jump',), ('destination',), ('jump', 'destination')])
+def test_bound_password_guidance_only_on_current_connecting_attempt(attempt, bound_hosts):
+    from ophion.gtkui.terminal.connection_lifecycle import statusbar_message
+    from ophion.gtkui.theme.tokens import ConnectionStatus
+
+    for host in bound_hosts:
+        attempt.bindings[getattr(attempt, host).id] = SimpleNamespace(id='same-synthetic-binding')
+    tab = attempt.tab
+    assert attempt.module.start(tab)
+    connecting = ConnectionStatus.CONNECTING
+    assert statusbar_message(tab, connecting, 'Connecting…') == 'Connecting…'
+    complete(attempt)
+    detail = statusbar_message(tab, connecting, 'Connecting…')
+    assert ('passwords manually' in detail) == bool(bound_hosts)
+    assert 'synthetic' not in detail
+    for state in (ConnectionStatus.CONNECTED, ConnectionStatus.FAILED):
+        assert statusbar_message(tab, state, state.value) == state.value
+    attempt.module.release(tab)
+    assert statusbar_message(tab, connecting, 'Connecting…') == 'Connecting…'
+    attempt.provider.assert_not_called()
+
+
 def test_current_uuid_rows_and_nonsecret_identities_prepare_before_native_launch(attempt):
     state = attempt
     state.store.update_host(state.jump.id, alias='renamed', hostname='fresh.invalid')

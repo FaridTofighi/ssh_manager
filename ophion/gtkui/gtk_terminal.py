@@ -1039,7 +1039,7 @@ class TerminalTab(SessionPage):
         self._banner.set_message_type(Gtk.MessageType.ERROR if state is ConnectionStatus.FAILED else Gtk.MessageType.WARNING)
         self._reveal_banner(reveal)
         self._reconnect_button.set_sensitive(not connected)
-        self._statusbar.set_status(state, message)
+        self._statusbar.set_status(state, connection_lifecycle.statusbar_message(self, state, message))
         self._session_active = connected
         if connected:
             # Presentation becomes Connected only after authentication/transport adoption.

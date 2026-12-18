@@ -199,6 +199,7 @@ def start(tab) -> bool:
             endpoint = getattr(attempt.lease, "destination_endpoint", None)
             if endpoint is not None:
                 tab._linked_destination = (route.destination.alias, *endpoint)
+            attempt.has_bound_credential = any(route.bindings)
             launch(tab, attempt.lease.argv)
         except (RouteError, DatabaseError, InventoryError, SecureStoreError, OSError) as exc:
             _fail(tab, exc)
