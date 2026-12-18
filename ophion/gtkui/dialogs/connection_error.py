@@ -15,6 +15,7 @@ from ..theme.tokens import Size, Space  # noqa: E402
 from ..widgets.forms import wrapped_label  # noqa: E402
 from ..widgets.icon_button import set_accessible_name  # noqa: E402
 from .base import BaseDialog, DialogSize  # noqa: E402
+from .management_layout import bind_viewport_height  # noqa: E402
 
 if TYPE_CHECKING:
     from ...connection_failure import Failure
@@ -67,7 +68,12 @@ class ConnectionErrorDialog(BaseDialog):
         self.details_view.get_buffer().set_text(self._details)
         set_accessible_name(self.details_view, _("Sanitized connection details"))
         details.pack_start(self.copy_button, False, False, 0)
-        details.pack_start(self.details_view, True, True, 0)
+        self.details_scroller = Gtk.ScrolledWindow()
+        self.details_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.details_scroller.set_propagate_natural_height(True)
+        bind_viewport_height(self.details_scroller, minimum_rows=3, maximum_rows=6)
+        self.details_scroller.add(self.details_view)
+        details.pack_start(self.details_scroller, True, True, 0)
         self.details_expander.add(details)
         self.details_expander.set_no_show_all(not self._details)
         self.copy_button.set_sensitive(bool(self._details))
