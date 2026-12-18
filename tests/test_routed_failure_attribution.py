@@ -176,3 +176,41 @@ def test_paramiko_route_attribution_requires_destination_handshake_evidence(tab,
         assert 'destination verification failed' in dict(metadata(tab, failure))['Route']
     else:
         assert failure.description == route_trust_message()
+
+
+@pytest.mark.parametrize('action', ['COPY', 'DISMISS'])
+@pytest.mark.parametrize('live_prompt', [True, False])
+def test_unknown_key_banner_returns_focus_to_its_waiting_terminal(monkeypatch, action, live_prompt):
+    from ophion.gtkui import gtk_terminal as gt
+    from ophion.gtkui.terminal.hostkeys import TabHostKeys
+
+    clipboard = Mock()
+    monkeypatch.setattr(gt.Gtk.Clipboard, 'get', lambda _selection: clipboard)
+    tab = SimpleNamespace(_terminal=Mock(), _child_pid=123 if live_prompt else None,
+                          _authenticated=False, _host_key_change=None, get_toplevel=lambda: None,
+                          _host_key_prompt=SimpleNamespace(fingerprint='SHA256:synthetic'))
+
+    def dismiss():
+        tab._host_key_prompt = None
+
+    tab._hide_host_key_bar = dismiss
+    TabHostKeys(tab, gt)._on_host_key_response(None, getattr(gt, '_RESPONSE_HOST_KEY_' + action))
+    if action == 'COPY':
+        clipboard.set_text.assert_called_once_with('SHA256:synthetic', -1)
+    assert tab._terminal.grab_focus.call_count == int(live_prompt)
+    tab._terminal.feed_child.assert_not_called()
+
+
+def test_answer_in_terminal_is_offered_only_for_the_pending_question():
+    from ophion.gtkui.terminal.hostkeys import TabHostKeys
+
+    module = Mock()
+    module._ = lambda text: text
+    dismiss = Mock()
+    tab = SimpleNamespace(_host_key_bar=Mock(), _host_key_label=Mock(), _host_key_icon=Mock(),
+                          _host_key_buttons={'dismiss': dismiss})
+    view = TabHostKeys(tab, module)
+    view._show_host_key_bar('unknown', 'synthetic first-use question')
+    dismiss.set_label.assert_called_once_with('_Answer in Terminal')
+    view._show_host_key_bar('route-changed', 'synthetic changed key')
+    dismiss.set_label.assert_called_with('D_ismiss')

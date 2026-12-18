@@ -107,6 +107,8 @@ class TabHostKeys(Component):
         self._tab._host_key_icon.set_from_icon_name("dialog-warning-symbolic" if changed else "dialog-information-symbolic",
                                                self._g.Gtk.IconSize.BUTTON)  # never colour only
         self._tab._host_key_label.set_markup(text)
+        self._tab._host_key_buttons["dismiss"].set_label(
+            self._g._("_Answer in Terminal") if kind == "unknown" else self._g._("D_ismiss"))
         for name, button in self._tab._host_key_buttons.items():
             button.set_visible(name in {"changed": ("details", "remove", "dismiss"),
                                         "untrusted": ("review", "dismiss"),
@@ -180,6 +182,7 @@ class TabHostKeys(Component):
     def _on_host_key_response(self, _bar: Gtk.InfoBar, response: int) -> None:
         change = self._tab._host_key_change
         window = self._tab.get_toplevel() if isinstance(self._tab.get_toplevel(), self._g.Gtk.Window) else None
+        prompt = self._tab._host_key_prompt
         if response == self._g._RESPONSE_HOST_KEY_DISMISS:
             self._tab._hide_host_key_bar()
         elif response == self._g.Gtk.ResponseType.HELP and routed(self._tab):
@@ -199,6 +202,10 @@ class TabHostKeys(Component):
             if self._tab.remove_host_key(window, change):
                 self._tab._hide_host_key_bar()
                 self._tab.reconnect()  # ssh asks again in the terminal; that answer is the user's
+
+        if (prompt is not None and self._tab._child_pid and not self._tab._authenticated
+                and response in (self._g._RESPONSE_HOST_KEY_COPY, self._g._RESPONSE_HOST_KEY_DISMISS)):
+            self._tab._terminal.grab_focus()
 
     def _on_passphrase_output(self, *_args) -> None:
         if (self._tab.passphrase_provider is None or self._tab._authenticated or self._tab._child_pid is None

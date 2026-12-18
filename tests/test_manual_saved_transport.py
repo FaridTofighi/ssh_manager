@@ -396,3 +396,27 @@ def test_manual_split_authenticates_independently_and_keeps_parent_shell(scenari
     case.terminal.finish_shell()
     case.terminal.await_exit()
     assert case.terminal.status == 0
+
+
+@pytest.mark.parametrize("scenario", ["password"], indirect=True)
+@pytest.mark.parametrize("answer", [b"yes", b"no"])
+def test_unknown_manual_bastion_accepts_local_tty_decision(scenario, answer):
+    case = scenario
+    case.route.known.unlink()
+    case.route.seed(1)
+    known = case.route.known.read_bytes()
+    case.win.sessions.connect_selected()
+    terminal = case.terminal
+    terminal.expect(b"(yes/no/[fingerprint])?")
+    assert fingerprint(case.route.nodes[0][1].host_key).encode() in terminal.output
+    assert b"Your reply is hidden. Type it and press Enter." in terminal.output
+    assert case.events == []
+    os.write(terminal.pty.get_fd(), answer + b"\r")
+    if answer == b"no":
+        terminal.await_exit()
+        assert terminal.status == 255 and not case.shells and not case.events
+        assert case.route.known.read_bytes() == known
+    else:
+        case.check_transport(terminal, automatic=True)
+        assert case.events == case.expected(automatic=True)
+        case.route.keys([0, 1])

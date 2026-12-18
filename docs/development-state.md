@@ -1,5 +1,23 @@
 # Ophion development checkpoint
 
+## ProxyJump fingerprint prompt — 2026-12-18
+
+On recovery branch checkpoint `d1f063b`, the private SSH helper disabled tty
+echo while reading first-use trust decisions. The fingerprint banner also kept
+focus on its Copy action. The helper now explains hidden typing above the
+OpenSSH question. **Answer in Terminal** focuses the pane asking the question.
+Copying the fingerprint also returns focus there. OpenSSH receives the user's
+explicit decision through its existing tty path.
+
+An isolated Manual jump test exercised both carriage-return submissions. With
+`yes`, OpenSSH recorded the disposable key, authenticated the jump and opened
+the destination shell using the assigned Credential. With `no`, it exited 255
+before authentication or forwarding and preserved the Known Hosts file. A
+linked-route test exercised separate first-use decisions for both hosts.
+139 focused nonvisual tests and four architecture-boundary tests passed.
+The locked lint/type checks, API and architecture ratchets passed. Actual
+desktop keyboard focus and visual acceptance remain with the owner.
+
 ## Manual ProxyJump runtime recovery — 2026-12-18
 
 The recovery branch started clean at `d6224f1`. The reported timeout row

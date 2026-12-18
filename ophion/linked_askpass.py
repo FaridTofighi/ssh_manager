@@ -63,6 +63,12 @@ def _manual(prompt: str, hint: str, owner_fd: int, peer_fd: int) -> int:
         hidden = saved.copy()
         hidden[0] = (hidden[0] | termios.ICRNL) & ~(termios.IGNCR | termios.INLCR)
         hidden[3] = (hidden[3] | termios.ICANON | termios.ISIG) & ~(termios.ECHO | termios.ECHONL)
+        # This hint changes only presentation. Even a challenge resembling a
+        # host-key question must never turn on echo or authorize a credential.
+        context, separator, question = rendered.rpartition("\n")
+        if question.rstrip() in ("Are you sure you want to continue connecting (yes/no/[fingerprint])?",
+                                 "Are you sure you want to continue connecting (yes/no)?"):
+            rendered = context + separator + "Your reply is hidden. Type it and press Enter.\n" + question
         if hint == "confirm":
             rendered += " [yes/no] "
         # Keep cancellation enabled during I/O, but never let it interrupt
