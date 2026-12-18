@@ -10,7 +10,7 @@ from functools import wraps, partial
 from weakref import ref
 
 from ...i18n import _
-from ...connection_failure import Failure, classify, routed
+from ...connection_failure import Failure, classify, destination_timeout, manual_native_route, routed
 from ...connection_state import ConnectionStateMachine
 from ...linked_route_guard import RouteError, require_current
 from ...host_utils import host_connection_params
@@ -18,8 +18,7 @@ from ...secret_mask import mask_secrets
 from ..dialogs.connection_error import ConnectionErrorDialog
 from ..terminal import connection_lifecycle
 from ..theme.tokens import Level
-from . import session_initialization
-from .temporary_connection import is_temporary
+from .temporary_connection import first_paramiko_password, is_temporary
 
 
 def install(controller, tab) -> None:
@@ -49,7 +48,11 @@ def metadata(tab, failure):
         values.append(('Route', _('Configured SSH proxy route; destination verification failed')
                        if failure.trust_scope == 'destination' else _('Configured SSH proxy route; affected hop unknown')))
     timeout = getattr(tab, '_connection_timeout', None)
-    if isinstance(timeout, (int, float)) and timeout > 0:
+    if manual_native_route(tab):
+        duration = destination_timeout(timeout)
+        if duration is not None:
+            values.append(('Configured destination connect timeout', duration))
+    elif isinstance(timeout, (int, float)) and timeout > 0:
         values.append(('Configured connect timeout', f'{timeout:g} s'))
     return [(name, _safe(tab, value)) for name, value in values]
 
@@ -144,7 +147,7 @@ def start_paramiko(controller, tab, connector_type, state_machine_type=Connectio
     connector.add_error_callback(lambda _message: None)
     connector.add_warning_callback(lambda message: controller.notify_warning(_safe(tab, message)) if current() else None)
     connector.add_password_verified_callback(tab.offer_save_password)
-    provider = (partial(session_initialization.first_paramiko_password, tab, tab._password_provider)
+    provider = (partial(first_paramiko_password, tab, tab._password_provider)
                 if is_temporary(tab.host) and tab._session_password else tab._password_provider)
     connector.connect_to_host(cfg, password_provider=provider,
                               describe_source=controller.win.creds.describe_password_source)

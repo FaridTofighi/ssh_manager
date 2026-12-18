@@ -20,7 +20,7 @@ from typing import Callable, Sequence
 from .config import HostEntry
 from .manual_jump import parse_chain, validate_native
 from .linked_password_policy import password_client_supported, password_prompt
-from .ssh_command import build_ssh_command
+from .ssh_command import build_ssh_command, manual_jump
 from .ssh_config_tokens import ConfigSyntaxError, Directive, parse_line
 from .transfer.settings import TransferSettings
 
@@ -439,15 +439,15 @@ def prepare_manual(destination: HostEntry, *, user_config: Path | None = None,
         raise LinkedConfigError('Manual ProxyJump requires an unlinked SSH destination.')
     jumps = [(key, value) for key, value in destination.options.items()
              if str(key).strip().lower() in {'proxyjump', 'proxy_jump', 'jump_host'}]
-    if len(jumps) != 1 or destination.option('proxycommand', 'proxy_command'):
+    chain = manual_jump(destination)
+    if len(jumps) != 1 or not chain:
         raise LinkedConfigError('Manual ProxyJump requires exactly one explicit -J route and no ProxyCommand.')
-    chain = str(jumps[0][1]).strip()
     try:
         hops = parse_chain(chain)
     except ValueError:
         raise LinkedConfigError('Invalid or unsafe explicit Manual ProxyJump route.') from None
     clean = HostEntry(destination.alias, options={key: value for key, value in destination.options.items()
-                                                 if key != jumps[0][0]})
+                                                 if key != jumps[0][0] and value is not None})
     legs = [_leg(host, marker=False, scope=_scope(index, len(hops)))
             for index, host in enumerate((*hops, clean))]
     prefixes = [','.join(chain.split(',')[:index]) for index in range(len(legs))]

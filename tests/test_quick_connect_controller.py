@@ -159,7 +159,8 @@ def test_manual_handoff_only_to_its_new_session_and_paramiko_consumes_once():
 
 def test_saved_reference_bypasses_typed_cache_and_fails_closed():
     provider = Mock(return_value=PasswordResolution("synthetic-current", "credential", "selected"))
-    tab = SimpleNamespace(_password_provider=provider, _typed_password="synthetic-obsolete")
+    tab = SimpleNamespace(_host=HostEntry("temporary.invalid"), _password_provider=provider,
+                          _typed_password="synthetic-obsolete")
     fail = Mock()
     assert validate_reference(tab, fail) and resolve(tab, fail)
     assert tab._typed_password is None
@@ -173,7 +174,8 @@ def test_saved_reference_bypasses_typed_cache_and_fails_closed():
 def test_changed_identity_stops_even_explicit_retry():
     provider = SimpleNamespace(validate=Mock(side_effect=ValueError("changed")))
     fail = Mock()
-    assert not validate_reference(SimpleNamespace(_password_provider=provider), fail)
+    tab = SimpleNamespace(_host=HostEntry("temporary.invalid"), _password_provider=provider)
+    assert not validate_reference(tab, fail)
     fail.assert_called_once()
 
 

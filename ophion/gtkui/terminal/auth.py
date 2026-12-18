@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, List, Optional, Protocol, Tuple
 
+from ...connection_failure import manual_native_route
 from . import Component, connection_lifecycle, route_trust
 from .linked_attempt import finish_passwords, release
 from ..controllers.temporary_connection import TemporaryConnectionUnavailable, TemporaryPasswordProvider
@@ -485,27 +486,28 @@ class TabAuth(Component):
         if self._tab._auth_retry_pending:  # handled while the child was still running
             self._tab._set_status("Authentication failed", False)
             if not self._tab._retry_timeout_id and self._tab._attempts >= self._g.MAX_ATTEMPTS:
-                connection_lifecycle.native_failure(self._tab, "Authentication failed", exit_code)
+                connection_lifecycle.native_wait_failure(self._tab, "Authentication failed", status)
             connection_lifecycle.closed(self._tab, False)
             return
         if not self._tab._authenticated and hasattr(self._tab, "_host_key_bar") and self._tab._check_host_key_changed(_term):
-            connection_lifecycle.native_failure(self._tab, "Host key changed", exit_code)
+            connection_lifecycle.native_wait_failure(self._tab, "Host key changed", status)
             connection_lifecycle.closed(self._tab, exited_normally)
             return
         if not self._tab._authenticated:
-            outcome = self._g.classify_exit(exit_code, self._tab._auth_failure_output(_term))
+            manual_route = manual_native_route(self._tab)
+            output = self._tab._terminal_tail(_term) if manual_route else self._tab._auth_failure_output(_term)
+            outcome = self._g.classify_exit(-1 if manual_route and exit_code else exit_code, output)
             if outcome is self._g.AuthOutcome.AUTH_FAILED and self._tab._handle_auth_failure_retry():
                 connection_lifecycle.retry_exit(self._tab)
                 return
             if outcome is self._g.AuthOutcome.HOSTKEY_UNKNOWN and hasattr(self._tab, "_host_key_bar"):
                 self._tab._show_host_key_bar("untrusted", self._g.GLib.markup_escape_text(self._tab._failure_message(outcome)))
             if outcome is not self._g.AuthOutcome.OK:
-                message = self._tab._failure_message(outcome) or self._tab._auth_failure_output(_term)
-                if outcome is self._g.AuthOutcome.NETWORK:
-                    message = self._tab._auth_failure_output(_term)
-                connection_lifecycle.native_failure(self._tab, message, exit_code)
+                message = (output if manual_route or outcome is self._g.AuthOutcome.NETWORK
+                           else self._tab._failure_message(outcome) or output)
+                connection_lifecycle.native_wait_failure(self._tab, message, status)
         if self._tab._authenticated and exit_code != 0:
-            connection_lifecycle.native_failure(self._tab, "SSH transport terminated unexpectedly", exit_code)
+            connection_lifecycle.native_wait_failure(self._tab, "SSH transport terminated unexpectedly", status)
         if getattr(self._tab, '_connection_failure', None) is None:
             self._tab._set_status("Disconnected", False)
         connection_lifecycle.closed(self._tab, exited_normally)

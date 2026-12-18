@@ -12,10 +12,11 @@ from ...auth_flow import PasswordResolution
 from ...config import HostEntry
 from ...host_utils import host_connection_params
 from ...inventory.manager import entry_options
+from ...inventory.linked_routes import RouteError
 from ...inventory.store import InventoryError
 from ...profiles import SessionProfile
 from ..i18n import _
-from . import linked_session, temporary_connection
+from . import linked_session, manual_identity, temporary_connection
 
 if TYPE_CHECKING:
     from ..gtk_terminal import TerminalTab
@@ -123,10 +124,19 @@ def bind_split_connection(controller: SessionController, tab: Optional[TerminalT
             password_provider = (temporary_connection.connection_provider(credentials, current) if temporary
                                  else partial(credentials.resolve_password, current) if persistent else provider)
             profile = deepcopy(credentials.profile_for_host(resolved))
-            if persistent:
+            manual = getattr(provider, "manual_route", None)
+            if isinstance(manual, manual_identity.Authority):
+                # A Folder path alone does not identify the original record.
+                # Reuse its identity proof, never a live pane's auth channel.
+                manual.snapshot(current)
+                if temporary:
+                    linked_session.bind(controller, current, password_provider)
+                else:
+                    password_provider.manual_route = manual
+            elif persistent:
                 linked_session.bind(controller, current, password_provider)
             return resolved, password_provider, profile
-        except (DatabaseError, InventoryError, OSError, temporary_connection.TemporaryConnectionUnavailable) as exc:
+        except (DatabaseError, InventoryError, OSError, RouteError, temporary_connection.TemporaryConnectionUnavailable) as exc:
             raise SplitConnectionUnavailable() from exc
 
     tab._prepare_split_connection = prepare

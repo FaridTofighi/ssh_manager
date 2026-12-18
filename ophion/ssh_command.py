@@ -83,8 +83,8 @@ def _valid_port(value: Optional[str]) -> Optional[str]:
 
 def has_proxy_route(host: HostEntry) -> bool:
     """Match command construction, including ProxyCommand precedence and 'none'."""
-    proxy = host.option("proxycommand", "proxy_command")
-    jump = host.option("proxyjump", "proxy_jump", "jump_host")
+    proxy = _lookup_option(host.options, "proxycommand", "proxy_command")
+    jump = _lookup_option(host.options, "proxyjump", "proxy_jump", "jump_host")
     return (proxy or jump or "none").lower() != "none"
 
 

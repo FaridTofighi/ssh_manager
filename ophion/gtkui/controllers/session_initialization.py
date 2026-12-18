@@ -3,17 +3,24 @@ from __future__ import annotations
 
 from functools import partial
 
-from ...auth_flow import PasswordResolution
+from ...ssh_command import manual_jump
 from . import linked_session
-from .temporary_connection import connection_provider, is_temporary, prepare_identity
+from .temporary_connection import (
+    connection_provider, first_paramiko_password as first_paramiko_password, is_temporary, prepare_identity,
+)
 
 
 def prepare(controller, host):
     credentials = controller.win.creds
     if is_temporary(host):
-        return prepare_identity(credentials, host), connection_provider(credentials, host)
+        resolved = prepare_identity(credentials, host)
+        provider = connection_provider(credentials, host)
+        if manual_jump(host):
+            provider = linked_session.bind(controller, host, provider)
+            provider.deferred_linked_start = True
+        return resolved, provider
     provider = linked_session.bind(controller, host, partial(credentials.resolve_password, host))
-    if linked_session.needs_manual(host, provider):
+    if manual_jump(host) or linked_session.needs_manual(host, provider):
         provider.deferred_linked_start = True
         return credentials.host_with_resolved_identity(host), provider
     resolved, _resolution = credentials.resolve_host_credentials(host)
@@ -21,7 +28,7 @@ def prepare(controller, host):
 
 
 def requires_native(provider):
-    """The prepared request needs the Store-aware native launch or its validation error."""
+    """Install the page and failure presenter before starting this routed OpenSSH session."""
     return getattr(provider, "deferred_linked_start", False) is True
 
 
@@ -52,10 +59,3 @@ def seed_manual(controller, tab, host) -> None:
     if request.password:
         attribute = "_session_password" if getattr(tab, "is_terminal", False) else "_typed_password"
         setattr(tab, attribute, request.password)
-
-
-def first_paramiko_password(tab, provider):
-    """Consume the new tab's submitted value once; splits retain the normal provider."""
-    password = tab._session_password
-    tab._session_password = None
-    return PasswordResolution(password, "prompt", None) if password else provider()

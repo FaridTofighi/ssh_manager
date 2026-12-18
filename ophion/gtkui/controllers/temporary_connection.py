@@ -137,3 +137,10 @@ def connection_provider(creds: CredentialController, host: HostEntry,
     if has_saved_credential(host):
         return TemporaryPasswordProvider(creds, host)
     return manual_provider if manual_provider is not None else lambda: NO_PASSWORD
+
+
+def first_paramiko_password(tab, provider):
+    """Consume the new tab's submitted value once; splits retain the normal provider."""
+    password = tab._session_password
+    tab._session_password = None
+    return PasswordResolution(password, "prompt", None) if password else provider()

@@ -621,15 +621,19 @@ def test_connect_with_stale_direct_row_reports_the_missing_link_before_network(a
     state.launch.assert_not_called()
 
 
-@pytest.mark.parametrize('manual', [False, True])
+@pytest.mark.parametrize('options,native_jump', [
+    ({}, False),
+    ({'proxyjump': 'gateway.invalid'}, True),
+    ({'proxycommand': '/synthetic/manual-proxy %h %p'}, False),
+    ({'proxyjump': 'gateway.invalid', 'proxycommand': 'none'}, False),
+])
 @pytest.mark.parametrize('paramiko', [False, True])
-def test_unlinked_interactive_host_retains_backend_preference(attempt, monkeypatch, manual, paramiko):
+def test_unlinked_interactive_host_retains_backend_preference(attempt, monkeypatch, options, native_jump, paramiko):
     from ophion.gtkui.controllers import session_initialization
     from ophion.gtkui.controllers.session_controller import SessionController
 
     state = attempt
-    row = state.store.add_host(NewHost(state.jump.group_id, 'ordinary', hostname='ordinary.invalid',
-                                      options={'proxyjump': 'gateway.invalid'} if manual else {}))
+    row = state.store.add_host(NewHost(state.jump.group_id, 'ordinary', hostname='ordinary.invalid', options=options))
     state.manager.refresh()
     host = next(host for group in state.manager.tree.values() for child in group.values()
                 for host in child.hosts if host.id == row.id)
@@ -644,6 +648,35 @@ def test_unlinked_interactive_host_retains_backend_preference(attempt, monkeypat
     monkeypatch.setattr(controller, 'open_host_paramiko', connector)
     monkeypatch.setattr(session_initialization, 'open_native', native)
     assert controller.open_ssh_host(host) == host.alias
-    assert connector.call_count == int(paramiko)
-    assert native.call_count == int(not paramiko)
-    state.credentials.resolve_host_credentials.assert_called_once_with(host)
+    assert connector.call_count == int(paramiko and not native_jump)
+    assert native.call_count == int(not paramiko or native_jump)
+    if native_jump:
+        state.credentials.host_with_resolved_identity.assert_called_once_with(host)
+        state.credentials.resolve_host_credentials.assert_not_called()
+        state.provider.assert_not_called()
+    else:
+        state.credentials.resolve_host_credentials.assert_called_once_with(host)
+
+
+@pytest.mark.parametrize("manual", [False, True])
+@pytest.mark.parametrize("prompts", [("target",), ("jump", "middle", "target")])
+def test_inconsistent_prompt_count_cannot_install_a_saved_password_channel(attempt, monkeypatch, manual, prompts):
+    state = attempt
+    if manual:
+        from ophion.inventory.route_validation import host_entry
+        row = state.store.add_host(NewHost(state.jump.group_id, "manual", hostname="target.invalid",
+                                           options={"proxyjump": "hop.invalid"}))
+        state.tab.host = state.tab._host = host_entry(row)
+        state.module.bind(state.controller, state.tab.host, state.provider)
+        monkeypatch.setattr(state.module, "prepare_manual", state.prepare)
+    state.bindings[state.tab.host.id] = SimpleNamespace(id="saved-target")
+    state.bindings[state.jump.id] = SimpleNamespace(id="saved-hop")
+    state.lease.proxy_commands = (("ssh",),)
+    state.lease.password_prompts = prompts
+    channel = Mock()
+    monkeypatch.setattr(state.module, "PasswordRequests", channel)
+    assert state.module.start(state.tab)
+    complete(state)
+    channel.assert_not_called()
+    state.launch.assert_called_once_with(state.tab, state.lease.argv)
+    state.provider.assert_not_called()

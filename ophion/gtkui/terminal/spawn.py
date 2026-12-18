@@ -191,11 +191,11 @@ class TabSpawn(Component):
 
         def _on_spawn_finish(_term: self._g.Vte.Terminal, pid: int, error: self._g.Optional[self._g.GLib.Error], _user_data) -> None:
             if error:
-                connection_lifecycle.native_failure(self._tab, "SSH process failed to start", -1)
+                connection_lifecycle.native_launch_failed(self._tab, missing_pid=False)
                 _defer_closed(self, alias)
                 return
             if pid <= 0:
-                connection_lifecycle.native_failure(self._tab, "SSH process exited immediately", -1)
+                connection_lifecycle.native_launch_failed(self._tab, missing_pid=True)
                 _defer_closed(self, alias)
                 return
             self._tab._child_pid = pid

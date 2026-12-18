@@ -1,4 +1,4 @@
-"""Prepare a native linked SSH attempt against its original personal Store.
+"""Prepare a native routed SSH attempt against its original credential authority.
 
 SQLite and credential metadata stay on the owner thread. Only OpenSSH
 configuration preparation runs on the worker. One lease belongs to one attempt.
@@ -18,9 +18,11 @@ from ...inventory.linked_routes import FIELD, MAX_HOPS, RouteError, RouteGraph
 from ...inventory.manager import StoreConfigManager, entry_options
 from ...inventory.store import InventoryError
 from ...linked_route_guard import unsupported
-from ...linked_ssh import LinkedConfigError, LinkedSSHError, prepare
+from ...linked_ssh import LinkedConfigError, LinkedSSHError, ManualNativeRequired, prepare, prepare_manual
 from ...local_shell import terminal_env
 from ...secure_store import SecureStoreError
+from ...ssh_command import build_ssh_command, manual_jump
+from . import manual_identity, temporary_connection
 from ..tasks import run_task
 from ..terminal import connection_lifecycle, route_trust
 from ..terminal.linked_attempt import Attempt, release
@@ -77,6 +79,10 @@ class _Authority:
         if not unsupported(dest):
             if unsupported(original):
                 raise _changed()
+            if manual_jump(dest) and dest.protocol == "ssh":
+                return _credential_route(self.credentials, self.registry, dest, ())
+            if manual_jump(original):
+                raise _changed()
             return None
         if dest.protocol != "ssh":
             raise RouteError(_("Only an SSH terminal can open a linked Inventory route."))
@@ -99,29 +105,41 @@ class _Authority:
         hops = RouteGraph(rows.values()).resolve(dest)
         if not hops:
             raise _changed()
-        bound = []
-        identities = []
-        for host in (*hops, dest):
-            perms = self.credentials.permissions_for_host(host)
-            if not perms.get("can_view", True) or not perms.get("can_connect", True):
-                raise RouteError(_("Inventory permissions prevent connecting through this route."))
-            credential = self.credentials.credential_for_host(host)
-            binding = self.registry.binding_for_host(host.id)
-            if binding != (credential.id if credential else None):
+        return _credential_route(self.credentials, self.registry, dest, hops)
+
+    def read_password(self, host, binding):
+        return read_bound_password(self.registry, host.id, binding)
+
+
+def _credential_route(credentials, registry, dest, hops):
+    """Capture metadata only. Manual intermediaries have no Inventory bindings."""
+    bound = []
+    identities = []
+    for host in (*hops, dest):
+        perms = credentials.permissions_for_host(host)
+        if not perms.get("can_view", True) or not perms.get("can_connect", True):
+            raise RouteError(_("Inventory permissions prevent connecting through this route."))
+        credential = credentials.credential_for_host(host)
+        binding = credential.id if credential else None
+        if not temporary_connection.is_temporary(host):
+            key = host.id or credentials.credential_key(host)
+            if registry.binding_for_host(key) != binding:
                 raise RouteError(_("A saved credential referenced by this route is unavailable."))
-            if host.metadata.get("default_session_profile_id"):
-                profile = self.credentials.profile_for_host(host)
-                if profile is None or profile.env_vars:
-                    raise RouteError(_("This route requires a session profile that cannot be applied safely."))
-            bound.append(binding)
-            identities.append(self.credentials.host_with_resolved_identity(host))
-        return _Route(identities[-1], tuple(identities[:-1]), tuple(bound))
+        if host.metadata.get("default_session_profile_id"):
+            profile = credentials.profile_for_host(host)
+            if profile is None or (hops and profile.env_vars):
+                raise RouteError(_("This route requires a session profile that cannot be applied safely."))
+        bound.append(binding)
+        identities.append(credentials.host_with_resolved_identity(host))
+    return _Route(identities[-1], tuple(identities[:-1]), tuple(bound))
 
 
 def bind(controller, host, provider):
     """Attach the originating Store to a new, session-private deferred provider."""
     if host.id and isinstance(controller.win.manager, StoreConfigManager):
         provider.inventory_route = _Authority(controller, host)
+    elif manual_jump(host):
+        provider.manual_route = manual_identity.bind(controller, host, provider, _credential_route)
     return provider
 
 
@@ -131,7 +149,8 @@ def needs_manual(host, provider):
     authority = getattr(provider, "inventory_route", None)
     if isinstance(authority, _Authority):
         try:
-            return unsupported(authority.read(host.id))
+            current = authority.read(host.id)
+            return unsupported(current) or bool(manual_jump(current))
         except (RouteError, DatabaseError, InventoryError):
             return True  # start() presents the failure without resolving a password.
     return False
@@ -142,7 +161,7 @@ def launch(tab, argv):
     # Never compose LocalCommand from a tab's possibly obsolete HostEntry.
     marker = new_marker_path()
     extra, method = sentinel_options({}, marker)
-    tab._marker, tab._auth_method = marker, method
+    tab._marker, tab._auth_method = marker if extra else None, method
     env = [f"{key}={value}" for key, value in terminal_env(os.environ).items()]
     route_trust.start(tab, with_sentinel(argv, extra), env)
 
@@ -153,7 +172,12 @@ def _fail(tab, exc):
     configuration = isinstance(exc, LinkedConfigError)
     guidance = (_("Correct the reported SSH configuration, then reopen the Inventory host.") if configuration else
                 _("Review the destination and its linked jump hosts before retrying."))
-    failure = Failure("route", _("Inventory route unavailable"), reason,
+    title = _("Inventory route unavailable")
+    manual = getattr(tab, "_resolved_manual_jump", None)
+    if manual is True or (manual is None and manual_jump(tab._host)):
+        title = _("Manual SSH route unavailable")
+        guidance = _("Review the manual jump specification and SSH configuration.")
+    failure = Failure("route", title, reason,
                       guidance, reason, retry_allowed=not configuration)
     connection_lifecycle.failed(tab, failure)
     connection_lifecycle.closed(tab, False)
@@ -161,17 +185,23 @@ def _fail(tab, exc):
 
 def start(tab) -> bool:
     """Consume a linked attempt before the ordinary password provider is called."""
-    authority = getattr(getattr(tab, "_password_provider", None), "inventory_route", None)
+    provider = getattr(tab, "_password_provider", None)
+    authority = getattr(provider, "inventory_route", None)
+    if not isinstance(authority, _Authority):
+        authority = getattr(provider, "manual_route", None)
     host = tab._host
     try:
-        if not isinstance(authority, _Authority):
+        if not isinstance(authority, (_Authority, manual_identity.Authority)):
             if unsupported(host):
                 raise RouteError(_("This linked route requires its original personal Inventory Store."))
             return False
         route = authority.snapshot(host)
         if route is None:
             return False
-        if getattr(getattr(tab, "_profile", None), "env_vars", None):
+        manual = not route.hops
+        tab._resolved_manual_jump = manual
+        profile_env = dict(getattr(getattr(tab, "_profile", None), "env_vars", None) or {})
+        if profile_env and not manual:
             raise RouteError(_("Linked routes cannot use session-profile environment overrides."))
     except (RouteError, DatabaseError, InventoryError, SecureStoreError, OSError) as exc:
         _fail(tab, exc)
@@ -187,7 +217,18 @@ def start(tab) -> bool:
                 and tab._linked_attempt is attempt and getattr(tab, "_connection_failure", None) is None)
 
     def configure():
-        attempt.retain(prepare(route.destination, route.hops, cancelled=lambda: attempt.closed))
+        if manual:
+            try:
+                lease = prepare_manual(route.destination, cancelled=lambda: attempt.closed)
+            except ManualNativeRequired:
+                return _("The route uses native SSH configuration. Enter SSH passwords manually.")
+            if profile_env:
+                lease.close()
+                return _("The session profile uses a custom environment. Enter SSH passwords manually.")
+        else:
+            lease = prepare(route.destination, route.hops, cancelled=lambda: attempt.closed)
+        attempt.retain(lease)
+        return None
 
     def password(index):
         def check():
@@ -195,12 +236,15 @@ def start(tab) -> bool:
                     or authority.snapshot(host) != route):
                 raise _changed()
         check()
-        binding = route.bindings[index]
-        leg = (*route.hops, route.destination)[index]
+        if manual and index != len(attempt.lease.password_prompts) - 1:
+            raise _changed()
+        position = -1 if manual else index
+        binding = route.bindings[position]
+        leg = (*route.hops, route.destination)[position]
         if binding is None:
             return None
         try:
-            secret = read_bound_password(authority.registry, leg.id, binding)
+            secret = authority.read_password(leg, binding)
         except CredentialConflictError:
             raise _changed() from None
         except SecureStoreError:
@@ -230,24 +274,45 @@ def start(tab) -> bool:
         else:
             attempt.finish_passwords()
 
-    def ready(_result):
+    def ready(native_notice):
         if not current():
             attempt.close()
             return
         try:
             if authority.snapshot(host) != route:
                 raise _changed()
+            attempt.has_bound_credential = any(route.bindings)
+            if manual and native_notice:
+                # Secure inspection could not represent a local SSH feature. Run
+                # the complete original route on its tty, without a secret channel.
+                attempt.auth_notice = native_notice
+                # Effective local-command policy has not been proven compatible
+                # with a marker. Preserve OpenSSH's own configuration unchanged.
+                tab._marker, tab._auth_method = None, "none"
+                env = terminal_env(os.environ) | profile_env
+                route_trust.start(tab, build_ssh_command(route.destination),
+                                  [f"{key}={value}" for key, value in env.items()])
+                return
             if not attempt.lease.sentinel_allowed:
                 raise RouteError(_("This SSH configuration disallows the login marker required for linked routes."))
             endpoint = getattr(attempt.lease, "destination_endpoint", None)
             if endpoint is not None:
                 tab._linked_destination = (route.destination.alias, *endpoint)
-            attempt.has_bound_credential = any(route.bindings)
+            if manual:
+                tab._connection_timeout = getattr(attempt.lease, 'destination_timeout', None)
             expected = getattr(attempt.lease, 'password_prompts', ())
-            if len(expected) == len(route.bindings):
+            prompts = ()
+            if manual:
+                # The prepared chain exposes exactly one credential-eligible
+                # position: its final destination. The broker checks the process.
+                if not route.bindings[-1]:
+                    attempt.auth_notice = _("The destination has no assigned Credential. Enter any SSH passwords manually.")
+                elif len(expected) == len(attempt.lease.proxy_commands) + 1 and not any(expected[:-1]):
+                    prompts = tuple(expected)
+            elif len(expected) == len(route.bindings):
                 prompts = tuple(prompt if binding else None for prompt, binding in zip(expected, route.bindings))
-                if any(prompts):
-                    attempt.password_requests = PasswordRequests(attempt.lease, prompts, password, stop_passwords)
+            if any(prompts):
+                attempt.password_requests = PasswordRequests(attempt.lease, prompts, password, stop_passwords)
             launch(tab, attempt.lease.argv)
         except (RouteError, DatabaseError, InventoryError, SecureStoreError, OSError, ValueError) as exc:
             _fail(tab, exc)
