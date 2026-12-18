@@ -88,6 +88,14 @@ def has_proxy_route(host: HostEntry) -> bool:
     return (proxy or jump or "none").lower() != "none"
 
 
+def manual_jump(host: HostEntry) -> str | None:
+    """Explicit -J route as selected by build_connection_option_args."""
+    if _lookup_option(host.options, "proxycommand", "proxy_command"):
+        return None
+    jump = _lookup_option(host.options, "proxyjump", "proxy_jump", "jump_host")
+    return jump if jump and jump.lower() != "none" else None
+
+
 def build_connection_option_args(options: Mapping[str, Any], *, port_flag: str = "-p") -> List[str]:
     """Return SSH-compatible option argv entries for a host option mapping."""
 

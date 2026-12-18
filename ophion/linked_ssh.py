@@ -18,6 +18,7 @@ import tempfile
 from typing import Callable, Sequence
 
 from .config import HostEntry
+from .manual_jump import parse_chain, validate_native
 from .linked_password_policy import password_client_supported, password_prompt
 from .ssh_command import build_ssh_command
 from .ssh_config_tokens import ConfigSyntaxError, Directive, parse_line
@@ -32,6 +33,13 @@ class LinkedConfigError(LinkedSSHError):
     """The configuration must change before preparing this route again."""
 
 
+class ManualNativeRequired(LinkedSSHError):
+    """Launch the original native -J terminal with no saved-password channel."""
+
+    def __init__(self, *_args) -> None:
+        super().__init__('This Manual route requires the original native OpenSSH configuration.')
+
+
 _MAX_CONFIG_FILES = 128
 _MAX_CONFIG_BYTES = 4 * 1024 * 1024
 _MAX_FILE_BYTES = 1024 * 1024
@@ -40,6 +48,7 @@ _MAX_FILE_BYTES = 1024 * 1024
 class _Preparation:
     def __init__(self, cancelled: Callable[[], bool] | None) -> None:
         self.cancelled = cancelled
+        self.manual = False
         self.files = 0
         self.bytes = 0
         self.locations: dict[Path, list[str]] = {}
@@ -72,7 +81,7 @@ class _Preparation:
 _ALLOWED = frozenset('''host hostname user port addressfamily bindaddress bindinterface
 identityfile certificatefile identityagent identitiesonly pubkeyauthentication
 passwordauthentication kbdinteractiveauthentication preferredauthentications
-hostbasedauthentication gssapiauthentication batchmode numberofpasswordprompts
+hostbasedauthentication gssapiauthentication gssapidelegatecredentials batchmode numberofpasswordprompts
 stricthostkeychecking userknownhostsfile globalknownhostsfile hashknownhosts
 checkhostip hostkeyalias hostkeyalgorithms revokedhostkeys verifyhostkeydns
 updatehostkeys fingerprintHash visualhostkey casignaturealgorithms
@@ -82,6 +91,7 @@ serveraliveinterval serveralivecountmax tcpkeepalive loglevel rekeylimit
 ipqos escapechar requesttty sendenv setenv addkeystoagent securitykeyprovider
 proxycommand proxyjump proxyusefdpass forwardx11 forwardagent tunnel permitlocalcommand canonicalizehostname controlmaster controlpath controlpersist'''.lower().split())
 _INERT = {'forwardx11': {'no', 'false'}, 'forwardagent': {'no', 'false'},
+          'gssapidelegatecredentials': {'no', 'false'},
           'tunnel': {'no', 'false'}, 'permitlocalcommand': {'no', 'false'},
           'canonicalizehostname': {'no', 'false'}, 'controlmaster': {'no', 'false'},
           'controlpath': {'none'}, 'controlpersist': {'no', 'false', '0'}}
@@ -108,27 +118,27 @@ def _parse(line: str, source: str):
         raise LinkedConfigError(f'{where}: invalid SSH directive syntax or quoting.') from None
 
 
-def _check_option(directive: Directive, where: str) -> None:
+def _check_option(directive: Directive, where: str, unsupported=LinkedConfigError) -> None:
     key, args = directive.keyword, directive.tokens
-    if key not in _ALLOWED:
-        if key == 'match':
-            raise LinkedConfigError(f'{where}: conditional Match evaluation is unsupported in linked routes.')
-        if key in {'localcommand', 'remotecommand', 'knownhostscommand', 'pkcs11provider'}:
-            raise LinkedConfigError(f'{where}: command and provider execution is prohibited in linked routes.')
-        raise LinkedConfigError(f'{where}: directive is outside the supported linked-route configuration.')
     if not args:
         raise LinkedConfigError(f'{where}: missing SSH option value.')
+    if key not in _ALLOWED:
+        if key == 'match':
+            raise unsupported(f'{where}: conditional Match evaluation is unsupported in linked routes.')
+        if key in {'localcommand', 'remotecommand', 'knownhostscommand', 'pkcs11provider'}:
+            raise unsupported(f'{where}: command and provider execution is prohibited in linked routes.')
+        raise unsupported(f'{where}: directive is outside the supported linked-route configuration.')
     if key in _INERT and (len(args) != 1 or args[0].lower() not in _INERT[key]):
-        raise LinkedConfigError(f'{where}: linked routes require this option to be disabled.')
+        raise unsupported(f'{where}: linked routes require this option to be disabled.')
     if key == 'sendenv' and any(item not in {'LANG', 'LC_*', 'TERM', 'COLORTERM', 'NO_COLOR'} for item in args):
-        raise LinkedConfigError(f'{where}: unsupported environment forwarding in linked route.')
+        raise unsupported(f'{where}: unsupported environment forwarding in linked route.')
     if key == 'permitlocalcommand':
-        raise LinkedConfigError(f'{where}: explicit local-command policy is incompatible with the authentication sentinel.')
+        raise unsupported(f'{where}: explicit local-command policy is incompatible with the authentication sentinel.')
     if key == 'identityagent' and (len(args) != 1 or (args[0] != 'none' and (
             not args[0].startswith('/') or any(c in args[0] for c in '$%~')))):
-        raise LinkedConfigError(f'{where}: dynamic identity-agent configuration is unsupported.')
+        raise unsupported(f'{where}: dynamic identity-agent configuration is unsupported.')
     if key in {'setenv', 'securitykeyprovider'}:
-        raise LinkedConfigError(f'{where}: environment or provider directives are unsupported in linked routes.')
+        raise unsupported(f'{where}: environment or provider directives are unsupported in linked routes.')
 
 
 def _included_files(patterns, root, preparation, where):
@@ -137,13 +147,13 @@ def _included_files(patterns, root, preparation, where):
     for pattern in patterns:
         preparation.check()
         if '%' in pattern or '$' in pattern:
-            raise LinkedConfigError(f'{where}: dynamic SSH Include paths are unsupported.')
+            raise (ManualNativeRequired if preparation.manual else LinkedConfigError)(f'{where}: dynamic SSH Include paths are unsupported.')
         # OpenSSH passes the decoded path to POSIX glob, which has another
         # escape layer. Python glob treats backslashes as filename characters.
         # Do not approximate escaped bracket expressions or POSIX classes.
         if ('[[:' in pattern or '[[.' in pattern or '[[=' in pattern or '[^' in pattern
                 or re.search(r'(?<!\\)\[[^\]]*\\', pattern) or pattern.endswith('\\')):
-            raise LinkedConfigError(f'{where}: unsupported SSH Include glob expression.')
+            raise (ManualNativeRequired if preparation.manual else LinkedConfigError)(f'{where}: unsupported SSH Include glob expression.')
         try:
             expanded = root / Path(pattern).expanduser()
         except RuntimeError:
@@ -209,7 +219,7 @@ def _snapshot(path: Path, include_root: Path, directory: Path, preparation: _Pre
                 line = ('ProxyCommand /usr/bin/false' if key == 'proxycommand'
                         else 'ProxyJump ophion-linked-conflict.invalid')
         else:
-            _check_option(directive, where)
+            _check_option(directive, where, ManualNativeRequired if preparation.manual else LinkedConfigError)
             line = key + ' ' + _option_arguments(directive)
         result.append(line)
         origins.append(where)
@@ -299,6 +309,7 @@ class Lease:
         self.password_client: os.stat_result | None = None
         self.proxy_commands: tuple[tuple[str, ...], ...] = ()
         self.destination_endpoint: tuple[str, int, str] | None = None
+        self.destination_timeout: int | None = None
 
     def close(self) -> None:
         if not self._closed:
@@ -414,10 +425,48 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
     preparation = _Preparation(cancelled)
     preparation.check()
     legs = _explicit_legs(destination, hops)
+    return _prepare_legs(legs, preparation, user_config, system_config, ssh)
+
+
+def prepare_manual(destination: HostEntry, *, user_config: Path | None = None,
+                   system_config: Path | None = None, ssh: str | None = None,
+                   cancelled: Callable[[], bool] | None = None) -> Lease:
+    """Prepare explicit Manual -J, or require its unchanged native TTY fallback."""
+    preparation = _Preparation(cancelled)
+    preparation.manual = True
+    preparation.check()
+    if destination.protocol != 'ssh' or 'proxy_jump_ids' in destination.metadata:
+        raise LinkedConfigError('Manual ProxyJump requires an unlinked SSH destination.')
+    jumps = [(key, value) for key, value in destination.options.items()
+             if str(key).strip().lower() in {'proxyjump', 'proxy_jump', 'jump_host'}]
+    if len(jumps) != 1 or destination.option('proxycommand', 'proxy_command'):
+        raise LinkedConfigError('Manual ProxyJump requires exactly one explicit -J route and no ProxyCommand.')
+    chain = str(jumps[0][1]).strip()
+    try:
+        hops = parse_chain(chain)
+    except ValueError:
+        raise LinkedConfigError('Invalid or unsafe explicit Manual ProxyJump route.') from None
+    clean = HostEntry(destination.alias, options={key: value for key, value in destination.options.items()
+                                                 if key != jumps[0][0]})
+    legs = [_leg(host, marker=False, scope=_scope(index, len(hops)))
+            for index, host in enumerate((*hops, clean))]
+    prefixes = [','.join(chain.split(',')[:index]) for index in range(len(legs))]
+    return _prepare_legs(legs, preparation, user_config, system_config, ssh, prefixes)
+
+
+def _prepare_legs(legs, preparation, user_config, system_config, ssh, manual_prefixes=None) -> Lease:
     program = shutil.which(ssh or 'ssh')
     if program is None:
         raise LinkedSSHError('OpenSSH is unavailable.')
     program = str(Path(program).resolve())
+    if manual_prefixes is not None:
+        preparation.check()
+        # Grammar only: use a noncolliding synthetic -G target and no user config.
+        probe = 'ophion-manual-validation.invalid'
+        while any(target.rsplit('@', 1)[-1] == probe for target, _ in legs):
+            probe = 'x-' + probe
+        _manual_native(program, '/dev/null', manual_prefixes[-1], probe)
+        preparation.check()
     user = Path(user_config) if user_config is not None else Path.home() / '.ssh' / 'config'
     system = Path(system_config) if system_config is not None else Path('/etc/ssh/ssh_config')
     preparation.check()
@@ -441,21 +490,28 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
             path.touch(mode=0o600)
             path.write_text(base, encoding='utf-8')
             preparation.check()
-            scope = _scope(index, len(hops))
+            scope = _scope(index, len(legs) - 1)
             origins = [_location(scope + ' Inventory options', line.partition(' ')[0].lower())
                        for line in explicit.split('\n') if line]
             preparation.locations[path] = [scope, *origins, *original_lines]
             before = _inspect(program, path, target, preparation, scope)
-            prompts.append(password_prompt(before))
+            prompts.append(None if manual_prefixes is not None and index < len(legs) - 1 else password_prompt(before))
             preparation.check()
             lease.destination_endpoint = (before['hostname'][0], int(before['port'][0]), before['user'][0])
+            if index == len(legs) - 1:
+                timeout = before.get('connecttimeout', ['none'])[0]
+                if timeout.isascii() and timeout.isdecimal() and len(timeout) <= 10:
+                    lease.destination_timeout = int(timeout) or None
             if before.get('proxyusefdpass', ['no']) != ['no']:
-                raise LinkedConfigError(f'{scope} (proxyusefdpass): file descriptor proxying is unsupported.')
+                raise (ManualNativeRequired if preparation.manual else LinkedConfigError)(f'{scope} (proxyusefdpass): file descriptor proxying is unsupported.')
             for key in ('proxyjump', 'proxycommand'):
                 if before.get(key):
                     sources = preparation.route_sources.get(key, [])
                     origin = sources[0] if len(sources) == 1 else key
-                    raise LinkedConfigError(f'{scope}: Effective SSH route from {origin} conflicts with Inventory links.')
+                    raise (ManualNativeRequired if preparation.manual else LinkedConfigError)(f'{scope}: Effective SSH route from {origin} conflicts with Inventory links.')
+            if manual_prefixes is not None and manual_prefixes[index]:
+                _manual_native(program, str(path), manual_prefixes[index], target)
+                preparation.check()
             if previous is not None:
                 prior_path, prior_target = previous
                 prefix = (program, '-F', str(prior_path), '-W')
@@ -481,8 +537,19 @@ def prepare(destination: HostEntry, hops: Sequence[HostEntry], *,
             lease.password_client = password_client_supported(program)
             if lease.password_client:
                 lease.password_prompts = tuple(prompts)
+        if manual_prefixes is not None and not lease.password_client:
+            lease.password_prompts = tuple(None for _ in legs)
         preparation.check()
         return lease
     except BaseException:
         lease.close()
         raise
+
+
+def _manual_native(program, config, chain, target):
+    try:
+        validate_native(program, config, chain, target)
+    except ValueError:
+        raise LinkedConfigError('OpenSSH rejected the explicit Manual ProxyJump route.') from None
+    except (OSError, subprocess.SubprocessError):
+        raise LinkedSSHError('Could not validate the explicit Manual ProxyJump route.') from None
