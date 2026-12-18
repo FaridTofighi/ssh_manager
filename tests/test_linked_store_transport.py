@@ -31,8 +31,8 @@ from tests.test_proxyjump_route import Route
 
 @pytest.fixture
 def session(tmp_path, monkeypatch, request):
-    # Exercise the native TTY fallback when a process-authenticated helper is
-    # unavailable. Saved-secret launches use the real GLib/PTY tests separately.
+    # An unreviewed client permits already trusted keys and native password
+    # entry only. Reviewed-client trust decisions have separate transport tests.
     monkeypatch.setattr("ophion.linked_ssh.password_client_supported", lambda _program: None)
     env = {"HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path), "LC_ALL": "C",
            "PATH": os.defpath, "SSHPASS": "synthetic-must-be-removed"}
@@ -146,22 +146,31 @@ def session(tmp_path, monkeypatch, request):
         read_password.assert_not_called()
 
 
+def seed_exact_route_keys(route):
+    """Establish fixture trust before launching a known-only legacy client."""
+    for index in range(len(route.nodes)):
+        route.seed(index)
+    route.keys(range(len(route.nodes)))
+    return route.known.read_bytes()
+
+
 def test_store_link_real_ssh_reconnect_and_missing_hop(session):
     route, tab = session.route, session.tab
     hop, destination = route.nodes[0][1], route.nodes[1][1]
     configs = session.configs
+    known_before = seed_exact_route_keys(route)
     first = session.connect(tab)
     for index in (0, 1):
-        route.trust(first, index)
         route.authenticate(first, index)
     route.success(first)
     route.keys([0, 1])
     assert tab._marker.is_file()
+    assert route.known.read_bytes() == known_before
 
     # Simulate the same bastion moving ports, keeping its real host key.
     # The original endpoint remains live so use of stale settings is observable.
-    known_before = route.known.read_bytes()
     moved = session.move_jump()
+    assert moved.host_key == hop.host_key
     second = session.connect(tab)
     assert configs[1] != configs[0] and not configs[0].exists()
     route.authenticate(second, 0)
@@ -190,12 +199,12 @@ def test_store_link_real_ssh_reconnect_and_missing_hop(session):
 
 def test_split_reads_changed_store_with_its_own_provider_and_leaves_parent_live(session):
     route, parent = session.route, session.tab
+    known_before = seed_exact_route_keys(route)
     split_connection.bind_split_connection(session.owner, parent, session.target, parent._password_provider,
                                            Mock(side_effect=AssertionError("unexpected permission override")))
     parent_command = 'printf PARENT_READY; IFS= read -r answer && printf "PARENT_ACK_%s" "$answer"'
     first = session.connect(parent, parent_command)
     for index in (0, 1):
-        route.trust(first, index)
         route.authenticate(first, index)
     first.expect_exact("PARENT_READY")
     parent_attempt, parent_generation = parent._linked_attempt, parent._connection_generation
@@ -227,6 +236,7 @@ def test_split_reads_changed_store_with_its_own_provider_and_leaves_parent_live(
     first.expect(pexpect.EOF)
     first.close()
     assert first.exitstatus == 0
+    assert route.known.read_bytes() == known_before
 
 
 @pytest.fixture
@@ -325,6 +335,7 @@ def finish_shell(child):
 def test_selected_saved_inherited_route_opens_native_interactive_shell(session, selected, shell_requests,
                                                                       prefer_paramiko):
     route = session.route
+    known_before = seed_exact_route_keys(route)
     selected.win._settings.use_paramiko_vte = prefer_paramiko
     assert selected.host is not session.target
     selected.win.sessions.connect_selected()
@@ -337,10 +348,10 @@ def test_selected_saved_inherited_route_opens_native_interactive_shell(session, 
     process = session.children[0]
     assert page._child_pid == process.pid and page._session_active
     for index in range(3):
-        route.trust(process, index)
         route.authenticate(process, index)
     finish_shell(process)
     route.keys(range(3))
+    assert route.known.read_bytes() == known_before
     servers = [node[1] for node in route.nodes]
     assert shell_requests == [servers[-1]] and servers[-1].pty_requests == 1
     assert [server.password_attempts for server in servers] == [1, 1, 1]
@@ -349,7 +360,6 @@ def test_selected_saved_inherited_route_opens_native_interactive_shell(session, 
         assert set(origin.forwards.values()) == {("127.0.0.1", target.port)}
     assert page._marker.is_file()
     if prefer_paramiko:
-        known_before = route.known.read_bytes()
         moved = session.move_jump()
         old_attempt = page._linked_attempt
         # The PTY process has exited. Supply the idle VTE resource state to
@@ -423,6 +433,7 @@ def test_selected_route_uses_literal_hash_in_included_trust_path(session, select
     rule = f'UserKnownHostsFile "{default_known}"'
     assert original.count(rule) == 1
     route.config.write_text(original.replace(rule, f'Include "{included}"'))
+    known_before = seed_exact_route_keys(route)
     selected.win.sessions.connect_selected()
     page, = selected.pages
     configure, callbacks = session.tasks.pop()
@@ -435,9 +446,9 @@ def test_selected_route_uses_literal_hash_in_included_trust_path(session, select
     assert page._connection_failure is None, page._connection_failure
     child, = session.children
     jump, destination = (node[1] for node in route.nodes)
-    route.trust(child, 0)
     if deny_jump:
         child.expect_exact(f"{route.nodes[0][2]}@{route.nodes[0][4]}'s password:")
+        assert "Are you sure you want to continue connecting" not in child.before
         child.sendline("synthetic-denied")
         child.expect_exact("Permission denied")
         child.expect(pexpect.EOF)
@@ -446,15 +457,14 @@ def test_selected_route_uses_literal_hash_in_included_trust_path(session, select
         assert not jump.forwards and not destination._transports
         assert destination.password_attempts == destination.sessions_opened == 0
         assert not shell_requests and not page._marker.exists()
-        route.keys([0])
     else:
         route.authenticate(child, 0)
-        route.trust(child, 1)
         route.authenticate(child, 1)
         finish_shell(child)
         assert set(jump.forwards.values()) == {("127.0.0.1", destination.port)}
         assert jump.password_attempts == destination.password_attempts == 1
         assert shell_requests == [destination] and destination.pty_requests == 1
         assert page._marker.is_file()
-        route.keys([0, 1])
+    route.keys([0, 1])
+    assert route.known.read_bytes() == known_before
     assert not default_known.exists() and not (route.root / "known").exists()

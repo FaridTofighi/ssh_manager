@@ -1,31 +1,28 @@
 """Compare native password ownership across a checked route edit on one Store UUID.
 
 Real CredentialStore with an in-memory keyring, CredentialController, session
-preparation, TabSpawn, OpenSSH and sshpass. Both keys are pretrusted. The
-headless ports run preflight and linked preparation synchronously. Automatic
+preparation, TabSpawn and OpenSSH. Both keys are pretrusted. The headless
+ports run private route preparation synchronously. Automatic direct and
 linked login uses a real VTE PTY and the GLib owner context. A fixed remote printf proves login.
 """
 from contextlib import ExitStack
 from functools import partial
 import os
 from pathlib import Path
-import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pexpect
 import pytest
 
-from ophion.gtkui import gtk_terminal
 from ophion.gtkui.controllers import linked_session
 from ophion.gtkui.controllers.credentials_controller import CredentialController
-from ophion.gtkui.terminal.auth import TabAuth
 from ophion.inventory.linked_routes import with_links
 from ophion.inventory.manager import StoreConfigManager
 from ophion.inventory.route_save import capture, save
 from ophion.inventory.route_validation import host_entry
 from ophion.inventory.store import InventoryStore, NewHost
-from ophion.linked_ssh import prepare
+from ophion.linked_ssh import password_client_supported, prepare, prepare_direct
 from tests.test_credentials import make_store
 from tests.test_linked_saved_transport import TerminalPort, attach_terminal, make_page
 from tests.test_proxyjump_route import Route
@@ -60,31 +57,23 @@ def test_bound_destination_direct_and_through_inventory_jump(tmp_path, monkeypat
         monkeypatch.setattr(registry, "get_password", get_password)
         direct, spawn = make_page(owner, destination)
 
-        def direct_arguments():
-            ssh, *args = spawn._ssh_arguments()
-            return [ssh, "-F", str(route.config), *args]
+        class CommandPort(TerminalPort):
+            def spawn_async(self, flags, cwd, argv, envv, *rest):
+                super().spawn_async(flags, cwd, [*argv, "printf LOGIN_OK"], envv, *rest)
 
-        def preflight(argv, envv):
-            result = gtk_terminal.host_key_preflight.launch_check(argv, envv, probe_unknown=True)
-            assert result.state == gtk_terminal.host_key_preflight.KNOWN
-            TabAuth(direct, gtk_terminal)._on_preflight(direct._preflight_generation, result, argv, envv)
-
-        def direct_child(argv, envv):
-            assert argv[:3] == ["sshpass", "-e", "ssh"]
-            env = dict(item.split("=", 1) for item in envv)
-            password_in_environment = bool(env.get("SSHPASS"))
-            assert password_in_environment
-            password_in_arguments = any(env["SSHPASS"] in arg for arg in argv)
-            assert not password_in_arguments
-            done = subprocess.run([*argv, "printf LOGIN_OK"], env=env, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
-            assert done.returncode == 0
-            assert done.stdout == b"LOGIN_OK"
-
-        direct._ssh_arguments = direct_arguments
-        direct._preflight_then_start = preflight
-        direct._start_child = direct_child
+        # The direct half explicitly exercises the reviewed private-channel path.
+        # The linked half below retains its independent unreviewed-client control.
+        assert password_client_supported("/usr/bin/ssh") is not None
+        monkeypatch.setattr(linked_session, "prepare_direct", partial(prepare_direct, user_config=route.config,
+                                                                      system_config=tmp_path / "unused-system"))
+        monkeypatch.setattr(linked_session, "run_task", lambda fn, **kw: kw["on_result"](fn()))
+        direct_terminal = CommandPort([node[3] for node in route.nodes])
+        stack.callback(direct_terminal.close)
+        stack.callback(linked_session.release, direct)
+        attach_terminal(direct, spawn, direct_terminal)
         spawn._spawn()
+        direct_terminal.await_exit()
+        assert direct_terminal.status == 0 and b"LOGIN_OK" in direct_terminal.output
         assert direct._password_source == "credential" and direct._marker.is_file()
         assert get_password.called and all(call.args == (credential_id,) for call in get_password.call_args_list)
         jump_server, target_server = (node[1] for node in route.nodes)
@@ -123,10 +112,6 @@ def test_bound_destination_direct_and_through_inventory_jump(tmp_path, monkeypat
             assert child.exitstatus == 0
 
         if automatic:
-            class CommandPort(TerminalPort):
-                def spawn_async(self, flags, cwd, argv, envv, *rest):
-                    super().spawn_async(flags, cwd, [*argv, "printf LOGIN_OK"], envv, *rest)
-
             terminal = CommandPort([node[3] for node in route.nodes])
             stack.callback(terminal.close)
             attach_terminal(page, linked_spawn, terminal)

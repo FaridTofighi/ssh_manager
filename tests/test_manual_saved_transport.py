@@ -30,6 +30,7 @@ from tests.test_proxyjump_route import Route, fingerprint
 from tests.test_ssh_agent import private_agent
 
 shell_requests = transport.shell_requests
+trust_views = transport.trust_views
 
 
 def _key_config(route, index, *, agent):
@@ -56,8 +57,10 @@ def _key_config(route, index, *, agent):
 
 
 def _submit(terminal, node):
-    _, _, user, secret, alias = node
-    terminal.expect(f"{user}@{alias}'s password:".encode())
+    _, server, user, secret, identity = node
+    # Without HostKeyAlias, OpenSSH omits the port in its password prompt.
+    address = "127.0.0.1" if identity == f"[127.0.0.1]:{server.port}" else identity
+    terminal.expect(f"{user}@{address}'s password:".encode())
     terminal.output.clear()
     os.write(terminal.pty.get_fd(), secret.encode() + b"\n")
 
@@ -172,6 +175,7 @@ def scenario(request, monkeypatch):
         registry.bind_host(decoy.id, registry.add("Unselected account", first_user, decoy_secret).id)
         win = SimpleNamespace(manager=StoreConfigManager(store), _credential_store=registry, closing=False,
                               _notify=Mock(), _settings=SimpleNamespace(use_paramiko_vte=mode == "agent"))
+        win.connect = win.disconnect = Mock()
         win.creds = CredentialController(win)
         win.sessions = SessionController(win)
         current = host_entry(store.get_host(row.id))
@@ -186,7 +190,8 @@ def scenario(request, monkeypatch):
             assert password_service is win.creds
             tab, spawn = transport._prepared_page(host, password_provider)
             tab._profile = profile
-            tab.connect = Mock()
+            tab.connect = tab.disconnect = Mock()
+            tab._parent_window = lambda: win
             transport.attach_terminal(tab, spawn, terminal)
             tab._ssh_arguments = spawn._ssh_arguments
             stack.callback(linked_session.release, tab)
@@ -316,30 +321,35 @@ def test_changed_manual_jump_key_stops_before_password_or_forward(scenario):
     assert not tab._marker.exists()
 
 
-@pytest.mark.parametrize("scenario", ["native-fallback", "unbound"], indirect=True)
+@pytest.mark.parametrize("scenario", ["native-fallback"], indirect=True)
+def test_unsupported_manual_policy_stops_before_ssh_trust_or_authentication(scenario, trust_views):
+    case = scenario
+    with case.route.config.open("a") as stream:
+        stream.write(" PermitLocalCommand no\n")
+    config_before = case.route.config.read_bytes()
+    case.route.known.unlink()
+    row, = case.win.tree.selected_hosts()
+    assert case.win.creds.credential_store.binding_for_host(row.id) == case.credential.id
+    case.win.sessions.connect_selected()
+    tab, = case.pages
+    transport._pump_until(lambda: tab._connection_failure is not None, "Unsupported policy was not rejected")
+    assert "host verification" in tab._connection_failure.description
+    assert not tab._connection_failure.retry_allowed
+    assert not case.events and not case.shells and not trust_views.shown
+    assert not any(node[1]._transports for node in case.route.nodes)
+    assert case.terminal.pid is None and not case.route.known.exists()
+    assert case.route.config.read_bytes() == config_before
+
+
+@pytest.mark.parametrize("scenario", ["unbound"], indirect=True)
 def test_manual_native_passwords_reach_shell_without_credential_lookup(scenario, monkeypatch):
     case = scenario
-    config = case.route.config
-    native = case.mode == "native-fallback"
-    if native:
-        with config.open("a") as stream:
-            stream.write(" PermitLocalCommand no\n")
-        original = linked_session.build_ssh_command
-
-        def isolated(host):
-            program, *args = original(host)
-            return [program, "-F", str(config), *args]
-
-        monkeypatch.setattr(linked_session, "build_ssh_command", isolated)
-
-    registry = case.win.creds.credential_store
     row, = case.win.tree.selected_hosts()
-    assert registry.binding_for_host(row.id) == (case.credential.id if native else None)
+    assert case.win.creds.credential_store.binding_for_host(row.id) is None
     legacy = Mock()
     case.win._secure_store = SimpleNamespace(get=legacy)
     launch = Mock(wraps=case.terminal.spawn_async)
     monkeypatch.setattr(case.terminal, "spawn_async", launch)
-
     case.win.sessions.connect_selected()
     tab, = case.pages
     for node in case.route.nodes:
@@ -349,21 +359,13 @@ def test_manual_native_passwords_reach_shell_without_credential_lookup(scenario,
     assert case.terminal.status == 0 and case.shells == [case.route.nodes[-1][1]]
     assert case.events == case.expected(automatic=False)
     legacy.assert_not_called()
-    assert tab._linked_attempt.password_requests is None
     launch.assert_called_once()
     argv, envv = launch.call_args.args[2:4]
     env = dict(item.split("=", 1) for item in envv)
-    assert env["SSH_ASKPASS_REQUIRE"] == "never" and "SSH_ASKPASS" not in env
-    if native:
-        # Exact original argv plus the test's private -F. Even a sentinel
-        # option would override an explicit local-command policy.
-        assert argv == isolated(tab.host)
-        assert argv[argv.index("-J") + 1] == case.specification
-        assert tab._marker is None and tab._auth_method == "none"
-        assert tab._linked_attempt.lease is None
-    else:
-        assert case.terminal.config == tab._linked_attempt.lease.directory / "leg-1.conf"
-        assert tab._marker.is_file() and tab._auth_method == "sentinel"
+    assert env["SSH_ASKPASS_REQUIRE"] == "force" and env["SSH_ASKPASS"]
+    assert "-J" not in argv
+    assert case.terminal.config == tab._linked_attempt.lease.directory / "leg-1.conf"
+    assert tab._marker.is_file() and tab._auth_method == "sentinel"
 
 
 @pytest.mark.parametrize("scenario", ["key"], indirect=True)
@@ -398,25 +400,52 @@ def test_manual_split_authenticates_independently_and_keeps_parent_shell(scenari
     assert case.terminal.status == 0
 
 
-@pytest.mark.parametrize("scenario", ["password"], indirect=True)
-@pytest.mark.parametrize("answer", [b"yes", b"no"])
-def test_unknown_manual_bastion_accepts_local_tty_decision(scenario, answer):
+@pytest.mark.parametrize("scenario", ["literal"], indirect=True)
+@pytest.mark.parametrize("accept", [True, False], ids=["accept", "reject"])
+@pytest.mark.parametrize("use_alias", [False, True], ids=["literal-key-identity", "host-key-alias"])
+def test_unknown_manual_loopback_bastion_uses_native_decision(scenario, accept, trust_views, use_alias):
     case = scenario
+    # The jump is already listening but has accepted no clients. Give it a
+    # fresh ED25519 identity before starting either SSH attempt.
+    key_path = case.route.root / "bastion_host_key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)],
+                   stdin=subprocess.DEVNULL, check=True, timeout=5)
+    jump = case.route.nodes[0][1]
+    jump.host_key = paramiko.Ed25519Key.from_private_key_file(str(key_path))
+    if not use_alias:
+        *node, alias = case.route.nodes[0]
+        directive = f" HostKeyAlias {alias}\n"
+        config = case.route.config.read_text()
+        assert config.count(directive) == 1
+        case.route.config.write_text(config.replace(directive, ""))
+        case.route.nodes[0] = (*node, f"[127.0.0.1]:{jump.port}")
     case.route.known.unlink()
     case.route.seed(1)
     known = case.route.known.read_bytes()
     case.win.sessions.connect_selected()
-    terminal = case.terminal
-    terminal.expect(b"(yes/no/[fingerprint])?")
-    assert fingerprint(case.route.nodes[0][1].host_key).encode() in terminal.output
-    assert b"Your reply is hidden. Type it and press Enter." in terminal.output
-    assert case.events == []
-    os.write(terminal.pty.get_fd(), answer + b"\r")
-    if answer == b"no":
-        terminal.await_exit()
-        assert terminal.status == 255 and not case.shells and not case.events
+    tab, = case.pages
+    view = trust_views.next(case, 0)
+    assert view.challenge.algorithm == "ED25519"
+    assert view.route[0] == ("127.0.0.1", jump.port, case.route.nodes[0][2])
+    assert view.parent is tab._parent_window()
+    assert view.display_name is None
+    assert case.events == [] and case.route.known.read_bytes() == known
+    view.respond(accept)
+    if not accept:
+        case.terminal.await_exit()
+        assert case.terminal.status == 255 and not case.shells and not case.events
+        assert tab._connection_failure.kind == "trust" and not tab._connection_failure.retry_allowed
+        assert not case.route.nodes[-1][1]._transports and not tab._marker.exists()
         assert case.route.known.read_bytes() == known
     else:
-        case.check_transport(terminal, automatic=True)
-        assert case.events == case.expected(automatic=True)
+        case.check_transport(case.terminal, automatic=True)
+        assert case.events == case.expected(automatic=True) and tab._marker.is_file()
         case.route.keys([0, 1])
+        persisted = case.route.known.read_bytes()
+        tab._child_pid, tab._session_active = 0, False
+        gtk_terminal.TerminalTab.reconnect(tab)
+        transport._pump_until(lambda: bool(tab._child_pid), "Reconnected SSH did not start")
+        case.check_transport(case.terminal, automatic=True)
+        assert case.events == case.expected(automatic=True) * 2
+        assert case.route.known.read_bytes() == persisted
+    assert len(trust_views.shown) == 1

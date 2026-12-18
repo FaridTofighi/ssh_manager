@@ -24,6 +24,7 @@ from tests.test_ssh_agent import private_agent
 saved = encrypted.saved
 saved_route = transport.saved_route
 shell_requests = transport.shell_requests
+trust_views = transport.trust_views
 
 
 def test_launcher_overwrites_helper_and_shell_environment():
@@ -168,7 +169,7 @@ def test_missing_secret_leaves_only_its_own_password_prompt_manual(saved_route, 
 
 
 @pytest.mark.parametrize("saved_route", ["distinct"], indirect=True)
-def test_pending_trust_expires_before_a_password_is_read(saved_route, monkeypatch):
+def test_pending_trust_expires_before_a_password_is_read(saved_route, monkeypatch, trust_views):
     case = saved_route
     case.route.known.unlink()
     tab = case.tab
@@ -176,7 +177,7 @@ def test_pending_trust_expires_before_a_password_is_read(saved_route, monkeypatc
     presenter = Mock()
     monkeypatch.setattr(connection_errors, "present", presenter)
     tab._begin_connect()
-    case.terminal.expect(b"Are you sure you want to continue connecting")
+    pending = trust_views.next(case, 0)
     attempt = tab._linked_attempt
     requests = attempt.password_requests
     context = transport.GLib.MainContext.default()
@@ -188,7 +189,10 @@ def test_pending_trust_expires_before_a_password_is_read(saved_route, monkeypatc
     case.terminal.await_exit()
     assert case.terminal.status != 0 and not case.events
     assert not case.route.known.exists() and not case.shells and not case.servers[1]._transports
-    assert tab._connection_failure.kind == "route"
+    assert tab._connection_failure.kind == "trust"
+    pending.dismiss.assert_called_once()
+    pending.respond(True)
+    assert not case.route.known.exists() and not case.events
     presenter.assert_called_once()
     assert attempt.closed and tab._linked_attempt is None and requests.channel is None
     assert not requests.socket_path.exists() and not case.terminal.config.exists()

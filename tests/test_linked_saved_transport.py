@@ -15,7 +15,7 @@ import pytest
 
 from ophion.auth_flow import PasswordFlow
 from ophion.gtkui import gtk_terminal
-from ophion.gtkui.controllers import linked_session, session_initialization
+from ophion.gtkui.controllers import connection_errors, linked_session, session_initialization
 from ophion.gtkui.controllers.credentials_controller import CredentialController
 from ophion.gtkui.controllers.session_controller import SessionController
 from ophion.gtkui.controllers.tree import TreeController
@@ -26,6 +26,7 @@ from ophion.inventory.manager import StoreConfigManager
 from ophion.inventory.route_save import capture, save
 from ophion.inventory.route_validation import host_entry
 from ophion.inventory.store import InventoryStore, NewHost
+from ophion.known_hosts import key_type_label
 from ophion.linked_ssh import prepare
 from tests.fake_sftp import _Server
 from tests.test_credentials import make_store
@@ -62,6 +63,76 @@ def _pump_until(predicate, message):
             return
         time.sleep(.002)
     pytest.fail(message)
+
+
+class TrustViews:
+    """Exercise ssh_trust.request with just its GTK presentation port replaced."""
+
+    def __init__(self, ssh_trust, monkeypatch):
+        self.shown = []
+        self.owner_thread = get_ident()
+        self.render = ssh_trust.present
+        self.dialog = None
+        self.label = Mock()
+        gtk = ssh_trust.Gtk
+        self.responses = gtk.ResponseType
+        # Run the actual presentation, including its response/destroy signal mapping,
+        # against widget ports. No display, nested dialog.run() or simulated SSH prompt.
+        monkeypatch.setattr(ssh_trust, "BaseDialog", self.new_dialog)
+        monkeypatch.setattr(ssh_trust, "wrapped_label", self.label)
+        monkeypatch.setattr(ssh_trust, "Gtk", SimpleNamespace(Button=Mock(), Align=gtk.Align,
+                                                              ResponseType=gtk.ResponseType))
+        monkeypatch.setattr(ssh_trust, "present", self.present)
+
+    def new_dialog(self, *args, **kwargs):
+        handlers = {}
+        dialog = Mock()
+        dialog.connect.side_effect = handlers.__setitem__
+        dialog.response.side_effect = lambda response: handlers["response"](dialog, response)
+        dialog.destroy.side_effect = lambda: handlers["destroy"](dialog)
+        self.dialog = dialog
+        return dialog
+
+    def present(self, parent, route, leg, challenge, respond, *, display_name=None):
+        assert get_ident() == self.owner_thread
+        self.label.reset_mock()
+        dismiss = self.render(parent, route, leg, challenge, respond, display_name=display_name)
+        dialog = self.dialog
+        self.label.assert_any_call(f"{challenge.algorithm} fingerprint\n{challenge.fingerprint}")
+        dialog.set_default_response.assert_called_once_with(self.responses.CANCEL)
+        dialog.set_initial_focus.assert_called_once_with(dialog.add_cancel.return_value)
+
+        def choose(accept):
+            dialog.response(self.responses.ACCEPT if accept else self.responses.CANCEL)
+
+        self.shown.append(SimpleNamespace(parent=parent, route=route, leg=leg, challenge=challenge,
+                                          display_name=display_name, respond=choose, dismiss=dismiss))
+        return dismiss
+
+    def next(self, case, index):
+        def visible():
+            case.terminal.drain()
+            assert b"(yes/no/[fingerprint])?" not in case.terminal.output, "Trust fell back to terminal input"
+            assert case.terminal.status is None, "SSH exited before the trust decision"
+            return len(self.shown) > index
+
+        _pump_until(visible, "No native trust view for the requesting SSH process")
+        assert len(self.shown) == index + 1
+        view = self.shown[index]
+        endpoint = case.route.nodes[index]
+        assert view.route == tuple(("127.0.0.1", server.port, user) for _, server, user, _, _ in case.route.nodes)
+        assert view.leg == index
+        assert view.challenge.algorithm == key_type_label(endpoint[1].host_key.get_name())
+        assert view.challenge.fingerprint == fingerprint(endpoint[1].host_key)
+        assert view.challenge.identity == endpoint[4]
+        return view
+
+
+@pytest.fixture
+def trust_views(monkeypatch):
+    from ophion.gtkui.dialogs import ssh_trust
+
+    return TrustViews(ssh_trust, monkeypatch)
 
 
 class TerminalPort:
@@ -182,7 +253,7 @@ def saved_route(request, monkeypatch):
         root = Path(stack.enter_context(TemporaryDirectory(prefix="ophion-auth-")))
         env = {"HOME": str(root), "XDG_RUNTIME_DIR": str(root), "LC_ALL": "C", "PATH": os.defpath}
         stack.enter_context(patch.dict(os.environ, env, clear=True))
-        hops = 2 if request.param in ("multi", "changed-middle") else 1
+        hops = {"multi": 2, "changed-middle": 2, "unknown-multi": 2, "unknown-direct": 0}.get(request.param, 1)
         route = Route(root, stack, hops=hops, aliases=True)
         if request.param == "default":
             config = route.config.read_text()
@@ -198,7 +269,7 @@ def saved_route(request, monkeypatch):
         wrong_jump = request.param == "denied"
         credentials, hosts, secrets, events = [], [], [], []
         for index, (name, server, user, secret, key_alias) in enumerate(route.nodes):
-            if request.param != "unknown":
+            if not request.param.startswith("unknown"):
                 route.seed(index, wrong=request.param == "changed-middle" and index == 1)
             if shared and index:
                 user, secret = route.nodes[0][2:4]
@@ -214,12 +285,16 @@ def saved_route(request, monkeypatch):
             hosts.append(host_entry(row))
 
         *jumps, destination = hosts
-        linked = with_links(destination, [jump.id for jump in jumps])
-        ok, msg = save(manager, capture(manager, group.name, "", destination), linked)
-        assert ok, msg
+        if jumps:
+            linked = with_links(destination, [jump.id for jump in jumps])
+            ok, msg = save(manager, capture(manager, group.name, "", destination), linked)
+            assert ok, msg
+        else:
+            manager.refresh()
         win = SimpleNamespace(manager=manager, _credential_store=registry)
+        win.connect = win.disconnect = Mock()
         win.creds = CredentialController(win)
-        win._settings = SimpleNamespace(use_paramiko_vte=True)
+        win._settings = SimpleNamespace(use_paramiko_vte=bool(jumps))
         win._notify = Mock()
         win.sessions = SessionController(win)
         pages = []
@@ -227,7 +302,8 @@ def saved_route(request, monkeypatch):
         def new_page(resolved, *, profile, password_provider, password_service, autostart):
             assert not autostart and password_service is win.creds
             page, spawn = _prepared_page(resolved, password_provider)
-            page.connect = Mock()
+            page.connect = page.disconnect = Mock()
+            page._parent_window = lambda: win
             page._profile = profile
             terminal = TerminalPort(secrets)
             stack.callback(linked_session.release, page)
@@ -249,6 +325,11 @@ def saved_route(request, monkeypatch):
                                    coerce_host=partial(TreeController.coerce_host, None))
         monkeypatch.setattr(linked_session, "prepare", partial(prepare, user_config=route.config,
                                                                system_config=root / "unused-system"))
+        if not jumps:
+            from ophion.linked_ssh import prepare_direct
+
+            monkeypatch.setattr(linked_session, "prepare_direct", partial(prepare_direct, user_config=route.config,
+                                                                         system_config=root / "unused-system"))
         owner_thread = get_ident()
         get_password = registry.get_password
 
@@ -361,24 +442,55 @@ def test_rejected_saved_jump_stops_before_destination_and_reconnect_reads_update
     assert case.route.known.read_bytes() == known
 
 
-@pytest.mark.parametrize("saved_route", ["unknown"], indirect=True)
-def test_native_trust_approval_precedes_saved_password_for_each_leg(saved_route):
+@pytest.mark.parametrize("saved_route", ["unknown", "unknown-direct", "unknown-multi"], indirect=True)
+def test_native_trust_approval_precedes_saved_password_for_each_leg(saved_route, trust_views):
     case = saved_route
+    expected = []
     for index, server in enumerate(case.servers):
-        terminal = case.terminal
-        terminal.expect(b"Are you sure you want to continue connecting")
-        terminal.expect(b"(yes/no/[fingerprint])?")
-        assert fingerprint(server.host_key).encode() in terminal.output
-        assert server.password_attempts == 0
-        assert len(case.events) == 2 * index
-        terminal.output.clear()
-        os.write(terminal.pty.get_fd(), b"yes\n")
-    terminal.await_shell()
-    terminal.await_exit()
-    assert terminal.status == 0 and case.tab._marker.exists()
-    assert case.events == [("read", case.credentials[0].id), ("submit", 0, True),
-                           ("read", case.credentials[1].id), ("submit", 1, True)]
-    case.route.keys([0, 1])
+        view = trust_views.next(case, index)
+        assert view.display_name == case.route.nodes[index][0]
+        assert case.events == expected and server.password_attempts == 0
+        case.route.keys(range(index))
+        view.respond(True)
+        expected += [("read", case.credentials[index].id), ("submit", index, True)]
+    case.terminal.await_shell()
+    case.terminal.await_exit()
+    assert case.terminal.status == 0 and case.tab._marker.is_file()
+    assert case.events == expected
+    case.route.keys(range(len(case.servers)))
+
+    known = case.route.known.read_bytes()
+    case.tab._session_active = False
+    case.tab._child_pid = 0
+    gtk_terminal.TerminalTab.reconnect(case.tab)
+    _pump_until(lambda: bool(case.tab._child_pid), "The reconnected SSH process did not start")
+    case.terminal.await_shell()
+    case.terminal.await_exit()
+    assert case.terminal.status == 0 and case.shells == [case.servers[-1]] * 2
+    assert len(trust_views.shown) == len(case.servers)
+    assert case.events == expected * 2 and case.route.known.read_bytes() == known
+
+
+@pytest.mark.parametrize("saved_route", ["unknown-multi"], indirect=True)
+def test_rejecting_second_jump_retains_only_the_first_approved_key(saved_route, trust_views, monkeypatch):
+    case = saved_route
+    error_view = Mock()
+    monkeypatch.setattr(connection_errors, "present", error_view)
+    trust_views.next(case, 0).respond(True)
+    second = trust_views.next(case, 1)
+    case.route.keys([0])
+    persisted = case.route.known.read_bytes()
+    expected = [("read", case.credentials[0].id), ("submit", 0, True)]
+    assert case.events == expected
+    second.respond(False)
+    case.terminal.await_exit()
+    assert case.terminal.status == 255 and case.events == expected
+    failure = case.tab._connection_failure
+    assert failure.kind == "trust" and failure.trust_scope == "ProxyJump 2" and not failure.retry_allowed
+    error_view.assert_called_once_with(case.tab._parent_window().sessions, case.tab, failure)
+    assert case.route.known.read_bytes() == persisted and len(trust_views.shown) == 2
+    assert not case.servers[1].forwards and not case.servers[2]._transports
+    assert not case.shells and not case.tab._marker.exists()
 
 
 @pytest.mark.parametrize("saved_route", ["changed-middle"], indirect=True)
