@@ -949,3 +949,10 @@ OpenSSH. The FIFO rejection assertion includes its newly identified source.
 Two saved-Inventory Connect cases additionally verify the hash-containing
 Known Hosts path through a loopback bastion and the destination's isolation
 when bastion authentication fails.
+
+Two linked-route tests that assert manual password entry and zero reads now
+select an unreviewed client's manual fallback explicitly. Their existing
+transport and credential assertions still run. The same destination UUID
+also exercises automatic direct and linked login on the reviewed client.
+The linked launcher suite uses production credential lookup, real OpenSSH
+processes, a headless VTE PTY and loopback SSH servers.

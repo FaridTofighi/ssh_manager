@@ -260,34 +260,54 @@ questions, complete fingerprints, passwords, key passphrases and interactive
 challenges. Review each native prompt before responding. A generic route
 failure does not establish which endpoint failed verification.
 
-Ophion resolves the bound Credential's username separately for each host.
-The nested SSH clients share a controlling terminal, which provides no
-trusted hop identifier for submitting a saved password. The route therefore
-requires manual entry for password-based authentication. Ophion does not
-unlock the Credential Store for this purpose, offer a hop password to the
-destination, or synchronize a jump password from a terminal conversation.
-Use the Credential editor to update a saved password. Key files and an
-already-configured local agent can authenticate individual hops.
+A direct native connection can use the assigned Credential with `sshpass -e`
+after host-key preflight. A manually configured proxy chain uses native
+interactive authentication. For a personal Store-linked route, the launcher
+resolves each UUID, permission, credential binding, user and SSH identity
+again on Connect, Reconnect and Split. Each native SSH process uses its own
+effective configuration. A key file or local agent may complete a leg without
+a password lookup.
 
-For a direct native connection, the credential controller resolves the
-assigned Credential and the SSH launcher can give its password to
-`sshpass -e` after host-key preflight. A manual proxy route uses OpenSSH's
-interactive path. For a Store-linked route, connection preparation checks
-every binding, resolves each username and rechecks the route before launch.
-The linked path bypasses password lookup. Sharing a Credential across hosts
-does not consume it. The terminal status explains manual entry for a linked
-attempt with a bound Credential. A key or local agent may still complete a
-leg without a password prompt.
+On Linux with procfs, peer pidfds and the reviewed system OpenSSH 10.0p2
+client, a linked session can use saved account passwords independently.
+Local inspection of each leg must report password authentication enabled,
+interactive mode, a supported account and host spelling, and strict host-key
+checking set to ask or yes. OpenSSH performs the actual key exchange and
+verification before requesting the account password. First-use
+confirmation shows the native fingerprint and requires an explicit response.
+On other clients, or for ineligible legs, OpenSSH can request manual input.
 
-OpenSSH's askpass invocation does not supply a trusted account-password
-request type. A keyboard-interactive challenge can reach the same helper.
-Identifying the requesting SSH process alone would therefore be insufficient.
-Secure automation would need an attempt-owned channel that authorizes both
-the specific SSH leg and the authentication operation before any secret read.
-Such a channel would also have to revoke pending requests on cancellation,
-limit each leg's use independently, and return control to native interaction
-for trust, MFA, passphrases and password changes. The current VTE spawn and
-OpenSSH helper interfaces provide no such channel.
+The attempt creates a private Unix sequenced-packet socket and an isolated
+askpass helper. The launcher pins the VTE child with a pidfd and checks the
+helper's kernel-reported credentials, executable, arguments, immediate
+OpenSSH parent and the ordered proxy processes back to that child. Each
+proxy must have the expected executable and forwarding arguments. The helper
+also checks the listening process's UID, PID and birth time. The socket path
+and owner identifier contain no secret and grant no authority on their own.
+
+A saved-password lookup additionally requires the reviewed OpenSSH client's
+complete local account-password request for that leg. This client prefixes
+keyboard-interactive challenges with a parenthesized account and host.
+Passphrases, PINs, trust questions and password changes follow their own native
+interactions. Version eligibility depends on the client code that constructs
+these requests. See the [OpenSSH 10.0p2 user authentication implementation](https://github.com/openssh/openssh-portable/blob/V_10_0_P2/sshconnect2.c)
+and [askpass implementation](https://github.com/openssh/openssh-portable/blob/V_10_0_P2/readpass.c).
+Terminal output cannot trigger a lookup. The Credential Store
+reads the exact bound ID after the route and generation have been checked.
+Binding and process checks run again before delivery. Each leg can consume
+one automatic response, including when two legs share one Credential.
+Rejected passwords and additional challenges may require manual input.
+Use the Credential editor for changes to linked account passwords.
+
+Passwords travel in the private reply and the requesting SSH client's
+askpass pipe. The launcher stores no password in its environment, generated
+files, process arguments or session state. The destination's login marker,
+cancellation, replacement, failure, close or a five-minute authentication
+deadline revokes the channel. Route configuration files live until the
+attempt is released. This protection assumes trusted application code,
+system executables, per-user configuration files and operating system. A debugger with permission to read
+Ophion's process memory is outside this boundary. Python and OpenSSH do not
+guarantee immediate zeroization of temporary password buffers.
 
 A linked attempt owns short-lived private OpenSSH configuration files.
 Ophion checks supported configuration with local `ssh -G` before launching

@@ -1,5 +1,48 @@
 # Ophion development checkpoint
 
+## Inventory-linked SSH launcher authentication — 2026-12-18
+
+The owner authorized a process-bound launcher change on
+`refactor/ui-architecture-recovery`, starting clean at `0d300e9`.
+The earlier linked launcher resolved each Credential's ID and username but
+bypassed password retrieval and disabled askpass for the shared terminal.
+The owner-reported destination prompt was reproduced on a disposable route.
+
+The native launcher now resolves an assigned password on demand after
+proving the requesting helper, its OpenSSH process, its position in this
+attempt and its local account-password operation. The reviewed client is
+system OpenSSH 10.0p2 on Linux with procfs and peer pidfds. See the
+[authentication contract](security.md#authentication-on-inventory-linked-routes).
+Direct authentication and manually configured proxy routes retain their
+existing behavior. Linked routes still require the personal Store and
+the native interactive terminal. Transfer, tunnel, batch command and
+key-deployment consumers retain their rejection before connecting.
+
+The regression uses a reloaded Store, the normal Connect controller,
+headless VTE PTYs, native OpenSSH processes and disposable loopback servers.
+The destination shell acknowledged input after the jump accepted the correct
+Credential and opened its forwarding channel. The same destination UUID
+also completed direct saved login. Tests cover shared and distinct bindings,
+file keys and a local agent in either order, simultaneous attempts, an
+inherited route, Reconnect after a secret update and Split with a live
+parent. A denied jump opened no destination transport. Separate tests cover
+first-use trust, changed and revoked keys, manual challenges, attempts to
+use another process's channel, cancellation and stale generations.
+
+At implementation checkpoint `726ab12`, the isolated nonvisual suite passed
+698 tests in 55.14 seconds, with zero failures, errors or skips. The 47 warnings
+were Python 3.13 forkpty deprecations from existing PTY-based coverage.
+The exact node selection, pytest log and JUnit results are in
+`ophion-evidence/launcher-auth-20261218/{focused.py,focused.log,focused.xml}`.
+Locked Ruff 0.14.2 and mypy 1.18.2 (eight modules) passed through
+`tools/refactor_gate.sh --lint-only`. The API surface and architecture/class
+ratchets reported zero regressions. All 19 changed Python files passed Python
+3.10 syntax parsing and compilation with the installed Python 3.13.5.
+Git diff and whitespace checks passed.
+
+Visual and interactive UI acceptance remains with the owner. Visual-reference
+generation and the full application-wide gate were outside this mission.
+
 ## Inventory-linked SSH saved-password investigation — 2026-12-18
 
 The recovery branch started clean at `c22af9d`. Automatic linked-route
