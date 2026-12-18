@@ -457,6 +457,70 @@ def test_cancelled_preparation_error_never_presents_on_replacement(attempt):
     state.provider.assert_not_called()
 
 
+@pytest.mark.parametrize('error_type', [OSError, TimeoutError, RuntimeError])
+def test_transient_preparation_failure_preserves_retry_and_sanitized_details(attempt, error_type):
+    state = attempt
+    assert state.module.start(state.tab)
+    state.tasks[-1].fn()
+    state.tasks[-1].callbacks['on_error'](error_type('synthetic-private-error'))
+    failure = state.tab._connection_failure
+    assert failure.retry_allowed is True
+    assert failure.kind == 'route'
+    assert failure.description == failure.details == 'Could not prepare the Inventory route.'
+    assert 'synthetic-private-error' not in repr(failure)
+    state.lease.close.assert_called_once_with()
+    state.provider.assert_not_called()
+    state.launch.assert_not_called()
+    state.tab._connection_failure_presenter.assert_called_once_with(state.tab, failure)
+    assert len(state.idles) == 1
+    state.idles[0]()
+    state.tab.emit.assert_called_once_with('session-closed', state.host.alias, False)
+
+
+def test_inventory_change_failure_retains_existing_retry_policy(attempt):
+    state = attempt
+    assert state.module.start(state.tab)
+    state.tasks[-1].callbacks['on_error'](state.module.RouteError('Inventory route changed.'))
+    failure = state.tab._connection_failure
+    assert failure.retry_allowed is True
+    assert failure.description == failure.details == 'Inventory route changed.'
+    state.provider.assert_not_called()
+    state.launch.assert_not_called()
+
+
+def test_deterministic_configuration_failure_keeps_attribution_without_retry(attempt):
+    state = attempt
+    reason = 'User SSH configuration, line 7: unsupported directive Match.'
+    assert state.module.start(state.tab)
+    state.tasks[-1].fn()
+    state.tasks[-1].callbacks['on_error'](state.module.LinkedConfigError(reason))
+    failure = state.tab._connection_failure
+    assert failure.retry_allowed is False
+    assert failure.description == failure.details == reason
+    assert failure.guidance == 'Correct the reported SSH configuration, then reopen the Inventory host.'
+    state.lease.close.assert_called_once_with()
+    state.launch.assert_not_called()
+    state.provider.assert_not_called()
+    state.tab._connection_failure_presenter.assert_called_once_with(state.tab, failure)
+    assert len(state.idles) == 1
+    state.idles[0]()
+    state.tab.emit.assert_called_once_with('session-closed', state.host.alias, False)
+
+
+@pytest.mark.parametrize('reason', ['Could not validate linked-route SSH configuration.',
+                                  'Linked-route preparation was cancelled.'])
+def test_other_linked_ssh_failures_remain_retryable(attempt, reason):
+    state = attempt
+    assert state.module.start(state.tab)
+    state.tasks[-1].callbacks['on_error'](state.module.LinkedSSHError(reason))
+    failure = state.tab._connection_failure
+    assert failure.retry_allowed is True
+    assert failure.description == failure.details == reason
+    assert failure.guidance == 'Review the destination and its linked jump hosts before retrying.'
+    state.provider.assert_not_called()
+    state.launch.assert_not_called()
+
+
 def test_uncommitted_hop_edit_cannot_start_native_preparation(attempt):
     state = attempt
     with state.store.transaction():

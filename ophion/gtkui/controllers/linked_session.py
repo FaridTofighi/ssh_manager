@@ -17,7 +17,7 @@ from ...inventory.linked_routes import FIELD, MAX_HOPS, RouteError, RouteGraph
 from ...inventory.manager import StoreConfigManager, entry_options
 from ...inventory.store import InventoryError
 from ...linked_route_guard import unsupported
-from ...linked_ssh import LinkedSSHError, prepare
+from ...linked_ssh import LinkedConfigError, LinkedSSHError, prepare
 from ...local_shell import terminal_env
 from ...secure_store import SecureStoreError
 from ..tasks import run_task
@@ -148,8 +148,11 @@ def launch(tab, argv):
 def _fail(tab, exc):
     release(tab)
     reason = str(exc) if isinstance(exc, (LinkedSSHError, RouteError)) else _("Could not prepare the Inventory route.")
+    configuration = isinstance(exc, LinkedConfigError)
+    guidance = (_("Correct the reported SSH configuration, then reopen the Inventory host.") if configuration else
+                _("Review the destination and its linked jump hosts before retrying."))
     failure = Failure("route", _("Inventory route unavailable"), reason,
-                      _("Review the destination and its linked jump hosts before retrying."), reason)
+                      guidance, reason, retry_allowed=not configuration)
     connection_lifecycle.failed(tab, failure)
     connection_lifecycle.closed(tab, False)
 
