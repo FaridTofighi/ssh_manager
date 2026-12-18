@@ -650,12 +650,9 @@ def test_unlinked_interactive_host_retains_backend_preference(attempt, monkeypat
     assert controller.open_ssh_host(host) == host.alias
     assert connector.call_count == int(paramiko and not native_jump)
     assert native.call_count == int(not paramiko or native_jump)
-    if native_jump:
-        state.credentials.host_with_resolved_identity.assert_called_once_with(host)
-        state.credentials.resolve_host_credentials.assert_not_called()
-        state.provider.assert_not_called()
-    else:
-        state.credentials.resolve_host_credentials.assert_called_once_with(host)
+    state.credentials.host_with_resolved_identity.assert_called_once_with(host)
+    state.credentials.resolve_host_credentials.assert_not_called()
+    state.provider.assert_not_called()
 
 
 @pytest.mark.parametrize("manual", [False, True])

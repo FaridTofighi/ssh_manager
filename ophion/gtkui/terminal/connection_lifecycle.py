@@ -132,6 +132,8 @@ def presentation_status(tab, message: str, connected: bool, fallback):
     failure = getattr(tab, '_connection_failure', None)
     if not connected and failure is not None and message == failure.title:
         return ConnectionStatus.UNKNOWN if failure.kind == 'cancelled' else ConnectionStatus.FAILED
+    if not connected and message == _("Waiting for SSH host verification"):
+        return ConnectionStatus.CONNECTING
     return fallback(message, connected)
 
 

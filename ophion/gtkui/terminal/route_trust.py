@@ -13,7 +13,8 @@ def interactive_command(argv: list[str], envv: list[str]) -> tuple[list[str], li
 def start(tab, argv: list[str], envv: list[str]) -> None:
     from . import password_sync
 
-    tab._interactive_ssh_route = True
+    attempt = getattr(tab, '_linked_attempt', None)
+    tab._interactive_ssh_route = getattr(attempt, 'direct', False) is not True
     # Only passwords actually submitted by the destination path can be saved.
     password_sync.begin(tab)
     tab._attempt_password = None
@@ -27,9 +28,12 @@ def start(tab, argv: list[str], envv: list[str]) -> None:
 
 
 def start_plain(tab, argv: list[str], envv: list[str]) -> None:
-    """Consult OpenSSH for a config-only jump before enabling key passphrase fill."""
+    """Legacy unbound direct sessions may use known keys, never grant new trust."""
+    from ...connection_failure import Failure
     from ...host_key_preflight import launch_check
+    from ...i18n import _
     from ..tasks import run_task
+    from . import connection_lifecycle
 
     generation = tab._connection_generation
     term = tab._terminal
@@ -37,14 +41,30 @@ def start_plain(tab, argv: list[str], envv: list[str]) -> None:
 
     def resolve():
         target = launch_check(argv, envv, probe_unknown=False).target
-        return target is None or target.proxied
+        return target is not None and not target.proxied
 
-    def launch(interactive):
-        if tab._destroyed or tab._connection_generation is not generation or tab._terminal is not term:
+    def current():
+        return (not tab._destroyed and tab._connection_generation is generation and tab._terminal is term
+                and getattr(tab, '_connection_failure', None) is None)
+
+    def failed(_error=None):
+        if not current():
             return
-        if interactive:
-            start(tab, argv, envv)
-        else:
-            tab._start_child(argv, envv)
+        reason = _("This SSH configuration cannot be verified by the legacy native launch path.")
+        connection_lifecycle.failed(tab, Failure("route", _("SSH configuration unavailable"), reason,
+            _("Reopen the host from Inventory to review its SSH trust settings."), reason, retry_allowed=False))
+        connection_lifecycle.closed(tab, False)
 
-    run_task(resolve, name='ssh-route-config', on_result=launch)
+    def launch(direct):
+        if not current():
+            return
+        if not direct:
+            failed()
+        else:
+            # OpenSSH uses the first command-line value. Place the stricter policy
+            # before profile options; its own verifier checks the actual server key.
+            position = 3 if argv[:2] == ['sshpass', '-e'] else 1
+            command = [*argv[:position], '-o', 'StrictHostKeyChecking=yes', *argv[position:]]
+            tab._start_child(command, envv)
+
+    run_task(resolve, name='ssh-route-config', on_result=launch, on_error=failed)

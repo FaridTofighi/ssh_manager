@@ -1,4 +1,4 @@
-"""Owner-thread authority for the destination of an explicit manual ProxyJump."""
+"""Owner-thread destination authority for native SSH outside the personal Store."""
 from __future__ import annotations
 
 import os
@@ -11,6 +11,7 @@ from ...config import ConfigManager, parse_ssh_config_file, split_config_directi
 from ...credential_sync import CredentialConflictError, _registry, read_bound_password
 from ...i18n import _
 from ...inventory.linked_routes import RouteError
+from ...ssh_command import has_proxy_route
 from . import temporary_connection as temporary
 
 
@@ -99,8 +100,9 @@ class Authority:
     def snapshot(self, original):
         if (self.win.manager is not self.manager or self.manager.base_dir != self.base_dir
                 or self.win.creds is not self.credentials or self.credentials.credential_store is not self.registry
-                or self.host != self.original or self.registry.get(self.expected_credential.id) is not self.credential
-                or self.credential != self.expected_credential):
+                or self.host != self.original or (self.credential is not None and (
+                    self.registry.get(self.expected_credential.id) is not self.credential
+                    or self.credential != self.expected_credential))):
             raise _changed()
         try:
             if self.folder is not None:
@@ -112,7 +114,8 @@ class Authority:
             route = self.make_route(self.credentials, self.registry, self.host, ())
         except (OSError, temporary.TemporaryConnectionUnavailable):
             raise _changed() from None
-        if (route.bindings != (self.expected_credential.id,) or route.hops
+        expected = self.expected_credential.id if self.expected_credential is not None else None
+        if (route.bindings != (expected,) or route.hops
                 or (original != self.original and original != route.destination)):
             raise _changed()
         return route
@@ -120,7 +123,7 @@ class Authority:
     def read_password(self, leg, binding):
         def check():
             route = self.snapshot(leg)
-            if binding != self.expected_credential.id or leg != route.destination:
+            if self.expected_credential is None or binding != self.expected_credential.id or leg != route.destination:
                 raise _changed()
         check()
         if self.folder is not None:
@@ -154,13 +157,13 @@ class Authority:
 
 
 def bind(controller, host, provider, make_route):
-    """Called for explicit -J only. None keeps the existing interactive SSH route."""
+    """Bind a selected destination only when its exact origin can be revalidated."""
     if host.id or host.protocol != "ssh":
         return None
     win = controller.win
     try:
         credential = win.creds.credential_for_host(host)
-        if credential is None:
+        if credential is None and (temporary.is_temporary(host) or has_proxy_route(host)):
             return None
         if temporary.is_temporary(host):
             if (not host.temporary_identity or not temporary.has_saved_credential(host)

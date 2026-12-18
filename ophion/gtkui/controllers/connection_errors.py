@@ -45,8 +45,12 @@ def metadata(tab, failure):
     values = [('Destination' if routed(tab) else 'Host', alias), ('Address', host), ('Port', port),
               ('Protocol', 'SSH'), ('Username', user), ('Outcome', failure.kind)]
     if routed(tab):
-        values.append(('Route', _('Configured SSH proxy route; destination verification failed')
-                       if failure.trust_scope == 'destination' else _('Configured SSH proxy route; affected hop unknown')))
+        route = _('Configured SSH proxy route; affected hop unknown')
+        if failure.trust_scope == 'destination':
+            route = _('Configured SSH proxy route; destination verification failed')
+        elif failure.trust_scope:
+            route = failure.trust_scope
+        values.append(('Route', route))
     timeout = getattr(tab, '_connection_timeout', None)
     if manual_native_route(tab):
         duration = destination_timeout(timeout)

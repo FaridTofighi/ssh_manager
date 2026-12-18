@@ -6,6 +6,7 @@ configuration preparation runs on the worker. One lease belongs to one attempt.
 from __future__ import annotations
 
 import os
+from copy import deepcopy
 from dataclasses import dataclass
 from sqlite3 import Error as DatabaseError
 
@@ -18,13 +19,13 @@ from ...inventory.linked_routes import FIELD, MAX_HOPS, RouteError, RouteGraph
 from ...inventory.manager import StoreConfigManager, entry_options
 from ...inventory.store import InventoryError
 from ...linked_route_guard import unsupported
-from ...linked_ssh import LinkedConfigError, LinkedSSHError, ManualNativeRequired, prepare, prepare_manual
+from ...linked_ssh import LinkedConfigError, LinkedSSHError, ManualNativeRequired, prepare, prepare_direct, prepare_manual
 from ...local_shell import terminal_env
 from ...secure_store import SecureStoreError
-from ...ssh_command import build_ssh_command, manual_jump
+from ...ssh_command import has_proxy_route, manual_jump
 from . import manual_identity, temporary_connection
 from ..tasks import run_task
-from ..terminal import connection_lifecycle, route_trust
+from ..terminal import connection_lifecycle, direct_auth, route_trust
 from ..terminal.linked_attempt import Attempt, release
 from ..terminal.linked_password import PasswordRequests
 
@@ -61,18 +62,18 @@ class _Authority:
         return HostEntry(alias=row.alias, id=row.id, protocol=row.protocol, metadata=row.metadata,
                          options=entry_options(row.hostname, row.port, row.user, row.options))
 
-    def snapshot(self, original):
+    def snapshot(self, original, *, direct=False):
         # A close/open or external commit can land between two UUID reads.
         # Never publish an uncommitted row or a mixture of inventory revisions.
         version = self.store.data_version(), self.connection.total_changes
         if self.connection.in_transaction:
             raise _changed()
-        route = self._read_route(original)
+        route = self._read_route(original, direct)
         if self.connection.in_transaction or version != (self.store.data_version(), self.connection.total_changes):
             raise _changed()
         return route
 
-    def _read_route(self, original):
+    def _read_route(self, original, direct):
         if original.id != self.host_id:
             raise _changed()
         dest = self.read(self.host_id)
@@ -83,6 +84,8 @@ class _Authority:
                 return _credential_route(self.credentials, self.registry, dest, ())
             if manual_jump(original):
                 raise _changed()
+            if direct and dest.protocol == "ssh":
+                return _credential_route(self.credentials, self.registry, dest, ())
             return None
         if dest.protocol != "ssh":
             raise RouteError(_("Only an SSH terminal can open a linked Inventory route."))
@@ -138,7 +141,7 @@ def bind(controller, host, provider):
     """Attach the originating Store to a new, session-private deferred provider."""
     if host.id and isinstance(controller.win.manager, StoreConfigManager):
         provider.inventory_route = _Authority(controller, host)
-    elif manual_jump(host):
+    elif host.protocol == "ssh":
         provider.manual_route = manual_identity.bind(controller, host, provider, _credential_route)
     return provider
 
@@ -177,6 +180,9 @@ def _fail(tab, exc):
     if manual is True or (manual is None and manual_jump(tab._host)):
         title = _("Manual SSH route unavailable")
         guidance = _("Review the manual jump specification and SSH configuration.")
+    if not manual and not unsupported(tab._host) and not manual_jump(tab._host):
+        title = _("SSH connection unavailable")
+        guidance = _("Review the SSH host configuration before reconnecting.")
     failure = Failure("route", title, reason,
                       guidance, reason, retry_allowed=not configuration)
     connection_lifecycle.failed(tab, failure)
@@ -184,32 +190,49 @@ def _fail(tab, exc):
 
 
 def start(tab) -> bool:
-    """Consume a linked attempt before the ordinary password provider is called."""
+    """Prepare interactive OpenSSH before any account-password lookup."""
+    return start_with_password(tab, None, "prompt")
+
+
+def start_with_password(tab, entered, origin) -> bool:
     provider = getattr(tab, "_password_provider", None)
     authority = getattr(provider, "inventory_route", None)
     if not isinstance(authority, _Authority):
         authority = getattr(provider, "manual_route", None)
     host = tab._host
+    authorized_direct = getattr(provider, "native_trust", False) is True
+
+    def snapshot():
+        if isinstance(authority, _Authority):
+            return authority.snapshot(host, direct=True) if authorized_direct else authority.snapshot(host)
+        if isinstance(authority, manual_identity.Authority):
+            return authority.snapshot(host)
+        if unsupported(host):
+            raise RouteError(_("This linked route requires its original personal Inventory Store."))
+        if host.protocol == "ssh" and (authorized_direct or has_proxy_route(host)):
+            # No stable saved-credential authority. Trust only the process for
+            # this connection-local endpoint; never look up a matching Inventory row.
+            return _Route(deepcopy(host), (), (None,))
+        return None
+
     try:
-        if not isinstance(authority, (_Authority, manual_identity.Authority)):
-            if unsupported(host):
-                raise RouteError(_("This linked route requires its original personal Inventory Store."))
-            return False
-        route = authority.snapshot(host)
+        route = snapshot()
         if route is None:
             return False
-        manual = not route.hops
+        manual = bool(manual_jump(route.destination)) and not route.hops
+        direct = not manual and not route.hops
         tab._resolved_manual_jump = manual
-        profile_env = dict(getattr(getattr(tab, "_profile", None), "env_vars", None) or {})
-        if profile_env and not manual:
-            raise RouteError(_("Linked routes cannot use session-profile environment overrides."))
-    except (RouteError, DatabaseError, InventoryError, SecureStoreError, OSError) as exc:
+        profile_env = getattr(getattr(tab, "_profile", None), "env_vars", None)
+        if profile_env:
+            raise LinkedConfigError(_("Private SSH verification cannot use session-profile environment overrides."))
+    except (RouteError, LinkedConfigError, DatabaseError, InventoryError, SecureStoreError, OSError) as exc:
         _fail(tab, exc)
         return True
 
     attempt = tab._linked_attempt = Attempt()
+    attempt.direct = direct
     generation, terminal = tab._connection_generation, tab._terminal
-    tab._interactive_ssh_route = True
+    tab._interactive_ssh_route = not direct
     tab._set_status("Connecting…", False)
 
     def current():
@@ -217,38 +240,50 @@ def start(tab) -> bool:
                 and tab._linked_attempt is attempt and getattr(tab, "_connection_failure", None) is None)
 
     def configure():
-        if manual:
-            try:
-                lease = prepare_manual(route.destination, cancelled=lambda: attempt.closed)
-            except ManualNativeRequired:
-                return _("The route uses native SSH configuration. Enter SSH passwords manually.")
-            if profile_env:
-                lease.close()
-                return _("The session profile uses a custom environment. Enter SSH passwords manually.")
-        else:
-            lease = prepare(route.destination, route.hops, cancelled=lambda: attempt.closed)
+        def cancelled():
+            return attempt.closed
+        try:
+            if direct:
+                lease = prepare_direct(route.destination, cancelled=cancelled)
+            elif manual:
+                lease = prepare_manual(route.destination, cancelled=cancelled)
+            else:
+                lease = prepare(route.destination, route.hops, cancelled=cancelled)
+        except ManualNativeRequired:
+            raise LinkedConfigError(_("This SSH configuration cannot bind host verification to the requesting "
+                                      "SSH process. Review the SSH configuration before reconnecting.")) from None
         attempt.retain(lease)
-        return None
+
+    def check():
+        if (not current() or attempt.closed or tab._marker is None or tab._marker.exists()
+                or snapshot() != route):
+            raise _changed()
 
     def password(index):
-        def check():
-            if (not current() or attempt.closed or tab._marker is None or tab._marker.exists()
-                    or authority.snapshot(host) != route):
-                raise _changed()
         check()
-        if manual and index != len(attempt.lease.password_prompts) - 1:
+        if not route.hops and index != len(attempt.lease.proxy_commands):
             raise _changed()
         position = -1 if manual else index
         binding = route.bindings[position]
         leg = (*route.hops, route.destination)[position]
-        if binding is None:
-            return None
-        try:
-            secret = authority.read_password(leg, binding)
-        except CredentialConflictError:
-            raise _changed() from None
-        except SecureStoreError:
-            secret = None  # A locked/unavailable store leaves this prompt manual.
+        source = "credential"
+        typed = entered if entered is not None else getattr(tab, "_session_password", None)
+        if direct and typed and (host.option("hostname", "host"), host.option("user"), host.option("port")) == (
+                leg.option("hostname", "host"), leg.option("user"), leg.option("port")):
+            secret = typed
+            source = origin if entered is not None else "session"
+        elif binding is None:
+            if not direct or authority is None:
+                return None
+            secret = direct_auth.legacy_password(authority.credentials, route.destination, attempt.lease.endpoints[0])
+            source = "legacy"
+        else:
+            try:
+                secret = authority.read_password(leg, binding)
+            except CredentialConflictError:
+                raise _changed() from None
+            except SecureStoreError:
+                secret = None  # A locked/unavailable store leaves this prompt manual.
         check()
         if not secret:
             attempt.auth_notice = _("SSH host {number} has no available saved password. "
@@ -258,6 +293,11 @@ def start(tab) -> bool:
         if attempt.auth_notice:
             attempt.auth_notice = None
             tab._set_status("Connecting…", False)
+        if direct:
+            if source == "credential" and authority.registry.get(binding).private:
+                source = "host"
+            direct_auth.record(tab, secret, source, binding)
+            check()
         return secret
 
     def stop_passwords():
@@ -274,25 +314,14 @@ def start(tab) -> bool:
         else:
             attempt.finish_passwords()
 
-    def ready(native_notice):
+    def ready(_result):
         if not current():
             attempt.close()
             return
         try:
-            if authority.snapshot(host) != route:
+            if snapshot() != route:
                 raise _changed()
             attempt.has_bound_credential = any(route.bindings)
-            if manual and native_notice:
-                # Secure inspection could not represent a local SSH feature. Run
-                # the complete original route on its tty, without a secret channel.
-                attempt.auth_notice = native_notice
-                # Effective local-command policy has not been proven compatible
-                # with a marker. Preserve OpenSSH's own configuration unchanged.
-                tab._marker, tab._auth_method = None, "none"
-                env = terminal_env(os.environ) | profile_env
-                route_trust.start(tab, build_ssh_command(route.destination),
-                                  [f"{key}={value}" for key, value in env.items()])
-                return
             if not attempt.lease.sentinel_allowed:
                 raise RouteError(_("This SSH configuration disallows the login marker required for linked routes."))
             endpoint = getattr(attempt.lease, "destination_endpoint", None)
@@ -309,10 +338,28 @@ def start(tab) -> bool:
                     attempt.auth_notice = _("The destination has no assigned Credential. Enter any SSH passwords manually.")
                 elif len(expected) == len(attempt.lease.proxy_commands) + 1 and not any(expected[:-1]):
                     prompts = tuple(expected)
+            elif direct and len(expected) == 1:
+                prompts = expected
             elif len(expected) == len(route.bindings):
                 prompts = tuple(prompt if binding else None for prompt, binding in zip(expected, route.bindings))
-            if any(prompts):
-                attempt.password_requests = PasswordRequests(attempt.lease, prompts, password, stop_passwords)
+            endpoints = getattr(attempt.lease, 'endpoints', ())
+            trust = bool(getattr(attempt.lease, 'trust_client', None))
+            if trust:
+                jump_names = (None,) * (len(endpoints) - 1) if manual else tuple(hop.alias for hop in route.hops)
+                attempt.trust_names = (*jump_names, route.destination.alias)
+            if trust and (not endpoints or len(endpoints) != len(attempt.lease.proxy_commands) + 1):
+                raise RouteError(_("The verified SSH route has incomplete process identities."))
+            if any(prompts) or trust:
+                if trust and len(prompts) != len(endpoints):
+                    prompts = (None,) * len(endpoints)
+                requests = PasswordRequests(attempt.lease, prompts, password, stop_passwords)
+                attempt.password_requests = requests
+                if trust:
+                    requests.verify_hosts(tab, endpoints, check)
+                    if direct:
+                        direct_auth.enable_key_passphrase(requests.channel, tab, route.destination, check)
+            elif endpoints:
+                attempt.auth_notice = _("This SSH client can connect only to previously verified hosts.")
             launch(tab, attempt.lease.argv)
         except (RouteError, DatabaseError, InventoryError, SecureStoreError, OSError, ValueError) as exc:
             _fail(tab, exc)

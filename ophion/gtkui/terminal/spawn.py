@@ -145,7 +145,9 @@ class TabSpawn(Component):
         self._tab._interactive_ssh_route = has_proxy_route(self._tab._host)
         password_sync.begin(self._tab)
         self._tab._reset_attempt_state()
-        if linked_session.start(self._tab):
+        prepared = (linked_session.start_with_password(self._tab, override_password, password_origin)
+                    if override_password is not None else linked_session.start(self._tab))
+        if prepared:
             return
         proceed, password = self._tab._password_for_attempt(override_password, password_origin)
         if not proceed:
@@ -156,8 +158,6 @@ class TabSpawn(Component):
         argv, envv = self._tab._spawn_command(password)
         if self._tab._interactive_ssh_route:
             route_trust.start(self._tab, argv, envv)
-        elif password:
-            self._tab._preflight_then_start(argv, envv)
         else:
             route_trust.start_plain(self._tab, argv, envv)
 

@@ -18,6 +18,11 @@ if TYPE_CHECKING:  # annotations only (moved signatures are unchanged)
     from ophion.gtkui.dialogs.host_key import ChangedKey
 
 
+def _prepared(tab) -> bool:
+    """The prepared SSH attempt owns interactive requests independently of VTE text."""
+    return getattr(tab, "_linked_attempt", None) is not None
+
+
 class HostKeyHost(Protocol):
     """What ``TabHostKeys`` uses of its owner (``TerminalTab``), read at call time."""
 
@@ -149,7 +154,8 @@ class TabHostKeys(Component):
         return True
 
     def _on_host_key_output(self, *_args) -> None:
-        if self._tab._authenticated or self._tab._child_pid is None or self._tab._host_key_check_id:
+        if (_prepared(self._tab) or self._tab._authenticated or self._tab._child_pid is None
+                or self._tab._host_key_check_id):
             return
         self._tab._host_key_check_id = self._g.GLib.timeout_add(150, self._tab._check_host_key_prompt)
 
@@ -157,7 +163,7 @@ class TabHostKeys(Component):
         """While ssh waits at "Are you sure you want to continue connecting": show the fingerprint."""
 
         self._tab._host_key_check_id = 0
-        if self._tab._authenticated or self._tab._child_pid is None:
+        if _prepared(self._tab) or self._tab._authenticated or self._tab._child_pid is None:
             return self._g.GLib.SOURCE_REMOVE
         detector = self._g.HostKeyOutputDetector()
         detector.feed(self._tab._terminal_tail(self._tab._terminal, self._g.HostKeyOutputDetector.LIMIT))
@@ -208,8 +214,8 @@ class TabHostKeys(Component):
             self._tab._terminal.grab_focus()
 
     def _on_passphrase_output(self, *_args) -> None:
-        if (self._tab.passphrase_provider is None or self._tab._authenticated or self._tab._child_pid is None
-                or self._tab._passphrase_check_id):
+        if (_prepared(self._tab) or self._tab.passphrase_provider is None or self._tab._authenticated
+                or self._tab._child_pid is None or self._tab._passphrase_check_id):
             return
         self._tab._passphrase_check_id = self._g.GLib.timeout_add(120, self._tab._check_passphrase_prompt)
 
@@ -218,7 +224,7 @@ class TabHostKeys(Component):
 
         self._tab._passphrase_check_id = 0
         fill = getattr(self._tab, "_passphrase_fill", None)
-        if (routed(self._tab) or fill is None or self._tab._authenticated
+        if (_prepared(self._tab) or routed(self._tab) or fill is None or self._tab._authenticated
                 or self._tab._child_pid is None or self._tab.passphrase_provider is None):
             return self._g.GLib.SOURCE_REMOVE
         path = self._g.passphrase_prompt(self._tab._terminal_tail(self._tab._terminal))

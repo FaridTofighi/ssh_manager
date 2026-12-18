@@ -133,8 +133,9 @@ def bind_split_connection(controller: SessionController, tab: Optional[TerminalT
                     linked_session.bind(controller, current, password_provider)
                 else:
                     password_provider.manual_route = manual
-            elif persistent:
+            else:
                 linked_session.bind(controller, current, password_provider)
+            password_provider.native_trust = True
             return resolved, password_provider, profile
         except (DatabaseError, InventoryError, OSError, RouteError, temporary_connection.TemporaryConnectionUnavailable) as exc:
             raise SplitConnectionUnavailable() from exc

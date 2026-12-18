@@ -9,6 +9,8 @@ class Attempt:
         self.lease = None
         self.has_bound_credential = False
         self.auth_notice = None
+        self.direct = False
+        self.trust_names = ()
         self.password_requests = None
 
     def finish_passwords(self):

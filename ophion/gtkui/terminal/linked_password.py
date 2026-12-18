@@ -8,6 +8,7 @@ import sys
 
 from gi.repository import GLib
 
+from ...i18n import _
 from ...linked_auth_channel import Channel, owner_identity
 
 
@@ -22,11 +23,24 @@ class PasswordRequests:
             stream.write('#!/bin/sh\nexec ' + command + ' "$@"\n')
         self.wrapper.chmod(0o700)
         self.socket_path = lease.directory / 'auth.sock'
-        self.channel = Channel(lease.directory, lease.password_client, prompts, resolve,
+        self.channel = Channel(lease.directory, getattr(lease, 'trust_client', None) or lease.password_client, prompts, resolve,
                                proxy_commands=lease.proxy_commands)
         self.stopped = stopped
         self.watch = 0
         self.timeout = 0
+        self.verification = None
+
+    def verify_hosts(self, tab, endpoints, check):
+        from .native_trust import Verification
+
+        self.verification = Verification(tab, endpoints, check, self._deadline)
+        self.channel.trust = self.verification.request
+        self.channel.trust_error = self.verification.unrecognized
+
+    def _deadline(self):
+        if self.timeout:
+            GLib.source_remove(self.timeout)
+        self.timeout = GLib.timeout_add_seconds(300, self._expired)
 
     def environment(self, envv):
         remove = {'SSH_ASKPASS', 'SSH_ASKPASS_REQUIRE', 'SSH_ASKPASS_PROMPT',
@@ -47,7 +61,7 @@ class PasswordRequests:
                 return
             self.watch = GLib.io_add_watch(self.channel.fileno(), GLib.PRIORITY_DEFAULT,
                                            GLib.IO_IN, self._serve)
-            self.timeout = GLib.timeout_add_seconds(300, self._expired)
+            self._deadline()
         except (ValueError, OSError):
             self.stopped()
 
@@ -59,7 +73,13 @@ class PasswordRequests:
 
     def _expired(self):
         self.timeout = 0
-        self.stopped()
+        if self.verification is not None and self.verification.pending is not None:
+            try:
+                self.channel.stop_bound_child()
+            finally:
+                self.verification.failed(_("The time to verify this SSH host key expired."))
+        else:
+            self.stopped()
         return GLib.SOURCE_REMOVE
 
     def close(self):
@@ -69,6 +89,9 @@ class PasswordRequests:
         if self.timeout:
             GLib.source_remove(self.timeout)
             self.timeout = 0
+        if self.verification is not None:
+            self.verification.close()
+            self.verification = None
         if self.channel is not None:
             self.channel.close()
             self.channel = None

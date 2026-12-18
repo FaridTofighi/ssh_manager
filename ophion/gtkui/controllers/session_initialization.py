@@ -14,17 +14,16 @@ def prepare(controller, host):
     credentials = controller.win.creds
     if is_temporary(host):
         resolved = prepare_identity(credentials, host)
-        provider = connection_provider(credentials, host)
+        provider = linked_session.bind(controller, host, connection_provider(credentials, host))
+        provider.native_trust = True
         if manual_jump(host):
-            provider = linked_session.bind(controller, host, provider)
             provider.deferred_linked_start = True
         return resolved, provider
     provider = linked_session.bind(controller, host, partial(credentials.resolve_password, host))
+    provider.native_trust = True
     if manual_jump(host) or linked_session.needs_manual(host, provider):
         provider.deferred_linked_start = True
-        return credentials.host_with_resolved_identity(host), provider
-    resolved, _resolution = credentials.resolve_host_credentials(host)
-    return resolved, provider
+    return credentials.host_with_resolved_identity(host), provider
 
 
 def requires_native(provider):
@@ -36,7 +35,7 @@ def open_native(controller, resolved, profile, provider):
     """Install the error presenter before reporting an invalid or missing route."""
     from . import connection_errors
 
-    deferred = requires_native(provider)
+    deferred = requires_native(provider) or getattr(provider, "native_trust", False) is True
     tab = controller.win.terminal_tabs.new_terminal(resolved, autostart=not deferred, profile=profile,
                                                     password_provider=provider, password_service=controller.win.creds)
     seed_manual(controller, tab, resolved)
