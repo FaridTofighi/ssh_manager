@@ -1,5 +1,19 @@
 # Test edits (R4)
 
+## 2026-12-18 — Manual ProxyJump terminal dispatch
+
+The unlinked-backend preference regression now distinguishes explicit Manual
+ProxyJump, direct SSH and general ProxyCommand. Manual requires native OpenSSH
+and deferred secret resolution under either preference. The direct and
+ProxyCommand cases continue to exercise their original preference contract.
+Real loopback transport tests compare the normal Connect action against
+ordinary OpenSSH and check the server-side forwarding and authentication.
+
+Two existing Quick Connect credential tests supplied a tab without its host.
+Both failed on the starting revision before reaching their password assertions.
+Their tab fixtures now carry a synthetic unbound host through the real
+route-origin check. The stale-password and explicit-retry assertions are retained.
+
 ## 2026-12-17 — Independent search and browsing history
 
 The existing explicit-scroll regression in `test_environments_settings_ui.py`

@@ -249,6 +249,43 @@ Delivery checks exact pane ownership and asynchronous clipboard generation/revis
 A connecting secondary pane cannot receive peer command playback. This adds no
 input recorder, password recovery or credential-write authority.
 
+## Manual ProxyJump in the interactive terminal
+
+An explicit Manual ProxyJump opens in the native OpenSSH terminal, including
+when the experimental Paramiko terminal is preferred. Each comma-separated
+jump uses its own OpenSSH username, port, identity, agent and host-key policy.
+A jump can prompt for a password or an interactive challenge. A matching
+Inventory alias or address grants it no Credential access.
+
+For a supported explicit route, the launcher prepares the ordered OpenSSH
+processes using the same private configuration and process verification as an
+Inventory-linked session. Only the final SSH process can request the
+destination's assigned account password. Ophion checks its current binding
+before retrieval and delivery. Store destinations use their UUID. Folder and
+temporary destinations require proof of the exact selected record or explicit
+Credential selection. For Folder sources, the selected stanza must match one
+unambiguous regular group file of at most 1 MiB. A single-file Inventory that
+expands Includes cannot supply that proof. Such sessions retain native manual
+authentication. Reconnect prepares a new attempt.
+
+The private launcher accepts up to 16 explicit intermediaries. OpenSSH checks
+the supported alias, address, username, port and URI forms locally. Unsafe
+Inventory options and invalid jump specifications stop preparation. When a
+trusted local SSH configuration needs features outside private preparation, the
+terminal runs the original explicit `-J` route. Both jump and destination
+then use native authentication without saved-password delivery. This also
+applies to session profiles with custom environment overrides. In this mode
+Ophion leaves the local-command policy to OpenSSH. Without a trusted login
+marker it cannot verify destination login for session automation.
+
+For a failed native Manual route, Technical details and Copy details use the
+same sanitized failure record. Available evidence includes the launch stage,
+SSH exit or signal, recognized pre-login error and effective destination
+connect timeout. A forwarding denial identifies a server policy on the route.
+A refused connection can occur at several points. Neither observation by
+itself identifies the failing host. Terminal transcripts and credentials are
+excluded from the failure record.
+
 ## Authentication on Inventory-linked routes
 
 The personal Inventory Store owns the relationship. OpenSSH verifies the
@@ -261,8 +298,7 @@ challenges. Review each native prompt before responding. A generic route
 failure does not establish which endpoint failed verification.
 
 A direct native connection can use the assigned Credential with `sshpass -e`
-after host-key preflight. A manually configured proxy chain uses native
-interactive authentication. For a personal Store-linked route, the launcher
+after host-key preflight. For a personal Store-linked route, the launcher
 resolves each UUID, permission, credential binding, user and SSH identity
 again on Connect, Reconnect and Split. Each native SSH process uses its own
 effective configuration. A key file or local agent may complete a leg without

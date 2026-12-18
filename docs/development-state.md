@@ -1,5 +1,53 @@
 # Ophion development checkpoint
 
+## Manual ProxyJump runtime recovery — 2026-12-18
+
+The recovery branch started clean at `d6224f1`. The reported timeout row
+identified the experimental Paramiko path. Its jump subprocess used
+`BatchMode=yes`. A disposable password-only jump and a refused jump port
+both reproduced the same 10-second protocol-banner error and generic
+dialog. Ordinary OpenSSH authenticated and forwarded successfully on the
+password-only fixture. The owner's endpoint and server policy remain
+unverified. The dispatch and native password limitations were present
+before the secure Inventory-linked launcher change.
+
+An explicit Manual jump now selects native OpenSSH. Supported routes use the
+existing per-process credential channel for the verified destination only.
+The literal loopback address, aliases and comma-separated hops retain their
+OpenSSH routing semantics. Technical details and clipboard output retain
+sanitized launch, network, forwarding, authentication, trust and exit evidence.
+See the [Manual SSH authentication contract](security.md#manual-proxyjump-in-the-interactive-terminal)
+for native-only configuration and Folder binding limitations.
+
+At code and test checkpoint `9acad9c`, the focused nonvisual run passed
+946 tests in 73.40 seconds, zero failures, errors or skips, with 52 Python
+3.13 forkpty deprecation warnings. The 13 Manual transport cases used real
+OpenSSH clients through the production Connect, Reconnect and split preparation
+paths and headless VTE PTYs. The synthetic servers confirmed passwords or keys,
+forwarded endpoints, destination shells and denial before destination access.
+Direct and linked saved-password, mixed-method, cancellation and trust
+regressions passed. The 47 Manual diagnostic tests include actual TCP refusal,
+denied forwarding, a signalled SSH process and a local VTE launch failure.
+The original input and acceptance checks for direct and general ProxyCommand
+dispatch remain in the suite.
+
+The isolated reproducer, exact final pytest selection, log and JUnit report
+are under `ophion-evidence/manual-proxyjump-20261218/` alongside the
+checkout. Initial integration exposed an inconsistent synthetic lease in
+four cancellation cases. The fixture now models real manual intermediary
+eligibility and separate negative tests reject malformed prompt counts.
+The architecture boundary check also exposed a pre-existing controller
+import cycle. Moving the one-time temporary password handoff to its owning
+module preserves its old import and removes the cycle. The final boundary
+and Quick Connect regressions pass.
+
+Locked Ruff 0.14.2 and mypy 1.18.2 passed via
+`tools/refactor_gate.sh --lint-only` (eight mypy modules). The API and
+architecture metric checks reported zero regressions. All 20 changed Python
+files passed Python 3.10 syntax checks and compilation. Git whitespace
+validation passed. Owner visual and interactive acceptance is pending.
+No application-wide gate or visual reference work was performed.
+
 ## Inventory-linked SSH launcher authentication — 2026-12-18
 
 The owner authorized a process-bound launcher change on
